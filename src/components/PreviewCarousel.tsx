@@ -48,12 +48,24 @@ export default function PreviewCarousel({ post }: PreviewCarouselProps) {
 
   // Helper to adjust brightness
   const adjustColorBrightness = (hex: string, percent: number): string => {
-    let num = parseInt(hex.replace('#', ''), 16),
-      amt = Math.round(2.55 * percent),
-      R = (num >> 16) + amt,
-      G = (num >> 8 & 0x00FF) + amt,
-      B = (num & 0x0000FF) + amt;
-    return '#' + (0x1000000 + (R < 255 ? R < 0 ? 0 : R : 255) * 0x10000 + (G < 255 ? G < 0 ? 0 : G : 255) * 0x100 + (B < 255 ? B < 0 ? 0 : B : 255)).toString(16).slice(1);
+    let cleaned = hex.replace('#', '');
+    if (cleaned.length === 3) {
+      cleaned = cleaned.split('').map(c => c + c).join('');
+    }
+    if (cleaned.length !== 6) {
+      return hex;
+    }
+    let num = parseInt(cleaned, 16);
+    let amt = Math.round(2.55 * percent);
+    let R = (num >> 16) + amt;
+    let G = (num >> 8 & 0x00FF) + amt;
+    let B = (num & 0x0000FF) + amt;
+
+    R = Math.max(0, Math.min(255, R));
+    G = Math.max(0, Math.min(255, G));
+    B = Math.max(0, Math.min(255, B));
+
+    return '#' + ((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1);
   };
 
   const highlightWords = (text: string) => {

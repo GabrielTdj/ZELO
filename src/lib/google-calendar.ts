@@ -5,6 +5,12 @@ const privateKey = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
 
 const SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
+export interface CalendarEventResponse {
+  id: string;
+  status: string;
+  htmlLink?: string | null;
+}
+
 function getAuthClient() {
   if (!serviceAccountEmail || !privateKey) {
     console.warn('Warning: Google Calendar service account credentials are not configured.');
@@ -62,11 +68,15 @@ export async function createCalendarEvent(
     endTime: Date;
     attendeeEmail?: string;
   }
-) {
+): Promise<CalendarEventResponse> {
   const auth = getAuthClient();
   if (!auth) {
     // Return mock ID for testing if not configured
-    return { id: 'mock-google-event-id-' + Date.now(), status: 'confirmed' };
+    return { 
+      id: 'mock-google-event-id-' + Date.now(), 
+      status: 'confirmed',
+      htmlLink: 'https://calendar.google.com'
+    };
   }
 
   const calendar = google.calendar({ version: 'v3', auth });
@@ -87,7 +97,11 @@ export async function createCalendarEvent(
       },
     });
 
-    return response.data;
+    return {
+      id: response.data.id || '',
+      status: response.data.status || 'confirmed',
+      htmlLink: response.data.htmlLink,
+    };
   } catch (error) {
     console.error('Error creating calendar event:', error);
     throw error;

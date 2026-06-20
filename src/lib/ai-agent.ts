@@ -3,6 +3,26 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 const apiKey = process.env.GEMINI_API_KEY || '';
 const genAI = new GoogleGenerativeAI(apiKey);
 
+export interface ChatMessage {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export interface ChatState {
+  status: 'qualifying' | 'scheduling' | 'confirming' | 'completed' | 'escalated';
+  leadName?: string;
+  leadPhone?: string;
+  reason?: string;
+  selectedSlot?: string;
+}
+
+export interface ChatAgentResult {
+  reply: string;
+  newState: ChatState;
+  action?: 'create_booking' | 'escalate';
+  booking?: { start: string; end: string };
+}
+
 // Helper to get model
 function getModel(modelName = 'gemini-1.5-flash') {
   return genAI.getGenerativeModel({
@@ -142,22 +162,11 @@ export async function runChatAgent(
     brand_description: string;
     brand_identity: any;
   },
-  chatHistory: { role: 'user' | 'model'; text: string }[],
-  chatState: {
-    status: 'qualifying' | 'scheduling' | 'confirming' | 'completed' | 'escalated';
-    leadName?: string;
-    leadPhone?: string;
-    reason?: string;
-    selectedSlot?: string;
-  },
+  chatHistory: ChatMessage[],
+  chatState: ChatState,
   messageText: string,
   busySlots: { start: string; end: string }[]
-): Promise<{
-  reply: string;
-  newState: any;
-  action?: 'create_booking' | 'escalate';
-  booking?: { start: string; end: string };
-}> {
+): Promise<ChatAgentResult> {
   if (!apiKey) {
     return runMockChatAgent(client, chatState, messageText);
   }
@@ -301,7 +310,7 @@ function getMockAvailableSlots(busySlots: { start: string; end: string }[], now:
   return slots;
 }
 
-function runMockChatAgent(client: any, chatState: any, messageText: string) {
+function runMockChatAgent(client: any, chatState: ChatState, messageText: string): ChatAgentResult {
   // Simple regex state machine for testing fallback
   const text = messageText.toLowerCase();
   let reply = '';
@@ -309,7 +318,7 @@ function runMockChatAgent(client: any, chatState: any, messageText: string) {
   let leadName = chatState.leadName;
   let reason = chatState.reason;
   let action: 'create_booking' | 'escalate' | undefined;
-  let booking: any;
+  let booking: { start: string; end: string } | undefined;
 
   if (status === 'qualifying') {
     if (!leadName) {
