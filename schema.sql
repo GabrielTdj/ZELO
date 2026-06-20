@@ -1,4 +1,4 @@
--- SQL Schema for AI Automation Agency (Supabase / Postgres)
+-- SQL Schema for Zelo.AI (Supabase / Postgres)
 
 -- Enable UUID extension if not already enabled
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -59,18 +59,28 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id UUID REFERENCES clients(id) ON DELETE CASCADE NOT NULL,
     lead_phone TEXT NOT NULL,
-    history JSONB DEFAULT '[]'::jsonb NOT NULL, -- Message history [{role: 'user'|'model', parts: [{text: '...'}]}]
+    history JSONB DEFAULT '[]'::jsonb NOT NULL, -- Message history [{role: 'user'|'model', text: '...'}]
     state JSONB DEFAULT '{"status": "qualifying"}'::jsonb NOT NULL, -- Conversation state/variables
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     UNIQUE (client_id, lead_phone)
 );
 
--- Enable Row Level Security (RLS) if needed - for now we keep it simple or enable public read for LPs
+-- 6. FAQ BASE Table (Dynamic Knowledge Base from Human Answers)
+CREATE TABLE IF NOT EXISTS faq_base (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id UUID REFERENCES clients(id) ON DELETE CASCADE NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable Row Level Security (RLS)
 ALTER TABLE clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE calendar_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE instagram_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE landing_pages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE faq_base ENABLE ROW LEVEL SECURITY;
 
 -- Create policies (allowing all access to authenticated users for administration)
 CREATE POLICY "Allow all access to authenticated users" ON clients FOR ALL USING (true);
@@ -78,7 +88,9 @@ CREATE POLICY "Allow all access to authenticated users" ON calendar_events FOR A
 CREATE POLICY "Allow all access to authenticated users" ON instagram_posts FOR ALL USING (true);
 CREATE POLICY "Allow all access to authenticated users" ON landing_pages FOR ALL USING (true);
 CREATE POLICY "Allow all access to authenticated users" ON chat_sessions FOR ALL USING (true);
+CREATE POLICY "Allow all access to authenticated users" ON faq_base FOR ALL USING (true);
 
--- LPs need to be readable by anyone (public read)
+-- Public reads for landing page and client metadata
 CREATE POLICY "Allow public read for landing pages" ON landing_pages FOR SELECT USING (is_published = true);
 CREATE POLICY "Allow public read for clients" ON clients FOR SELECT USING (true);
+CREATE POLICY "Allow public read for faq_base" ON faq_base FOR SELECT USING (true);

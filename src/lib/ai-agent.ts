@@ -153,6 +153,104 @@ Retorne estritamente um JSON no seguinte formato:
 }
 
 /**
+ * 2.1 EXTRAÇÃO DE FAQ (CHAT FEEDBACK LOOP)
+ * Evaluates a human clerk's response to an escalated lead query,
+ * and extracts a clean generic Q&A pair if it represents general business info.
+ */
+export async function extractFAQFromConversation(
+  question: string,
+  answer: string,
+  clientName: string
+): Promise<{ question: string; answer: string } | null> {
+  if (!apiKey) {
+    return null;
+  }
+
+  const model = getModel('gemini-1.5-flash');
+
+  const prompt = `
+Você é o Gerente de Base de Conhecimento da empresa "${clientName}".
+Um atendente humano acabou de responder à seguinte dúvida de um lead no WhatsApp:
+
+Pergunta do Lead: "${question}"
+Resposta do Atendente: "${answer}"
+
+Avalie se essa interação contém regras gerais de negócio, preços, planos aceitos, horários, localização, serviços oferecidos ou informações institucionais reutilizáveis para futuros leads.
+Se a conversa for estritamente individual/pessoal (ex: agendar um horário específico para aquela pessoa, saudações básicas, problemas de pagamento de um cliente específico ou avisos que vai retornar a ligação), marque "isGeneral" como false.
+Se for uma informação geral e útil para futuros contatos, marque "isGeneral" como true e formule uma pergunta e resposta genéricas, claras e polidas.
+
+Retorne estritamente um JSON no formato:
+{
+  "isGeneral": true,
+  "question": "Pergunta limpa e genérica (ex: 'Vocês aceitam o plano de saúde Amil?')",
+  "answer": "Resposta institucional polida e direta baseada na resposta do atendente."
+}
+`;
+
+  try {
+    const result = await model.generateContent(prompt);
+    const text = result.response.text();
+    const data = JSON.parse(text);
+    if (data.isGeneral && data.question && data.answer) {
+      return { question: data.question, answer: data.answer };
+    }
+    return null;
+  } catch (error) {
+    console.error('Error extracting FAQ pair:', error);
+    return null;
+  }
+}
+
+/**
+ * 2.2 EXTRAÇÃO DE DIRETRIZES DE MARCA (CONTENT FEEDBACK LOOP)
+ * Compares an original generated post with the client's manually edited copy
+ * to extract stylistic preferences and append them to branding rules.
+ */
+export async function extractBrandRuleFromDiff(
+  original: any,
+  edited: any,
+  clientName: string
+): Promise<string | null> {
+  if (!apiKey) {
+    return null;
+  }
+
+  const model = getModel('gemini-1.5-flash');
+
+  const prompt = `
+Você é o Diretor de Tom de Voz da PME "${clientName}".
+A nossa agência de marketing gerou este carrossel para o cliente:
+${JSON.stringify(original, null, 2)}
+
+O cliente revisou e editou manualmente para esta versão final:
+${JSON.stringify(edited, null, 2)}
+
+Compare a versão original da IA com as edições manuais feitas pelo cliente.
+Identifique alterações estéticas ou textuais consistentes (ex: o cliente removeu exclamações, alterou gírias, encurtou textos, ou trocou adjetivos comuns por termos científicos da área de estética/saúde).
+Se houverem mudanças de estilo significativas, resuma essa mudança em uma regra de escrita curta e acionável para a IA seguir no futuro.
+
+Retorne estritamente um JSON no formato:
+{
+  "hasStylisticChanges": true,
+  "extractedRule": "Uma regra de estilo direta de até 120 caracteres. (Ex: 'Evitar palavras muito informais e usar termos científicos', 'Manter a copy dos slides com menos de 30 palavras')"
+}
+`;
+
+  try {
+    const result = await model.generateContent(prompt);
+    const text = result.response.text();
+    const data = JSON.parse(text);
+    if (data.hasStylisticChanges && data.extractedRule) {
+      return data.extractedRule;
+    }
+    return null;
+  } catch (error) {
+    console.error('Error extracting brand rule from diff:', error);
+    return null;
+  }
+}
+
+/**
  * 3. AGENTE DE CHAT (WHATSAPP + CALENDAR STATE MACHINE)
  * Drives the conversation flow for booking appointments.
  */
@@ -165,7 +263,8 @@ export async function runChatAgent(
   chatHistory: ChatMessage[],
   chatState: ChatState,
   messageText: string,
-  busySlots: { start: string; end: string }[]
+  busySlots: { start: string; end: string }[],
+  faqList: { question: string; answer: string }[] = []
 ): Promise<ChatAgentResult> {
   if (!apiKey) {
     return runMockChatAgent(client, chatState, messageText);
@@ -177,10 +276,14 @@ export async function runChatAgent(
   const now = new Date();
   const optionsPrompt = getMockAvailableSlots(busySlots, now);
 
+  const faqInstructions = faqList.length > 0
+    ? `\nBase de Conhecimento Específica (Use para responder dúvidas do Lead):\n${faqList.map(f => `Dúvida: ${f.question}\nResposta: ${f.answer}`).join('\n---\n')}\n`
+    : '';
+
   const prompt = `
 Você é o assistente virtual da "${client.name}".
 Descrição da empresa: ${client.brand_description}
-
+${faqInstructions}
 Você está conversando com um lead no WhatsApp para qualificar e agendar uma consulta.
 O status atual do chat é: "${chatState.status}"
 Dados já coletados até agora: ${JSON.stringify(chatState)}

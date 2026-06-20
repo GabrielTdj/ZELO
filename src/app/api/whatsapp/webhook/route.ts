@@ -28,10 +28,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Ignore: Group message.' }, { status: 200 });
     }
 
-    const fromMe = data.key?.fromMe;
-    if (fromMe) {
-      return NextResponse.json({ message: 'Ignore: Message sent by self.' }, { status: 200 });
-    }
+    // Early check for fromMe is deferred after fetching chat session state
 
     // Extract phone number (e.g. 5511999999999@s.whatsapp.net -> 5511999999999)
     const remoteJid = data.key?.remoteJid || '';
@@ -95,6 +92,47 @@ export async function POST(request: NextRequest) {
       session = newSession;
     }
 
+    // 3.1 Handle human clerk response learning loop (if message is fromMe and session is escalated)
+    const fromMe = data.key?.fromMe;
+    if (fromMe) {
+      if (session && session.state?.status === 'escalated') {
+        const history = session.history || [];
+        const lastUserMsg = [...history].reverse().find((msg) => msg.role === 'user');
+
+        if (lastUserMsg && lastUserMsg.text) {
+          const { extractFAQFromConversation } = await import('@/lib/ai-agent');
+          const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client.name);
+
+          if (faq) {
+            await supabaseAdmin.from('faq_base').insert({
+              client_id: client.id,
+              question: faq.question,
+              answer: faq.answer,
+            });
+            console.log(`[FAQ Loop] Extracted new FAQ: ${faq.question}`);
+          }
+        }
+
+        const updatedHistory = [...history, { role: 'model', text: messageText }].slice(-20);
+        const updatedState = { ...session.state, status: 'qualifying' };
+
+        await supabaseAdmin
+          .from('chat_sessions')
+          .update({
+            history: updatedHistory,
+            state: updatedState,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', session.id);
+
+        return NextResponse.json(
+          { success: true, message: 'Un-escalated chat session and processed learning loop.' },
+          { status: 200 }
+        );
+      }
+      return NextResponse.json({ message: 'Ignore: Message sent by self.' }, { status: 200 });
+    }
+
     // 4. Fetch busy slots for scheduling
     let busySlots: { start: string; end: string }[] = [];
     if (client.google_calendar_id) {
@@ -103,6 +141,14 @@ export async function POST(request: NextRequest) {
       timeMax.setDate(timeMax.getDate() + 3); // check next 3 days
       busySlots = await getCalendarBusySlots(client.google_calendar_id, timeMin, timeMax);
     }
+
+    // 4.1 Fetch Client FAQs from Database for RAG context
+    const { data: faqs } = await supabaseAdmin
+      .from('faq_base')
+      .select('question, answer')
+      .eq('client_id', client.id);
+
+    const faqList = faqs || [];
 
     // 5. Run the Chat Agent
     const history = session.history || [];
@@ -113,7 +159,8 @@ export async function POST(request: NextRequest) {
       history,
       chatState,
       messageText,
-      busySlots
+      busySlots,
+      faqList
     );
 
     // 6. Handle agent actions (escalation or booking creation)

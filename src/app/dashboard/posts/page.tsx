@@ -7,7 +7,7 @@ import PreviewCarousel from '@/components/PreviewCarousel';
 import Link from 'next/link';
 import { 
   Image, Sparkles, AlertCircle, Activity, Settings, 
-  ChevronRight, Calendar, User, Check, Send, RotateCw, ListFilter
+  ChevronRight, Calendar, User, Check, Send, RotateCw, ListFilter, Edit, Eye
 } from 'lucide-react';
 
 interface Client {
@@ -42,6 +42,66 @@ function PostsContent() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [filter, setFilter] = useState<string>('all');
+
+  // Edit States for Active Feedback Loop
+  const [editMode, setEditMode] = useState(false);
+  const [editedCaption, setEditedCaption] = useState('');
+  const [editedSlides, setEditedSlides] = useState<{ slideNumber: number; title: string; body: string }[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  useEffect(() => {
+    if (selectedPost) {
+      setEditedCaption(selectedPost.content_draft?.caption || '');
+      setEditedSlides(selectedPost.content_draft?.slides || []);
+      setEditMode(false);
+    }
+  }, [selectedPost]);
+
+  const handleSaveAndApprove = async () => {
+    if (!selectedPost || !client) return;
+    setSavingEdit(true);
+    try {
+      const updatedDraft = {
+        ...selectedPost.content_draft,
+        slides: editedSlides,
+        caption: editedCaption,
+      };
+
+      const response = await fetch('/api/content/update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          postId: selectedPost.id,
+          editedDraft: updatedDraft,
+        }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Erro ao atualizar.');
+
+      alert(result.newRuleExtracted
+        ? `Post salvo e aprovado! O Zelo.AI aprendeu e extraiu uma nova regra de estilo: "${result.newRuleExtracted}"`
+        : 'Post salvo e aprovado com sucesso!'
+      );
+
+      const updatedPost = {
+        ...selectedPost,
+        content_draft: updatedDraft,
+        status: 'approved',
+      };
+
+      setPosts(posts.map(p => p.id === selectedPost.id ? updatedPost : p));
+      setSelectedPost(updatedPost);
+      setEditMode(false);
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'Erro ao salvar alterações do post.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     loadClientsAndSelectActive();
@@ -357,26 +417,99 @@ function PostsContent() {
                   </div>
                   
                   <div className="flex gap-2">
-                    {selectedPost.status !== 'approved' && selectedPost.status !== 'scheduled' && (
+                    <button
+                      onClick={() => setEditMode(!editMode)}
+                      className={`btn btn-glass px-4 py-2 text-xs flex items-center gap-1.5 rounded-full`}
+                    >
+                      {editMode ? (
+                        <><Eye size={14} /> Ver Carrossel</>
+                      ) : (
+                        <><Edit size={14} /> Editar Copy</>
+                      )}
+                    </button>
+                    
+                    {selectedPost.status !== 'approved' && selectedPost.status !== 'scheduled' && !editMode && (
                       <button
                         onClick={() => approvePost(selectedPost.id)}
                         className="btn btn-primary px-4 py-2 text-xs flex items-center gap-1.5 rounded-full"
                         style={{ backgroundColor: 'var(--success)' }}
                       >
-                        <Check size={14} /> Aprovar Post
+                        <Check size={14} /> Aprovar Rascunho
                       </button>
                     )}
                     <button
                       onClick={() => schedulePost(selectedPost.id)}
                       className="btn btn-secondary px-4 py-2 text-xs flex items-center gap-1.5 rounded-full"
                     >
-                      <Calendar size={14} /> Agendar Postagem
+                      <Calendar size={14} /> Agendar
                     </button>
                   </div>
                 </div>
 
-                {/* Preview Carousel Component */}
-                <PreviewCarousel post={selectedPost} />
+                {/* Display Carousel or Edit Form */}
+                {!editMode ? (
+                  /* Preview Carousel Component */
+                  <PreviewCarousel post={selectedPost} />
+                ) : (
+                  /* Live Editor Form representing feedback loops */
+                  <div className="flex flex-col gap-6 animate-fade-in">
+                    <div className="glass-panel p-5">
+                      <h3 className="text-base font-bold mb-4 text-indigo-400">Editor de Slides do Carrossel</h3>
+                      <div className="flex flex-col gap-4 max-h-[400px] overflow-y-auto pr-2">
+                        {editedSlides.map((slide, sIdx) => (
+                          <div key={sIdx} className="bg-black/20 p-4 rounded-xl border border-white/5">
+                            <span className="text-[10px] uppercase font-bold tracking-widest text-gray-500 mb-2 block">Slide {slide.slideNumber}</span>
+                            <div className="form-group">
+                              <label className="form-label text-xs">Título do Slide</label>
+                              <input
+                                type="text"
+                                value={slide.title}
+                                onChange={(e) => {
+                                  const updated = [...editedSlides];
+                                  updated[sIdx] = { ...slide, title: e.target.value };
+                                  setEditedSlides(updated);
+                                }}
+                                className="form-input text-sm py-2"
+                              />
+                            </div>
+                            <div className="form-group mb-0">
+                              <label className="form-label text-xs">Conteúdo do Slide</label>
+                              <textarea
+                                rows={2}
+                                value={slide.body}
+                                onChange={(e) => {
+                                  const updated = [...editedSlides];
+                                  updated[sIdx] = { ...slide, body: e.target.value };
+                                  setEditedSlides(updated);
+                                }}
+                                className="form-textarea text-sm py-2"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="glass-panel p-5">
+                      <h3 className="text-base font-bold mb-3 text-indigo-400">Legenda (Instagram Caption)</h3>
+                      <textarea
+                        rows={6}
+                        value={editedCaption}
+                        onChange={(e) => setEditedCaption(e.target.value)}
+                        className="form-textarea text-sm"
+                      />
+                    </div>
+
+                    <button
+                      onClick={handleSaveAndApprove}
+                      disabled={savingEdit}
+                      className="btn btn-primary w-full py-4 rounded-xl text-sm flex items-center justify-center gap-2"
+                      style={{ backgroundColor: 'var(--success)' }}
+                    >
+                      <Check size={16} /> {savingEdit ? 'Analisando Diff & Salvando...' : 'Salvar Alterações & Aprovar Post'}
+                    </button>
+                  </div>
+                )}
 
               </div>
             ) : (
