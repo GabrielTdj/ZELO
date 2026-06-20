@@ -18,7 +18,7 @@ export default function AgencyHomePage() {
               <Zap size={20} fill="currentColor" />
             </div>
             <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-gray-200 to-indigo-400 bg-clip-text text-transparent">
-              AGENCY<span className="text-indigo-500">.AI</span>
+              ZELO<span className="text-indigo-500">.AI</span>
             </span>
           </div>
           <nav className="hidden md:flex gap-8 text-sm font-medium text-gray-400">
@@ -169,7 +169,7 @@ export default function AgencyHomePage() {
       <footer className="relative z-10 border-t border-white/5 py-10 mt-auto bg-slate-950">
         <div className="container flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-gray-500">
           <div>
-            <p>© {new Date().getFullYear()} AGENCY.AI. Todos os direitos reservados.</p>
+            <p>© {new Date().getFullYear()} ZELO.AI. Todos os direitos reservados.</p>
           </div>
           <div className="flex gap-6">
             <Link href="/admin" className="hover:text-white">Admin</Link>
