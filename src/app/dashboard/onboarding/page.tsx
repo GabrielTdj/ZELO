@@ -1,0 +1,708 @@
+'use client';
+
+import React, { useState, useEffect, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import { checkAuthSession } from '@/lib/auth';
+import { 
+  Sparkles, Globe, ArrowRight, ArrowLeft, Bot, RotateCw, Edit, Trash2, Plus, CheckCircle2,
+  Building2, QrCode, Calendar, MessageSquare, ShieldCheck, Target, HeartHandshake, Zap
+} from 'lucide-react';
+
+interface Client {
+  id: string;
+  name: string;
+  slug: string;
+  brand_description?: string;
+  google_calendar_id?: string;
+  brand_identity?: Record<string, unknown>;
+}
+
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+function OnboardingContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const clientId = searchParams.get('clientId');
+
+  const [client, setClient] = useState<Client | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+  // Etapa 1: Campos 1, 2, 3 + Extração em Segundo Plano (Gemini 1.5 Flash)
+  const [companyName, setCompanyName] = useState('');
+  const [nicho, setNicho] = useState('estetica');
+  const [ofertaCarroChefe, setOfertaCarroChefe] = useState('');
+  const [dorCliente, setDorCliente] = useState('');
+  const [url, setUrl] = useState('');
+  const [tone, setTone] = useState('Profissional');
+  const [brandDesc, setBrandDesc] = useState('');
+  
+  // IA Scrape Background state
+  const [loadingScrape, setLoadingScrape] = useState(false);
+  const [scrapeMsg, setScrapeMsg] = useState('');
+  const [scrapeSuccess, setScrapeSuccess] = useState(false);
+
+  // Etapa 2: Campos 4 e 5 (Top 3 FAQs + Objetivo de Conversão)
+  const [objetivoConversao, setObjetivoConversao] = useState('Agendamento de Consulta de Avaliação');
+  const [faqs, setFaqs] = useState<FaqItem[]>([
+    { id: '1', question: 'Como faço para agendar uma consulta?', answer: 'Você pode agendar diretamente aqui no WhatsApp ou escolhendo o melhor dia em nossa agenda digital!' },
+    { id: '2', question: 'Quais as formas de pagamento aceitas?', answer: 'Aceitamos PIX, cartões de crédito/débito e parcelamento.' },
+    { id: '3', question: 'Onde fica localizado o atendimento?', answer: 'Atendemos presencialmente na nossa matriz e também oferecemos avaliação online.' }
+  ]);
+
+  // Etapa 3: WhatsApp QR Code (Evolution API)
+  const [qrCodeData, setQrCodeData] = useState<string | null>(null);
+  const [qrStatus, setQrStatus] = useState<string>('disconnected');
+  const [loadingQr, setLoadingQr] = useState(false);
+
+  // Etapa 4: Google Calendar
+  const [googleCalendarId, setGoogleCalendarId] = useState('');
+
+  // Etapa 5 & Conclusão
+  const [saving, setSaving] = useState(false);
+  const [completed, setCompleted] = useState(false);
+
+  useEffect(() => {
+    const init = async () => {
+      setLoading(true);
+      const auth = await checkAuthSession(router);
+      if (!auth) return;
+
+      if (!clientId) {
+        router.replace('/dashboard');
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('clients')
+        .select('*')
+        .eq('id', clientId)
+        .single();
+
+      if (error || !data) {
+        alert('Cliente não encontrado.');
+        router.replace('/dashboard');
+        return;
+      }
+
+      setClient(data);
+      setCompanyName(data.name || '');
+      setBrandDesc(data.brand_description || '');
+      if (data.google_calendar_id) {
+        setGoogleCalendarId(data.google_calendar_id);
+      }
+
+      const identity = (data.brand_identity as Record<string, unknown>) || {};
+      if (identity.nicho && typeof identity.nicho === 'string') setNicho(identity.nicho);
+      if (identity.oferta_carro_chefe && typeof identity.oferta_carro_chefe === 'string') setOfertaCarroChefe(identity.oferta_carro_chefe);
+      if (identity.dor_cliente && typeof identity.dor_cliente === 'string') setDorCliente(identity.dor_cliente);
+      if (identity.tone && typeof identity.tone === 'string') setTone(identity.tone);
+      if (identity.objetivo_conversao && typeof identity.objetivo_conversao === 'string') setObjetivoConversao(identity.objetivo_conversao);
+
+      setLoading(false);
+    };
+
+    init();
+  }, [clientId, router]);
+
+  // Handler para chamar extração via Gemini 1.5 Flash em background
+  const handleExtractToneAndBrand = async () => {
+    setLoadingScrape(true);
+    setScrapeMsg('Lendo Instagram/Site e identificando tom de voz via IA...');
+    setScrapeSuccess(false);
+
+    try {
+      const response = await fetch('/api/onboarding/scrape', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, nicho, clientId })
+      });
+
+      const result = await response.json();
+      if (response.ok && result.data) {
+        const data = result.data;
+        if (data.brand_identity) {
+          if (data.brand_identity.tone) setTone(data.brand_identity.tone);
+          if (data.brand_identity.oferta_carro_chefe && !ofertaCarroChefe) setOfertaCarroChefe(data.brand_identity.oferta_carro_chefe);
+          if (data.brand_identity.dor_cliente && !dorCliente) setDorCliente(data.brand_identity.dor_cliente);
+          if (data.brand_identity.objetivo_conversao && !objetivoConversao) setObjetivoConversao(data.brand_identity.objetivo_conversao);
+        }
+        if (data.brand_description) setBrandDesc(data.brand_description);
+        if (data.name && !companyName) setCompanyName(data.name);
+
+        if (Array.isArray(data.faq) && data.faq.length >= 3) {
+          setFaqs(data.faq.slice(0, 3).map((f: { question: string; answer: string }, i: number) => ({
+            id: String(i + 1),
+            question: f.question,
+            answer: f.answer
+          })));
+        }
+
+        setScrapeSuccess(true);
+        setScrapeMsg('Tom de voz e dados extraídos com sucesso!');
+      } else {
+        setScrapeMsg('Não foi possível ler a URL. Preencha manualmente ou ajuste os dados.');
+      }
+    } catch (err) {
+      console.error('Scrape error:', err);
+      setScrapeMsg('Erro ao se comunicar com o serviço de IA. Prossiga no modo manual.');
+    } finally {
+      setLoadingScrape(false);
+    }
+  };
+
+  // Handler para buscar QR Code da Evolution API
+  const handleFetchQrCode = async () => {
+    if (!clientId) return;
+    setLoadingQr(true);
+    try {
+      const res = await fetch(`/api/whatsapp/qr?clientId=${clientId}`);
+      const data = await res.json();
+      if (res.ok) {
+        if (data.connected) {
+          setQrStatus('connected');
+        } else if (data.qrcode) {
+          setQrCodeData(data.qrcode);
+          setQrStatus('qrcode_ready');
+        } else {
+          setQrStatus('demo_ready');
+        }
+      }
+    } catch (err) {
+      console.error('QR fetch error:', err);
+    } finally {
+      setLoadingQr(false);
+    }
+  };
+
+  // Edição dos 3 FAQs
+  const handleUpdateFaq = (id: string, field: 'question' | 'answer', val: string) => {
+    setFaqs(prev => prev.map(item => item.id === id ? { ...item, [field]: val } : item));
+  };
+
+  // Salvar Onboarding final
+  const handleFinishOnboarding = async () => {
+    if (!clientId) return;
+    setSaving(true);
+
+    try {
+      const response = await fetch('/api/onboarding/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId,
+          name: companyName,
+          brandDescription: brandDesc,
+          brandIdentity: {
+            nicho,
+            oferta_carro_chefe: ofertaCarroChefe,
+            dor_cliente: dorCliente,
+            tone,
+            objetivo_conversao: objetivoConversao,
+          },
+          faqs: faqs.map(f => ({ question: f.question, answer: f.answer })),
+          googleCalendarId: googleCalendarId || undefined
+        })
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || 'Erro ao concluir onboarding.');
+      }
+
+      setCompleted(true);
+      setStep(5);
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Falha ao concluir configuração.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-zinc-400 gap-3">
+        <RotateCw className="animate-spin text-emerald-400" size={24} />
+        <span className="font-mono text-xs uppercase tracking-wider">Carregando Onboarding Guiado...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 md:p-10 max-w-4xl mx-auto space-y-8">
+      {/* Header Wizard Indicator */}
+      <div className="glass-card p-6 border border-white/10 rounded-2xl bg-zinc-950/80 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold">
+              Configuração Inicial do Chatbot
+            </span>
+            <h1 className="text-xl font-bold font-syne text-white">Wizard de Onboarding Guiado</h1>
+          </div>
+          <div className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono">
+            Etapa {step} de 5
+          </div>
+        </div>
+
+        {/* Multi-step Navigation Progress */}
+        <div className="grid grid-cols-5 gap-2 pt-2">
+          {[
+            { s: 1, label: 'Identidade' },
+            { s: 2, label: 'FAQ & Conversão' },
+            { s: 3, label: 'WhatsApp' },
+            { s: 4, label: 'Google Calendar' },
+            { s: 5, label: 'Conclusão' }
+          ].map((item) => (
+            <div key={item.s} className="space-y-1.5">
+              <div className={`h-1.5 rounded-full transition-all ${
+                step === item.s
+                  ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50'
+                  : step > item.s
+                  ? 'bg-emerald-500/50'
+                  : 'bg-zinc-800'
+              }`} />
+              <div className={`text-[10px] font-syne truncate text-center ${
+                step === item.s ? 'text-white font-bold' : step > item.s ? 'text-emerald-400' : 'text-zinc-500'
+              }`}>
+                {item.s}. {item.label}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* STEP 1: Nome da Empresa & Nicho (Campo 1) + Extração de Tom de Voz via IA em Segundo Plano */}
+      {step === 1 && (
+        <div className="glass-card p-6 md:p-8 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-6">
+          <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+            <Building2 className="w-6 h-6 text-emerald-400" />
+            <div>
+              <h2 className="text-lg font-bold font-syne text-white">Etapa 1: Identidade da Marca & Tom de Voz</h2>
+              <p className="text-xs text-zinc-400">Informe os dados básicos da empresa ou extraia tom de voz e marca em segundo plano via IA.</p>
+            </div>
+          </div>
+
+          {/* Scrape Gemini Box */}
+          <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold font-syne">
+                <Sparkles className="w-4 h-4" /> Extração de Tom de Voz Automática (Gemini 1.5 Flash)
+              </div>
+              {scrapeSuccess && (
+                <span className="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">
+                  Extraído com Sucesso!
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-zinc-400">
+              Cole o link do seu Instagram ou Website abaixo. Nossa IA analisará em segundo plano para extrair o tom de voz e preencher sugestões de oferta e FAQs.
+            </p>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Globe className="w-4 h-4 absolute left-3 top-3.5 text-zinc-500" />
+                <input
+                  type="url"
+                  placeholder="https://instagram.com/suaclinica ou https://seu-site.com.br"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <button
+                onClick={handleExtractToneAndBrand}
+                disabled={loadingScrape}
+                className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 whitespace-nowrap"
+              >
+                {loadingScrape ? <RotateCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {loadingScrape ? 'Analisando...' : 'Extrair com IA'}
+              </button>
+            </div>
+            {scrapeMsg && (
+              <p className={`text-[11px] font-mono ${scrapeSuccess ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {scrapeMsg}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-4 pt-2">
+            {/* CAMPO 1: Nome da Empresa & Nicho */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+                  Campo 1: Nome da Empresa / Marca *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Clínica Odonto Premium"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+                  Nicho de Atuação *
+                </label>
+                <select
+                  value={nicho}
+                  onChange={(e) => setNicho(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="estetica">Estética e Saúde Beleza</option>
+                  <option value="odontologia">Odontologia & Sorriso</option>
+                  <option value="direito">Advocacia & Jurídico</option>
+                  <option value="imobiliaria">Imobiliário & Corretores</option>
+                  <option value="consultoria">Consultoria & Serviços B2B</option>
+                  <option value="geral">Outros Serviços Profissionais</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Tom de Voz extraído/selecionado */}
+            <div>
+              <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+                Tom de Voz do Atendimento (Extraído via IA ou Personalizado)
+              </label>
+              <select
+                value={tone}
+                onChange={(e) => setTone(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none font-bold text-emerald-400"
+              >
+                <option value="Profissional">Profissional & Executivo</option>
+                <option value="Acolhedor">Acolhedor & Empático</option>
+                <option value="Descontraído">Descontraído & Jovem</option>
+                <option value="Sofisticado">Sofisticado & Exclusivo</option>
+                <option value="Focado em Vendas">Focado em Vendas & Persuasivo</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-4 border-t border-white/10">
+            <button
+              onClick={() => {
+                if (!companyName.trim()) {
+                  alert('Por favor, informe o nome da empresa.');
+                  return;
+                }
+                setStep(2);
+              }}
+              className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2"
+            >
+              Avançar para Etapa 2 <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: Oferta Carro-Chefe, Dor do Cliente, Top 3 FAQs e Objetivo de Conversão (Campos 2, 3, 4, 5) */}
+      {step === 2 && (
+        <div className="glass-card p-6 md:p-8 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-6">
+          <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+            <Target className="w-6 h-6 text-emerald-400" />
+            <div>
+              <h2 className="text-lg font-bold font-syne text-white">Etapa 2: Estratégia de Vendas & Base de Conhecimento</h2>
+              <p className="text-xs text-zinc-400">Configure a oferta principal, a dor tratada, as dúvidas frequentes e a meta de conversão.</p>
+            </div>
+          </div>
+
+          {/* CAMPO 2: Oferta Carro-Chefe */}
+          <div>
+            <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+              Campo 2: Oferta Carro-Chefe (Principal Serviço/Produto) *
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: Tratamento Invisalign, Harmonização Facial, Planejamento Tributário"
+              value={ofertaCarroChefe}
+              onChange={(e) => setOfertaCarroChefe(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none"
+            />
+            <span className="text-[10px] text-zinc-500">Qual serviço/produto gera a maior parte da receita ou atrai mais novos clientes?</span>
+          </div>
+
+          {/* CAMPO 3: Dor do Cliente */}
+          <div>
+            <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+              Campo 3: Principal Dor ou Desejo do Cliente Ideal *
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Ex: Vergonha de sorrir em fotos, medo de sentir dor em procedimentos, insatisfação com rugas de expressão"
+              value={dorCliente}
+              onChange={(e) => setDorCliente(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          {/* CAMPO 5: Objetivo de Conversão */}
+          <div>
+            <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+              Campo 5: Objetivo Principal de Conversão *
+            </label>
+            <select
+              value={objetivoConversao}
+              onChange={(e) => setObjetivoConversao(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs font-bold focus:border-emerald-500 focus:outline-none text-emerald-400"
+            >
+              <option value="Agendamento de Consulta de Avaliação">Agendamento de Consulta / Avaliação (Google Calendar)</option>
+              <option value="Solicitação de Orçamento pelo WhatsApp">Solicitação de Orçamento pelo WhatsApp</option>
+              <option value="Venda Direta / Checkout Digital">Venda Direta / Envio de Link de Pagamento</option>
+              <option value="Qualificação e Encaminhamento para Atendente Humano">Qualificação e Triagem para Atendente Humano</option>
+            </select>
+          </div>
+
+          {/* CAMPO 4: Top 3 FAQs */}
+          <div className="space-y-4 pt-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-mono text-zinc-300 uppercase block">
+                Campo 4: Top 3 Perguntas Frequentes (Base de Conhecimento FAQ) *
+              </label>
+              <span className="text-[10px] text-emerald-400 font-mono">
+                Gravado automaticamente na tabela faq_base
+              </span>
+            </div>
+
+            {faqs.map((faq, idx) => (
+              <div key={faq.id} className="p-4 rounded-xl bg-zinc-900/80 border border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase">
+                    Pergunta #{idx + 1}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={faq.question}
+                  onChange={(e) => handleUpdateFaq(faq.id, 'question', e.target.value)}
+                  placeholder="Pergunta do cliente..."
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-white/10 text-white text-xs font-bold"
+                />
+                <textarea
+                  rows={2}
+                  value={faq.answer}
+                  onChange={(e) => handleUpdateFaq(faq.id, 'answer', e.target.value)}
+                  placeholder="Resposta oficial da marca..."
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-white/10 text-zinc-300 text-xs"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-between pt-4 border-t border-white/10">
+            <button
+              onClick={() => setStep(1)}
+              className="px-4 py-2.5 rounded-xl border border-white/10 text-zinc-400 hover:text-white text-xs flex items-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" /> Voltar
+            </button>
+            <button
+              onClick={() => setStep(3)}
+              className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2"
+            >
+              Avançar para WhatsApp <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: Conexão WhatsApp (Evolution API QR Code) */}
+      {step === 3 && (
+        <div className="glass-card p-6 md:p-8 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-6">
+          <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+            <MessageSquare className="w-6 h-6 text-emerald-400" />
+            <div>
+              <h2 className="text-lg font-bold font-syne text-white">Etapa 3: Conexão WhatsApp (Evolution API)</h2>
+              <p className="text-xs text-zinc-400">Vincule o número de WhatsApp da sua empresa para iniciar a automação.</p>
+            </div>
+          </div>
+
+          <div className="p-6 rounded-2xl bg-zinc-900/60 border border-white/10 text-center space-y-4 max-w-md mx-auto">
+            {qrStatus === 'connected' ? (
+              <div className="space-y-3 py-4">
+                <CheckCircle2 className="w-16 h-16 text-emerald-400 mx-auto" />
+                <h3 className="text-base font-bold font-syne text-white">WhatsApp Conectado!</h3>
+                <p className="text-xs text-zinc-400">A instância de automação está ativa e pronta para responder novos leads.</p>
+              </div>
+            ) : qrCodeData ? (
+              <div className="space-y-3">
+                <img src={qrCodeData} alt="QR Code WhatsApp" className="w-48 h-48 mx-auto bg-white p-2 rounded-xl" />
+                <p className="text-xs text-zinc-300">Abra o WhatsApp no celular &gt; Aparelhos conectados &gt; Conectar aparelho</p>
+              </div>
+            ) : (
+              <div className="space-y-3 py-4">
+                <QrCode className="w-16 h-16 text-zinc-600 mx-auto" />
+                <h3 className="text-sm font-bold font-syne text-white">Pronto para Escanear QR Code</h3>
+                <p className="text-xs text-zinc-400">
+                  Clique no botão abaixo para gerar ou verificar o status do QR Code do seu WhatsApp.
+                </p>
+                <button
+                  onClick={handleFetchQrCode}
+                  disabled={loadingQr}
+                  className="btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 mx-auto"
+                >
+                  {loadingQr ? <RotateCw className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
+                  {loadingQr ? 'Gerando QR...' : 'Gerar QR Code WhatsApp'}
+                </button>
+              </div>
+            )}
+
+            <p className="text-[10px] text-zinc-500 font-mono pt-2">
+              Modo nativo $0 overhead sem n8n. Você pode pular esta etapa e conectar a qualquer momento em Configurações.
+            </p>
+          </div>
+
+          <div className="flex justify-between pt-4 border-t border-white/10">
+            <button
+              onClick={() => setStep(2)}
+              className="px-4 py-2.5 rounded-xl border border-white/10 text-zinc-400 hover:text-white text-xs flex items-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" /> Voltar
+            </button>
+            <button
+              onClick={() => setStep(4)}
+              className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2"
+            >
+              Avançar para Agenda Google <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 4: Conexão Google Calendar */}
+      {step === 4 && (
+        <div className="glass-card p-6 md:p-8 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-6">
+          <div className="flex items-center gap-3 pb-4 border-b border-white/10">
+            <Calendar className="w-6 h-6 text-emerald-400" />
+            <div>
+              <h2 className="text-lg font-bold font-syne text-white">Etapa 4: Autorização Google Calendar</h2>
+              <p className="text-xs text-zinc-400">Conecte sua agenda para que o robô consiga verificar horários e realizar agendamentos.</p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
+                ID da Agenda Google Calendar (E-mail ou ID do Calendário)
+              </label>
+              <input
+                type="text"
+                placeholder="seuemail@gmail.com ou primary"
+                value={googleCalendarId}
+                onChange={(e) => setGoogleCalendarId(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none font-mono"
+              />
+            </div>
+
+            <div className="p-4 rounded-xl bg-zinc-900/80 border border-white/10 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 font-syne">
+                <ShieldCheck className="w-4 h-4" /> Instruções de Compartilhamento da Agenda
+              </div>
+              <ol className="text-xs text-zinc-400 space-y-1.5 list-decimal pl-4">
+                <li>Acesse as configurações do seu Google Calendar no navegador.</li>
+                <li>Em &quot;Compartilhar com pessoas específicas&quot;, adicione a conta de serviço do Zelo.AI.</li>
+                <li>Conceda a permissão &quot;Fazer alterações em eventos&quot;.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div className="flex justify-between pt-4 border-t border-white/10">
+            <button
+              onClick={() => setStep(3)}
+              className="px-4 py-2.5 rounded-xl border border-white/10 text-zinc-400 hover:text-white text-xs flex items-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" /> Voltar
+            </button>
+            <button
+              onClick={() => setStep(5)}
+              className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2"
+            >
+              Avançar para Resumo <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 5: Resumo e Conclusão */}
+      {step === 5 && (
+        <div className="glass-card p-6 md:p-8 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-6">
+          {!completed ? (
+            <>
+              <div className="text-center space-y-2 pb-4 border-b border-white/10">
+                <Zap className="w-10 h-10 text-emerald-400 mx-auto" />
+                <h2 className="text-2xl font-bold font-syne text-white">Resumo e Finalização</h2>
+                <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                  Confira as configurações extraídas antes de ativar o assistente oficial do Zelo.AI.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div className="p-4 rounded-xl bg-zinc-900/60 border border-white/10 space-y-2">
+                  <span className="text-[10px] font-mono uppercase text-zinc-400 block font-bold">Identidade do Negócio</span>
+                  <div><strong className="text-white">Empresa:</strong> <span className="text-zinc-300">{companyName}</span></div>
+                  <div><strong className="text-white">Nicho:</strong> <span className="text-zinc-300 capitalize">{nicho}</span></div>
+                  <div><strong className="text-white">Tom de Voz:</strong> <span className="text-emerald-400 font-bold">{tone}</span></div>
+                  <div><strong className="text-white">Oferta:</strong> <span className="text-zinc-300">{ofertaCarroChefe || 'Não especificado'}</span></div>
+                  <div><strong className="text-white">Dor do Cliente:</strong> <span className="text-zinc-300">{dorCliente || 'Não especificado'}</span></div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-zinc-900/60 border border-white/10 space-y-2">
+                  <span className="text-[10px] font-mono uppercase text-zinc-400 block font-bold">Estratégia & Base</span>
+                  <div><strong className="text-white">Objetivo:</strong> <span className="text-zinc-300">{objetivoConversao}</span></div>
+                  <div><strong className="text-white">Base FAQ:</strong> <span className="text-emerald-400">{faqs.length} perguntas cadastradas</span></div>
+                  <div><strong className="text-white">Google Calendar:</strong> <span className="text-zinc-300 font-mono">{googleCalendarId || 'Pendente'}</span></div>
+                  <div><strong className="text-white">WhatsApp Status:</strong> <span className="text-zinc-300">{qrStatus === 'connected' ? 'Conectado' : 'Configurado'}</span></div>
+                </div>
+              </div>
+
+              <div className="flex justify-between pt-4 border-t border-white/10">
+                <button
+                  onClick={() => setStep(4)}
+                  className="px-4 py-2.5 rounded-xl border border-white/10 text-zinc-400 hover:text-white text-xs flex items-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Voltar
+                </button>
+                <button
+                  onClick={handleFinishOnboarding}
+                  disabled={saving}
+                  className="btn-primary px-8 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2"
+                >
+                  {saving ? <RotateCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  {saving ? 'Ativando Bot...' : 'Finalizar Onboarding 🚀'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-8 space-y-4">
+              <CheckCircle2 className="w-16 h-16 text-emerald-400 mx-auto animate-bounce" />
+              <h2 className="text-3xl font-extrabold font-syne text-white">Ativação Concluída!</h2>
+              <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+                A IA do Zelo foi treinada e configurada com sucesso para a <strong>{companyName}</strong>. Sua base de conhecimento e tom de voz já estão operacionais.
+              </p>
+              <button
+                onClick={() => router.push(`/dashboard?clientId=${clientId}`)}
+                className="btn-primary px-8 py-3 rounded-xl text-xs font-bold font-syne uppercase"
+              >
+                Ir para o Dashboard Cockpit
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={
+      <div className="p-10 text-center text-zinc-400 font-mono text-xs">Carregando Wizard de Onboarding...</div>
+    }>
+      <OnboardingContent />
+    </Suspense>
+  );
+}

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { getCalendarBusySlots } from '@/lib/google-calendar';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get('slug');
+  const dateParam = searchParams.get('date');
   const timeMinParam = searchParams.get('timeMin');
   const timeMaxParam = searchParams.get('timeMax');
 
@@ -12,16 +13,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Client slug is required.' }, { status: 400 });
   }
 
-  // Parse dates (default: check next 7 days)
-  const timeMin = timeMinParam ? new Date(timeMinParam) : new Date();
-  const timeMax = timeMaxParam ? new Date(timeMaxParam) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  let timeMin: Date;
+  let timeMax: Date;
+
+  if (dateParam) {
+    // Treat as local day start and end on the server
+    timeMin = new Date(`${dateParam}T00:00:00`);
+    timeMax = new Date(`${dateParam}T23:59:59`);
+  } else {
+    timeMin = timeMinParam ? new Date(timeMinParam) : new Date();
+    timeMax = timeMaxParam ? new Date(timeMaxParam) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  }
 
   if (isNaN(timeMin.getTime()) || isNaN(timeMax.getTime())) {
-    return NextResponse.json({ error: 'Invalid timeMin or timeMax date format.' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid date format.' }, { status: 400 });
   }
 
   try {
-    const { data: client, error } = await supabase
+    const { data: client, error } = await supabaseAdmin
       .from('clients')
       .select('google_calendar_id')
       .eq('slug', slug)

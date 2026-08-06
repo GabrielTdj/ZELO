@@ -1,0 +1,360 @@
+'use client';
+
+import React, { useState, useEffect, Suspense, useCallback } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import { checkAuthSession } from '@/lib/auth';
+import { 
+  Search, Plus, Edit, Trash2, RotateCw, ChevronDown,
+  BookOpen, Sparkles
+} from 'lucide-react';
+
+interface Client {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  created_at: string;
+}
+
+function FaqContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const clientId = searchParams.get('clientId');
+
+  const [client, setClient] = useState<Client | null>(null);
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [isAdding, setIsAdding] = useState(false);
+  const [newQuestion, setNewQuestion] = useState('');
+  const [newAnswer, setNewAnswer] = useState('');
+
+  const [editingFaq, setEditingFaq] = useState<FaqItem | null>(null);
+  const [editQuestion, setEditQuestion] = useState('');
+  const [editAnswer, setEditAnswer] = useState('');
+
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const loadFaqs = useCallback(async (id: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('faq_base')
+        .select('*')
+        .eq('client_id', id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setFaqs((data || []) as FaqItem[]);
+    } catch (err) {
+      console.error('Error loading faq base:', err);
+    }
+  }, []);
+
+  const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
+    try {
+      let query = supabase.from('clients').select('*');
+      
+      if (profile.role === 'user' && profile.client_id) {
+        query = query.eq('id', profile.client_id);
+      } else {
+        query = query.order('name');
+      }
+
+      const { data: allClients, error: clientsErr } = await query;
+      
+      if (clientsErr) throw clientsErr;
+      const clientsList = (allClients || []) as Client[];
+
+      if (clientsList.length > 0) {
+        let active = clientsList[0];
+        if (clientId) {
+          const found = clientsList.find(c => c.id === clientId);
+          if (found) active = found;
+        }
+        setClient(active);
+        await loadFaqs(active.id);
+      }
+    } catch (err) {
+      console.error('Error loading clients in FAQ:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [clientId, loadFaqs]);
+
+  useEffect(() => {
+    const initFaq = async () => {
+      setLoading(true);
+      const auth = await checkAuthSession(router);
+      if (!auth) return;
+
+      if (auth.profile.role === 'user' && auth.profile.client_id) {
+        if (clientId !== auth.profile.client_id) {
+          router.replace(`/dashboard/faq?clientId=${auth.profile.client_id}`);
+          return;
+        }
+      }
+
+      await loadClientsAndSelectActive(auth.profile);
+    };
+
+    initFaq();
+  }, [clientId, router, loadClientsAndSelectActive]);
+
+  const handleAddFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client || !newQuestion.trim() || !newAnswer.trim()) return;
+
+    setActionLoading(true);
+    let success = false;
+    let errorMsg = '';
+
+    try {
+      const { error } = await supabase
+        .from('faq_base')
+        .insert({
+          client_id: client.id,
+          question: newQuestion.trim(),
+          answer: newAnswer.trim()
+        });
+
+      if (error) throw error;
+      success = true;
+    } catch (err) {
+      console.error(err);
+      errorMsg = err instanceof Error ? err.message : 'Erro ao cadastrar dúvida.';
+    } finally {
+      setActionLoading(false);
+    }
+
+    if (success) {
+      alert('Nova dúvida cadastrada na Base de Conhecimento!');
+      setNewQuestion('');
+      setNewAnswer('');
+      setIsAdding(false);
+      await loadFaqs(client.id);
+    } else {
+      alert(errorMsg);
+    }
+  };
+
+  const handleEditFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client || !editingFaq || !editQuestion.trim() || !editAnswer.trim()) return;
+
+    setActionLoading(true);
+    let success = false;
+    let errorMsg = '';
+
+    try {
+      const { error } = await supabase
+        .from('faq_base')
+        .update({
+          question: editQuestion.trim(),
+          answer: editAnswer.trim()
+        })
+        .eq('id', editingFaq.id);
+
+      if (error) throw error;
+      success = true;
+    } catch (err) {
+      console.error(err);
+      errorMsg = err instanceof Error ? err.message : 'Erro ao atualizar dúvida.';
+    } finally {
+      setActionLoading(false);
+    }
+
+    if (success) {
+      alert('Dúvida atualizada com sucesso!');
+      setEditingFaq(null);
+      await loadFaqs(client.id);
+    } else {
+      alert(errorMsg);
+    }
+  };
+
+  const handleDeleteFaq = async (faqId: string) => {
+    if (!client || !confirm('Tem certeza de que deseja excluir esta dúvida da base de conhecimento do bot?')) return;
+
+    try {
+      const { error } = await supabase
+        .from('faq_base')
+        .delete()
+        .eq('id', faqId);
+
+      if (error) throw error;
+      alert('Dúvida excluída!');
+      await loadFaqs(client.id);
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao excluir dúvida.');
+    }
+  };
+
+  const filteredFaqs = faqs.filter(f => {
+    const q = f.question.toLowerCase();
+    const a = f.answer.toLowerCase();
+    const search = searchQuery.toLowerCase();
+    return q.includes(search) || a.includes(search);
+  });
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-zinc-400 gap-3">
+        <RotateCw className="animate-spin text-emerald-400" size={24} />
+        <span className="font-mono text-xs uppercase tracking-wider">Carregando Base RAG...</span>
+      </div>
+    );
+  }
+
+  if (!client) return null;
+
+  return (
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+        <div>
+          <h1 className="text-3xl font-extrabold font-syne text-white flex items-center gap-2">
+            Base de Conhecimento & FAQ (RAG Nativo)
+            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              {faqs.length} ITENS CADASTRADOS
+            </span>
+          </h1>
+          <p className="text-xs text-zinc-400 mt-1">Regras de negócio e repostas automáticas consultadas pelo Gemini 2.5 no WhatsApp</p>
+        </div>
+
+        <button
+          onClick={() => {
+            setIsAdding(!isAdding);
+            setEditingFaq(null);
+          }}
+          className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne flex items-center gap-2 shadow-xl"
+        >
+          <Plus className="w-4 h-4" /> Cadastrar Dúvida
+        </button>
+      </div>
+
+      {/* Add Form */}
+      {isAdding && (
+        <form onSubmit={handleAddFaq} className="glass-card p-6 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-4">
+          <h3 className="text-base font-bold font-syne text-white flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-emerald-400" /> Nova Pergunta Frequente
+          </h3>
+          <input
+            type="text"
+            required
+            placeholder="Pergunta (ex: Quais os horários de funcionamento?)"
+            value={newQuestion}
+            onChange={(e) => setNewQuestion(e.target.value)}
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+          />
+          <textarea
+            required
+            rows={3}
+            placeholder="Resposta oficial (ex: Atendemos presencialmente de Segunda a Sexta das 8h às 18h...)"
+            value={newAnswer}
+            onChange={(e) => setNewAnswer(e.target.value)}
+            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+          />
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setIsAdding(false)}
+              className="px-4 py-2 text-xs text-zinc-400 hover:text-white"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={actionLoading}
+              className="btn-primary px-6 py-2 rounded-xl text-xs font-bold font-syne"
+            >
+              {actionLoading ? 'Salvando...' : 'Salvar no RAG'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Search Bar */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          placeholder="Buscar no banco de conhecimento..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full pl-11 pr-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+        />
+      </div>
+
+      {/* FAQ Cards List */}
+      <div className="space-y-4">
+        {filteredFaqs.length === 0 ? (
+          <div className="glass-card p-12 text-center text-zinc-500 text-xs font-mono">
+            Nenhuma dúvida cadastrada na base RAG.
+          </div>
+        ) : (
+          filteredFaqs.map((faq) => {
+            const isExpanded = expandedId === faq.id;
+            return (
+              <div key={faq.id} className="glass-card p-5 border border-white/10 rounded-2xl bg-zinc-950/80 transition-all">
+                <div className="flex items-center justify-between gap-4 cursor-pointer" onClick={() => setExpandedId(isExpanded ? null : faq.id)}>
+                  <div className="flex items-center gap-3">
+                    <BookOpen className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <h4 className="text-sm font-bold font-syne text-white">{faq.question}</h4>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingFaq(faq);
+                        setEditQuestion(faq.question);
+                        setEditAnswer(faq.answer);
+                      }}
+                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-emerald-400 rounded-lg hover:bg-white/5 cursor-pointer"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteFaq(faq.id);
+                      }}
+                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-rose-400 rounded-lg hover:bg-white/5 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${isExpanded ? 'rotate-180 text-emerald-400' : ''}`} />
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="mt-4 pt-4 border-t border-white/10 text-xs text-zinc-300 font-sans leading-relaxed">
+                    {faq.answer}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function FaqPage() {
+  return (
+    <Suspense fallback={
+      <div className="p-10 text-center text-zinc-400 font-mono text-xs">Carregando FAQ...</div>
+    }>
+      <FaqContent />
+    </Suspense>
+  );
+}

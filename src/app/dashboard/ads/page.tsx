@@ -1,0 +1,820 @@
+'use client';
+
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { renderAdCreativeClientSide } from '@/lib/client-renderer';
+import {
+  Megaphone, Sparkles, Copy, Check, ExternalLink, Download, Lock, ArrowRight,
+  TrendingUp, Calendar, DollarSign, Target, MousePointer, Search, Image as ImageIcon,
+  Eye, Layers, Globe
+} from 'lucide-react';
+import LiveAttributionFunnel from '@/components/LiveAttributionFunnel';
+
+import { Client, getPlanPermissions } from '@/lib/plan-gates';
+
+interface AdVariation {
+  id: string;
+  angle: string;
+  metaCopy: {
+    hook: string;
+    body: string;
+    cta: string;
+  };
+  googleCopy: {
+    headlines: string[];
+    descriptions: string[];
+  };
+  visualCreative: {
+    headline: string;
+    subtitle: string;
+    ctaText: string;
+    themeColor: string;
+    textColor: string;
+    accentColor: string;
+  };
+}
+
+interface AttributionStat {
+  source: string;
+  campaign: string;
+  totalLeads: number;
+  confirmedBookings: number;
+  conversionRate: number;
+  estimatedRevenue: number;
+}
+
+function AdsPageContent() {
+  const searchParams = useSearchParams();
+  const clientId = searchParams.get('clientId');
+
+  const [client, setClient] = useState<Client | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'generator' | 'utm' | 'roi'>('generator');
+  const [platformTab, setPlatformTab] = useState<'google' | 'meta' | 'visual'>('google');
+
+  const [campaignObjective, setCampaignObjective] = useState('Agendamentos de Consultas via WhatsApp');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [variations, setVariations] = useState<AdVariation[]>([]);
+  const [selectedVariation, setSelectedVariation] = useState<AdVariation | null>(null);
+  const [renderedBanners, setRenderedBanners] = useState<{ feed?: string; stories?: string }>({});
+  const [isRendering, setIsRendering] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const [utmDestination, setUtmDestination] = useState<'lp' | 'wame'>('lp');
+  const [utmSource, setUtmSource] = useState('meta_ads');
+  const [utmMedium, setUtmMedium] = useState('cpc');
+  const [utmCampaign, setUtmCampaign] = useState('campanha_principal');
+  const [customMsg, setCustomMsg] = useState('Olá! Vim do anúncio e gostaria de agendar uma consulta.');
+  const [generatedUtmUrl, setGeneratedUtmUrl] = useState('');
+
+  const [stats, setStats] = useState<AttributionStat[]>([]);
+  const [totalAdsLeads, setTotalAdsLeads] = useState(0);
+  const [totalAdsBookings, setTotalAdsBookings] = useState(0);
+  const [overallConversion, setOverallConversion] = useState(0);
+  const [totalEstimatedRevenue, setTotalEstimatedRevenue] = useState(0);
+
+  const fetchData = useCallback(async () => {
+    if (!clientId) return;
+    setLoading(true);
+    try {
+      const { data: clientData } = await supabase
+        .from('clients')
+        .select('*')
+        .eq('id', clientId)
+        .single();
+
+      if (clientData) {
+        setClient(clientData);
+      }
+
+      const { data: sessions } = await supabase
+        .from('chat_sessions')
+        .select('*')
+        .eq('client_id', clientId);
+
+      const { data: events } = await supabase
+        .from('calendar_events')
+        .select('*')
+        .eq('client_id', clientId);
+
+      const ticketMedio = clientData?.financial_params?.ticket_medio || 200;
+
+      const campaignMap: Record<string, { totalLeads: number; confirmedBookings: number; source: string; campaign: string }> = {};
+
+      (sessions || []).forEach((sess: any) => {
+        const src = (sess as any).utm_source || 'Orgânico / Direto';
+        const camp = (sess as any).utm_campaign || 'N/A';
+        const key = `${src}_${camp}`;
+
+        if (!campaignMap[key]) {
+          campaignMap[key] = { totalLeads: 0, confirmedBookings: 0, source: src, campaign: camp };
+        }
+        campaignMap[key].totalLeads += 1;
+
+        const isBooked = (events || []).some((ev: any) => ev.lead_phone === sess.lead_phone);
+        if (isBooked) {
+          campaignMap[key].confirmedBookings += 1;
+        }
+      });
+
+      const parsedStats: AttributionStat[] = Object.values(campaignMap).map(item => {
+        const conversionRate = item.totalLeads > 0 ? (item.confirmedBookings / item.totalLeads) * 100 : 0;
+        const estimatedRevenue = item.confirmedBookings * ticketMedio;
+        return {
+          source: item.source,
+          campaign: item.campaign,
+          totalLeads: item.totalLeads,
+          confirmedBookings: item.confirmedBookings,
+          conversionRate: Math.round(conversionRate * 10) / 10,
+          estimatedRevenue
+        };
+      });
+
+      setStats(parsedStats);
+
+      const adsStats = parsedStats.filter(s => s.source !== 'Orgânico / Direto');
+      const adsLeads = adsStats.reduce((acc, curr) => acc + curr.totalLeads, 0);
+      const adsBookings = adsStats.reduce((acc, curr) => acc + curr.confirmedBookings, 0);
+      const adsRev = adsStats.reduce((acc, curr) => acc + curr.estimatedRevenue, 0);
+      const rate = adsLeads > 0 ? (adsBookings / adsLeads) * 100 : 0;
+
+      setTotalAdsLeads(adsLeads);
+      setTotalAdsBookings(adsBookings);
+      setOverallConversion(Math.round(rate * 10) / 10);
+      setTotalEstimatedRevenue(adsRev);
+
+    } catch (err) {
+      console.error('Error fetching ads dashboard data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [clientId]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      fetchData();
+    });
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (!client) return;
+    const generateUrl = async () => {
+      await Promise.resolve();
+      const permissions = getPlanPermissions(client);
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zelo.ai';
+      if (utmDestination === 'lp') {
+        const rawTarget = permissions.defaultTrafficUrl || `/lp/${client.slug}`;
+        const fullUrlString = rawTarget.startsWith('http://') || rawTarget.startsWith('https://')
+          ? rawTarget
+          : `${origin}${rawTarget.startsWith('/') ? '' : '/'}${rawTarget}`;
+
+        let url: URL;
+        try {
+          url = new URL(fullUrlString);
+        } catch {
+          url = new URL(`${origin}/lp/${client.slug}`);
+        }
+
+        if (utmSource) url.searchParams.set('utm_source', utmSource);
+        if (utmMedium) url.searchParams.set('utm_medium', utmMedium);
+        if (utmCampaign) url.searchParams.set('utm_campaign', utmCampaign);
+        setGeneratedUtmUrl(url.toString());
+      } else {
+        const formattedText = `${customMsg} [utm_source:${utmSource || 'meta_ads'}|utm_campaign:${utmCampaign || 'campanha'}]`;
+        const url = `https://wa.me/5511999999999?text=${encodeURIComponent(formattedText)}`;
+        setGeneratedUtmUrl(url);
+      }
+    };
+    generateUrl();
+  }, [client, utmDestination, utmSource, utmMedium, utmCampaign, customMsg]);
+
+  const copyToClipboard = async (text: string, fieldId: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(fieldId);
+      setTimeout(() => setCopiedField(null), 2000);
+    } catch (err) {
+      console.error('Failed to copy text:', err);
+    }
+  };
+
+  const handleGenerateAds = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client) return;
+    setIsGenerating(true);
+    try {
+      const response = await fetch('/api/ads/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client.id,
+          campaignObjective
+        })
+      });
+
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Erro ao gerar anúncios.');
+
+      setVariations(result.variations || []);
+      if (result.variations && result.variations.length > 0) {
+        handleSelectVariation(result.variations[0]);
+      }
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Erro ao gerar anúncios.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSelectVariation = async (variation: AdVariation) => {
+    setSelectedVariation(variation);
+    if (!client) return;
+    setIsRendering(true);
+    try {
+      const feedDataUrl = await renderAdCreativeClientSide(variation.visualCreative, client.name, '1:1');
+      const storyDataUrl = await renderAdCreativeClientSide(variation.visualCreative, client.name, '9:16');
+      setRenderedBanners({ feed: feedDataUrl, stories: storyDataUrl });
+    } catch (err) {
+      console.error('Error rendering ad banners client-side:', err);
+    } finally {
+      setIsRendering(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-zinc-400 gap-3">
+        <Sparkles className="animate-spin text-amber-500" size={24} />
+        <span className="font-mono text-xs uppercase tracking-wider">Carregando Inteligência de Tráfego...</span>
+      </div>
+    );
+  }
+
+  if (!client) return null;
+
+  const permissions = getPlanPermissions(client);
+
+  return (
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-white">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+        <div>
+          <h1 className="text-3xl font-extrabold font-outfit text-white flex items-center gap-2">
+            Dashboard de Ads & Atribuição de ROI
+            {permissions.canGenerateAds ? (
+              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                Meta & Google Ads Active
+              </span>
+            ) : (
+              <span className="text-xs font-mono font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                <Lock className="w-3 h-3 text-amber-400" /> [Upgrade Requerido]
+              </span>
+            )}
+          </h1>
+          <p className="text-xs text-zinc-400 mt-1">Gerador de copies de alta conversão e rastreamento de atribuição UTM</p>
+        </div>
+
+        {/* Tab Selector */}
+        <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-900 border border-white/10">
+          <button
+            onClick={() => setActiveTab('generator')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
+              activeTab === 'generator' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            }`}
+          >
+            Gerador de Ads
+          </button>
+          <button
+            onClick={() => setActiveTab('utm')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
+              activeTab === 'utm' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            }`}
+          >
+            Links UTM
+          </button>
+          <button
+            onClick={() => setActiveTab('roi')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
+              activeTab === 'roi' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            }`}
+          >
+            Atribuição ROI
+          </button>
+        </div>
+      </div>
+
+      {/* Teaser UX Lock Overlay Banner when ads feature is locked */}
+      {!permissions.canGenerateAds && (
+        <div className="glass-card-luxury p-8 rounded-3xl space-y-4 border border-amber-500/40 relative overflow-hidden">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="space-y-2 text-center sm:text-left">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <Lock className="w-3.5 h-3.5" /> RECURSO DISPONÍVEL NO INTERMEDIATE, PREMIUM OU GROWTH MEDIA
+              </div>
+              <h3 className="text-xl font-extrabold font-outfit text-white">
+                Crie Anúncios Patrocinados & Copies com IA para a {client.name}
+              </h3>
+              <p className="text-xs text-zinc-300 max-w-xl">
+                Gere copies persuasivas para Meta e Google Ads em segundos, rastreie o ROI de cada centavo investido com UTM `fbclid` e `gclid`.
+              </p>
+            </div>
+
+            <Link
+              href="/checkout?plan=growth_media_ads"
+              className="btn-gold px-6 py-3.5 rounded-2xl text-xs font-extrabold font-outfit uppercase tracking-wider flex items-center gap-2 shrink-0 shadow-xl cursor-pointer hover:scale-[1.02] transition-all"
+            >
+              Fazer Upgrade <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Embedded Conversion Funnel Graph */}
+      <LiveAttributionFunnel />
+
+      {/* Tab: Generator */}
+      {activeTab === 'generator' && (
+        <div className="space-y-6">
+          <form onSubmit={handleGenerateAds} className="glass-card-luxury p-6 rounded-2xl space-y-4">
+            <h3 className="text-base font-bold font-outfit text-white flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-amber-400" /> Objetivo da Campanha
+            </h3>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                required
+                value={campaignObjective}
+                onChange={(e) => setCampaignObjective(e.target.value)}
+                placeholder="Ex: Agendamentos de Consultas via WhatsApp"
+                className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none focus:border-amber-500"
+              />
+              <button
+                type="submit"
+                disabled={isGenerating}
+                className="btn-gold px-6 py-3 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider flex items-center gap-2 shrink-0 cursor-pointer"
+              >
+                {isGenerating ? <Sparkles className="w-4 h-4 animate-spin text-black" /> : <Sparkles className="w-4 h-4 text-black" />}
+                {isGenerating ? 'Gerando Copies...' : 'Gerar Variações IA'}
+              </button>
+            </div>
+          </form>
+
+          {variations.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-4 space-y-3">
+                <h4 className="text-xs font-mono font-bold text-zinc-400 uppercase">Ângulos de Anúncio ({variations.length})</h4>
+                {variations.map((v) => (
+                  <button
+                    key={v.id}
+                    onClick={() => handleSelectVariation(v)}
+                    className={`w-full p-4 rounded-xl border text-left transition-all ${
+                      selectedVariation?.id === v.id
+                        ? 'bg-amber-500/10 border-amber-500/50 text-white shadow-lg shadow-amber-500/10'
+                        : 'bg-slate-900/40 border-white/5 text-zinc-400 hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="text-xs font-bold font-outfit text-white block mb-1">{v.angle}</span>
+                    <p className="text-[11px] font-mono text-zinc-400 line-clamp-2">{v.metaCopy.hook}</p>
+                  </button>
+                ))}
+              </div>
+
+              {selectedVariation && (
+                <div className="lg:col-span-8 glass-card-luxury p-6 rounded-2xl space-y-6">
+                  {/* Platform Sub-Tabs Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+                    <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-950 border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setPlatformTab('google')}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
+                          platformTab === 'google'
+                            ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-md'
+                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <Search className="w-3.5 h-3.5 text-blue-400" /> Google Search Ads
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlatformTab('meta')}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
+                          platformTab === 'meta'
+                            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30 shadow-md'
+                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <Megaphone className="w-3.5 h-3.5 text-purple-400" /> Meta Ads (Instagram/FB)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlatformTab('visual')}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
+                          platformTab === 'visual'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-md'
+                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-amber-400" /> Banners Criativos
+                      </button>
+                    </div>
+
+                    <span className="text-[11px] font-mono text-zinc-400">
+                      Ângulo: <strong className="text-white">{selectedVariation.angle}</strong>
+                    </span>
+                  </div>
+
+                  {/* Tab 1: Google Search Ads */}
+                  {platformTab === 'google' && (
+                    <div className="space-y-6">
+                      {/* Google Search Live Preview Box */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-mono font-bold text-zinc-400 uppercase flex items-center gap-2">
+                            <Eye className="w-3.5 h-3.5 text-blue-400" /> Pré-visualização do Anúncio (Google.com)
+                          </h4>
+                          <span className="text-[10px] font-mono text-zinc-500">Google Sponsored Search</span>
+                        </div>
+
+                        <div className="p-5 rounded-2xl bg-slate-950 border border-blue-500/30 shadow-xl space-y-2.5">
+                          {/* Sponsored Tag & URL */}
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-bold text-zinc-200 text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700">
+                              Patrocinado
+                            </span>
+                            <span className="text-zinc-400 text-xs truncate">
+                              {client.external_lp_url || `https://zelo.ai/lp/${client.slug}`}
+                            </span>
+                          </div>
+
+                          {/* Combined Blue Headlines */}
+                          <div className="text-base md:text-lg font-medium text-blue-400 hover:underline cursor-pointer leading-tight">
+                            {(selectedVariation.googleCopy?.headlines || []).join(' | ') || 'Título do Anúncio no Google'}
+                          </div>
+
+                          {/* Combined Description Snippet */}
+                          <p className="text-xs md:text-sm text-zinc-300 leading-relaxed font-sans">
+                            {(selectedVariation.googleCopy?.descriptions || []).join(' ') || 'Descrição detalhada do anúncio gerada por Inteligência Artificial.'}
+                          </p>
+
+                          {/* Sitelinks Extensions Simulation */}
+                          <div className="pt-3 border-t border-white/5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px]">
+                              <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Agendamento Online</span>
+                              <span className="text-zinc-500 text-[10px] line-clamp-1">Horários disponíveis 24/7</span>
+                            </div>
+                            <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px]">
+                              <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Atendimento WhatsApp</span>
+                              <span className="text-zinc-500 text-[10px] line-clamp-1">Fale diretamente via Chat</span>
+                            </div>
+                            <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px] hidden sm:block">
+                              <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Planos & Serviços</span>
+                              <span className="text-zinc-500 text-[10px] line-clamp-1">Condições especiais de início</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Headlines Breakdown & Character Counter */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-mono font-bold text-amber-400 uppercase">
+                            Títulos (Headlines) - Máx 30 caracteres cada
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard((selectedVariation.googleCopy?.headlines || []).join('\n'), 'google_headlines')}
+                            className="text-[11px] font-mono text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedField === 'google_headlines' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            {copiedField === 'google_headlines' ? 'Copiados!' : 'Copiar Todos Títulos'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5">
+                          {(selectedVariation.googleCopy?.headlines || []).map((headline: string, idx: number) => {
+                            const charCount = headline.length;
+                            const isOver = charCount > 30;
+                            return (
+                              <div key={idx} className="p-3 rounded-xl bg-slate-900/80 border border-white/10 flex items-center justify-between gap-3 text-xs">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                  <span className="text-white font-medium truncate">{headline}</span>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                                    isOver
+                                      ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                      : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  }`}>
+                                    {charCount}/30 chars
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyToClipboard(headline, `h_${idx}`)}
+                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors cursor-pointer"
+                                    title="Copiar título"
+                                  >
+                                    {copiedField === `h_${idx}` ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Descriptions Breakdown & Character Counter */}
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-mono font-bold text-amber-400 uppercase">
+                            Descrições (Descriptions) - Máx 90 caracteres cada
+                          </h4>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard((selectedVariation.googleCopy?.descriptions || []).join('\n'), 'google_descriptions')}
+                            className="text-[11px] font-mono text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedField === 'google_descriptions' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                            {copiedField === 'google_descriptions' ? 'Copiadas!' : 'Copiar Todas Descrições'}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5">
+                          {(selectedVariation.googleCopy?.descriptions || []).map((desc: string, idx: number) => {
+                            const charCount = desc.length;
+                            const isOver = charCount > 90;
+                            return (
+                              <div key={idx} className="p-3 rounded-xl bg-slate-900/80 border border-white/10 flex items-center justify-between gap-3 text-xs">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                  <span className="text-white font-medium leading-normal">{desc}</span>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                                    isOver
+                                      ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                      : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  }`}>
+                                    {charCount}/90 chars
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyToClipboard(desc, `d_${idx}`)}
+                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors cursor-pointer"
+                                    title="Copiar descrição"
+                                  >
+                                    {copiedField === `d_${idx}` ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Full Google Bundle Copy Action */}
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullBundle = `=== TÍTULOS (HEADLINES) ===\n${(selectedVariation.googleCopy?.headlines || []).join('\n')}\n\n=== DESCRIÇÕES (DESCRIPTIONS) ===\n${(selectedVariation.googleCopy?.descriptions || []).join('\n')}`;
+                            copyToClipboard(fullBundle, 'google_full');
+                          }}
+                          className="w-full py-3 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 text-xs font-bold font-outfit uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-blue-600/30 transition-all cursor-pointer shadow-lg"
+                        >
+                          {copiedField === 'google_full' ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-blue-400" />}
+                          {copiedField === 'google_full' ? 'Pacote Completo Google Ads Copiado!' : 'Copiar Anúncio Completo para Google Ads'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tab 2: Meta Ads */}
+                  {platformTab === 'meta' && (
+                    <div className="space-y-6">
+                      <h3 className="text-lg font-bold font-outfit text-white mb-2 flex items-center gap-2">
+                        <Megaphone className="w-4 h-4 text-purple-400" /> Meta Ads Copy (Instagram & Facebook)
+                      </h3>
+                      <div className="p-4 rounded-xl bg-slate-900/60 border border-white/5 space-y-3 text-xs text-zinc-300 font-sans">
+                        <div>
+                          <span className="text-[10px] font-mono text-amber-400 font-bold block mb-1">HOOK (GANCHO INICIAL)</span>
+                          <p className="font-semibold text-white">{selectedVariation.metaCopy.hook}</p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-mono text-amber-400 font-bold block mb-1">CORPO DO ANÚNCIO</span>
+                          <p className="whitespace-pre-line">{selectedVariation.metaCopy.body}</p>
+                        </div>
+                        <div className="pt-2 flex items-center justify-between border-t border-white/10">
+                          <span className="text-[10px] font-mono text-zinc-500">CTA: {selectedVariation.metaCopy.cta}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(`${selectedVariation.metaCopy.hook}\n\n${selectedVariation.metaCopy.body}`, 'meta')}
+                            className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs font-mono text-zinc-300 flex items-center gap-1.5 hover:bg-white/10 cursor-pointer"
+                          >
+                            {copiedField === 'meta' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedField === 'meta' ? 'Copiado!' : 'Copiar Textos Meta'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tab 3: Visual Banners */}
+                  {platformTab === 'visual' && (
+                    <div className="space-y-6">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-mono font-bold text-amber-400 uppercase flex items-center gap-2">
+                          <ImageIcon className="w-3.5 h-3.5 text-amber-400" /> Criativos Visuais Renderizados
+                        </h4>
+                        {isRendering && (
+                          <span className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 animate-spin text-amber-400" /> Renderizando banners...
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        {/* Feed Banner 1:1 */}
+                        <div className="p-4 rounded-2xl bg-slate-900/60 border border-white/10 space-y-3">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-white font-outfit">Feed (1:1 Square)</span>
+                            {renderedBanners.feed && (
+                              <a
+                                href={renderedBanners.feed}
+                                download={`ad_feed_${selectedVariation.id}.png`}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-300 hover:bg-amber-500/20 flex items-center gap-1"
+                              >
+                                <Download className="w-3 h-3" /> Baixar PNG
+                              </a>
+                            )}
+                          </div>
+                          <div className="aspect-square rounded-xl overflow-hidden bg-slate-950 border border-white/5 flex items-center justify-center">
+                            {renderedBanners.feed ? (
+                              <img src={renderedBanners.feed} alt="Feed Banner" className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-xs font-mono text-zinc-500">Nenhum banner gerado</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Stories / Reels Banner 9:16 */}
+                        <div className="p-4 rounded-2xl bg-slate-900/60 border border-white/10 space-y-3">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-white font-outfit">Stories & Reels (9:16 Vertical)</span>
+                            {renderedBanners.stories && (
+                              <a
+                                href={renderedBanners.stories}
+                                download={`ad_stories_${selectedVariation.id}.png`}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-300 hover:bg-amber-500/20 flex items-center gap-1"
+                              >
+                                <Download className="w-3 h-3" /> Baixar PNG
+                              </a>
+                            )}
+                          </div>
+                          <div className="aspect-[9/16] max-h-[380px] mx-auto rounded-xl overflow-hidden bg-slate-950 border border-white/5 flex items-center justify-center">
+                            {renderedBanners.stories ? (
+                              <img src={renderedBanners.stories} alt="Stories Banner" className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-xs font-mono text-zinc-500">Nenhum banner gerado</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: UTM Generator */}
+      {activeTab === 'utm' && (
+        <div className="glass-card-luxury p-6 md:p-8 rounded-2xl space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-lg font-bold font-outfit text-white flex items-center gap-2">
+              <Target className="w-5 h-5 text-amber-400" /> Gerador de Links Rastreados UTM
+            </h3>
+            {client.external_lp_url && (
+              <a
+                href={client.external_lp_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold hover:bg-amber-500/20 transition-all shrink-0"
+              >
+                <span>LP Externa: {client.external_lp_url}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Origem (utm_source)</label>
+              <input
+                type="text"
+                value={utmSource}
+                onChange={(e) => setUtmSource(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Mídia (utm_medium)</label>
+              <input
+                type="text"
+                value={utmMedium}
+                onChange={(e) => setUtmMedium(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Campanha (utm_campaign)</label>
+              <input
+                type="text"
+                value={utmCampaign}
+                onChange={(e) => setUtmCampaign(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-between gap-4 font-mono text-xs text-amber-300">
+            <span className="truncate">{generatedUtmUrl}</span>
+            <button
+              onClick={() => copyToClipboard(generatedUtmUrl, 'utm')}
+              className="btn-gold px-4 py-2 rounded-xl text-xs font-bold font-outfit shrink-0 flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedField === 'utm' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copiedField === 'utm' ? 'Copiado!' : 'Copiar Link'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tab: ROI Attribution */}
+      {activeTab === 'roi' && (
+        <div className="glass-card-luxury p-6 rounded-2xl space-y-6">
+          <h3 className="text-lg font-bold font-outfit text-white flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-emerald-400" /> Tabela de Performance por Origem de Tráfego
+          </h3>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left font-sans text-xs">
+              <thead>
+                <tr className="border-b border-white/10 font-mono text-zinc-400 uppercase text-[10px]">
+                  <th className="py-3 px-4">Origem</th>
+                  <th className="py-3 px-4">Campanha</th>
+                  <th className="py-3 px-4 text-center">Leads</th>
+                  <th className="py-3 px-4 text-center">Agendamentos</th>
+                  <th className="py-3 px-4 text-center">Taxa Conversão</th>
+                  <th className="py-3 px-4 text-right">Receita Estimada</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {stats.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-zinc-500 font-mono">
+                      Nenhum dado de conversão registrado ainda.
+                    </td>
+                  </tr>
+                ) : (
+                  stats.map((s, idx) => (
+                    <tr key={idx} className="hover:bg-white/5 transition-colors">
+                      <td className="py-3.5 px-4 font-bold text-white">{s.source}</td>
+                      <td className="py-3.5 px-4 font-mono text-zinc-400">{s.campaign}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-zinc-300">{s.totalLeads}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-emerald-400 font-bold">{s.confirmedBookings}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-amber-400">{s.conversionRate}%</td>
+                      <td className="py-3.5 px-4 text-right font-mono font-extrabold text-emerald-400">
+                        R$ {s.estimatedRevenue.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AdsPage() {
+  return (
+    <Suspense fallback={
+      <div className="p-10 text-center text-zinc-400 font-mono text-xs">Carregando Tráfego...</div>
+    }>
+      <AdsPageContent />
+    </Suspense>
+  );
+}

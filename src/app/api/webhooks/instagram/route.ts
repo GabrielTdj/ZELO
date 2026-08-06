@@ -1,0 +1,399 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
+import { runChatAgent } from '@/lib/ai-agent';
+import { validateMetaSignature, sanitizePromptInput } from '@/lib/security';
+import { sendInstagramMessage } from '@/lib/instagram-notifier';
+import { withApiErrorHandler } from '@/lib/api-error-handler';
+import { saveWebhookToDlq } from '@/lib/dlq';
+import { notifyAdmin } from '@/lib/admin-notifier';
+
+/**
+ * GET /api/webhooks/instagram
+ * Meta Webhook Verification Endpoint for Instagram Messaging (hub.challenge)
+ */
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const mode = searchParams.get('hub.mode');
+  const token = searchParams.get('hub.verify_token');
+  const challenge = searchParams.get('hub.challenge');
+
+  const expectedToken = process.env.INSTAGRAM_VERIFY_TOKEN || process.env.META_VERIFY_TOKEN || 'zelo_meta_verify_token';
+
+  if (mode === 'subscribe' && token === expectedToken) {
+    console.log('[Instagram Webhook] GET Verification successful.');
+    return new Response(challenge || '', {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain' },
+    });
+  }
+
+  console.warn('[Instagram Webhook] GET Verification failed: Token mismatch or invalid mode.');
+  return NextResponse.json(
+    { error: 'Falha na verificação do token Instagram/Meta.' },
+    { status: 403 }
+  );
+}
+
+/**
+ * POST /api/webhooks/instagram
+ * Receives Instagram DM messaging webhook events from Meta API.
+ */
+export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
+  let payload: any = {};
+  let client: any = null;
+
+  try {
+    const rawBody = await request.text();
+    const signatureHeader = request.headers.get('x-hub-signature-256');
+
+    // 1. Signature Validation (Security Guardian)
+    if (!validateMetaSignature(rawBody, signatureHeader)) {
+      console.error('[Instagram Webhook] Invalid HMAC-SHA256 signature header.');
+      return NextResponse.json(
+        { error: 'Assinatura Instagram (x-hub-signature-256) inválida.' },
+        { status: 401 }
+      );
+    }
+
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: 'Payload JSON malformado.' }, { status: 400 });
+    }
+
+    console.log('[Instagram Webhook] Received payload:', JSON.stringify(payload, null, 2));
+
+    // Ensure object is instagram or page
+    if (payload.object !== 'instagram' && payload.object !== 'page') {
+      return NextResponse.json({ message: 'Ignore: Non-instagram webhook object.' }, { status: 200 });
+    }
+
+    // 2. Extract Event & Messaging Data
+    const entry = payload.entry?.[0];
+    const messaging = entry?.messaging?.[0];
+
+    if (!messaging) {
+      return NextResponse.json({ message: 'Ignore: No messaging event envelope found.' }, { status: 200 });
+    }
+
+    // Ignore echoes (messages sent by the page/account itself)
+    if (messaging.message?.is_echo) {
+      return NextResponse.json({ message: 'Ignore: Echo message sent by page.' }, { status: 200 });
+    }
+
+    const senderId = messaging.sender?.id ? String(messaging.sender.id) : null;
+    const recipientId = messaging.recipient?.id ? String(messaging.recipient.id) : null;
+    const rawMessageText = messaging.message?.text || '';
+
+    if (!senderId) {
+      return NextResponse.json({ error: 'Sender IGSID not found in payload.' }, { status: 400 });
+    }
+
+    if (!rawMessageText) {
+      return NextResponse.json({ message: 'Ignore: Non-text or empty Instagram message.' }, { status: 200 });
+    }
+
+    const messageText = sanitizePromptInput(rawMessageText);
+
+    // 3. Resolve Client (via query ?slug=..., recipient ID matching, or fallback)
+    const { searchParams } = new URL(request.url);
+    const slugParam = searchParams.get('slug');
+
+    client = null;
+
+    if (slugParam) {
+      const { data: foundClient } = await supabaseAdmin
+        .from('clients')
+        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
+        .eq('slug', slugParam)
+        .single();
+      client = foundClient;
+    }
+
+    if (!client && recipientId) {
+      const { data: allClients } = await supabaseAdmin
+        .from('clients')
+        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone');
+
+      if (allClients && allClients.length > 0) {
+        client = allClients.find((c: any) => 
+          c.brand_identity?.instagram_page_id === recipientId || 
+          c.brand_identity?.meta_page_id === recipientId
+        ) || null;
+      }
+    }
+
+    if (!client) {
+      // Fallback to default client 'zelo-demo'
+      const { data: demoClient } = await supabaseAdmin
+        .from('clients')
+        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
+        .eq('slug', 'zelo-demo')
+        .single();
+      client = demoClient;
+    }
+
+    if (!client) {
+      console.error('[Instagram Webhook] Client not found for slug or fallback.');
+      return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
+    }
+
+    // 4. Fetch or Create Chat Session (channel: 'instagram')
+    const { data: sessionData, error: sessionErr } = await supabaseAdmin
+      .from('chat_sessions')
+      .select('*')
+      .eq('client_id', client.id)
+      .eq('lead_phone', senderId)
+      .eq('channel', 'instagram')
+      .single();
+
+    if (sessionErr && sessionErr.code !== 'PGRST116') {
+      console.error('[Instagram Webhook] Error fetching session:', sessionErr);
+      return NextResponse.json({ error: 'Erro de banco de dados ao buscar sessão.' }, { status: 500 });
+    }
+
+    let session = sessionData;
+
+    if (!session) {
+      const { data: newSession, error: createErr } = await supabaseAdmin
+        .from('chat_sessions')
+        .insert({
+          client_id: client.id,
+          lead_phone: senderId,
+          channel: 'instagram',
+          history: [],
+          state: { status: 'qualifying', leadPhone: senderId, channel: 'instagram' },
+          utm_source: 'instagram_dm',
+          utm_medium: 'social_direct',
+          utm_campaign: 'instagram_inbound',
+        })
+        .select()
+        .single();
+
+      if (createErr || !newSession) {
+        console.error('[Instagram Webhook] Error creating session:', createErr);
+        return NextResponse.json({ error: 'Falha ao criar sessão de chat do Instagram.' }, { status: 500 });
+      }
+      session = newSession;
+    }
+
+    const wasFollowedUp = session.followup_status === 'sent' || (session.state as Record<string, unknown>)?.recovered_pending === true;
+
+    // 5. Handle LGPD Opt-Out Intent & Status
+    const optOutPattern = /\b(parar|sair|descadastrar|não quero mais|nao quero mais)\b/i;
+    const isOptOutRequest = optOutPattern.test(messageText);
+
+    if (session.opted_out || isOptOutRequest) {
+      if (session.opted_out && !isOptOutRequest) {
+        return NextResponse.json({ success: true, message: 'Ignore: Contact opted out from automated bot.' }, { status: 200 });
+      }
+
+      console.log(`[LGPD Opt-Out] Processing opt-out request for Instagram user ${senderId}`);
+      const optOutReply = "Seu descadastro foi realizado com sucesso. Você não receberá mais mensagens automáticas no Instagram. Se precisar de algo no futuro, estaremos à disposição!";
+
+      const history = session.history || [];
+      const updatedHistory = [
+        ...history,
+        { role: 'user', text: messageText },
+        { role: 'model', text: optOutReply }
+      ].slice(-20);
+
+      const updatedState = { ...session.state, status: 'opted_out' };
+
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          opted_out: true,
+          history: updatedHistory,
+          state: updatedState,
+          last_interaction_by: 'model',
+          last_message_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', session.id);
+
+      await sendInstagramMessage(senderId, optOutReply);
+
+      return NextResponse.json({
+        success: true,
+        opted_out: true,
+        reply: optOutReply,
+        status: 'opted_out',
+        action: 'opt_out'
+      }, { status: 200 });
+    }
+
+    // 6. Fetch Busy Slots for Scheduling
+    let busySlots: { start: string; end: string }[] = [];
+    if (client.google_calendar_id && !client.google_calendar_id.includes('placeholder')) {
+      try {
+        const timeMin = new Date();
+        const timeMax = new Date();
+        timeMax.setDate(timeMax.getDate() + 3);
+        busySlots = await getCalendarBusySlots(client.google_calendar_id, timeMin, timeMax);
+      } catch (calErr) {
+        console.warn('Google calendar busy list failed, falling back to local events:', calErr);
+      }
+    }
+
+    if (busySlots.length === 0) {
+      const timeMin = new Date();
+      const timeMax = new Date();
+      timeMax.setDate(timeMax.getDate() + 3);
+      const { data: localEvents } = await supabaseAdmin
+        .from('calendar_events')
+        .select('start_time, end_time')
+        .eq('client_id', client.id)
+        .eq('status', 'scheduled')
+        .gte('start_time', timeMin.toISOString())
+        .lte('start_time', timeMax.toISOString());
+
+      if (localEvents && localEvents.length > 0) {
+        busySlots = localEvents.map((e: { start_time: string; end_time: string }) => ({
+          start: e.start_time,
+          end: e.end_time
+        }));
+      }
+    }
+
+    // 7. Fetch Client FAQs for RAG Context
+    const { data: faqs } = await supabaseAdmin
+      .from('faq_base')
+      .select('question, answer')
+      .eq('client_id', client.id);
+
+    const faqList = faqs || [];
+
+    // 8. Run the Chat Agent
+    const history = session.history || [];
+    const chatState = session.state || { status: 'qualifying', leadPhone: senderId, channel: 'instagram' };
+
+    const agentResult = await runChatAgent(
+      client,
+      history,
+      chatState,
+      messageText,
+      busySlots,
+      faqList
+    );
+
+    // 9. Handle Agent Actions (Calendar Booking Creation)
+    let googleEventId: string | null | undefined;
+
+    if (agentResult.action === 'create_booking' && agentResult.booking) {
+      try {
+        const start = new Date(agentResult.booking.start);
+        const end = new Date(agentResult.booking.end);
+
+        if (client.google_calendar_id && !client.google_calendar_id.includes('placeholder')) {
+          try {
+            const googleEvent = await createCalendarEvent(client.google_calendar_id, {
+              summary: `Consulta - ${agentResult.newState.leadName || 'Lead Instagram'}`,
+              description: `Agendado automaticamente pelo bot de IA via Instagram DM.\nMotivo: ${agentResult.newState.reason || 'Não informado'}\nIGSID: ${senderId}`,
+              startTime: start,
+              endTime: end,
+              attendeeEmail: agentResult.newState.attendeeEmail,
+            });
+            googleEventId = googleEvent.id;
+          } catch (calError) {
+            console.error('Error creating Google Calendar booking:', calError);
+          }
+        }
+
+        await supabaseAdmin
+          .from('calendar_events')
+          .insert({
+            client_id: client.id,
+            lead_name: agentResult.newState.leadName || 'Lead Instagram',
+            lead_phone: senderId,
+            start_time: start.toISOString(),
+            end_time: end.toISOString(),
+            google_event_id: googleEventId || null,
+            status: 'scheduled',
+            is_recovered: wasFollowedUp,
+          });
+
+      } catch (bookingErr) {
+        console.error('Error handling booking creation in Instagram Webhook:', bookingErr);
+        agentResult.reply = 'Desculpe, tive um problema ao salvar seu horário no calendário. Mas o atendente irá te ajudar em breve!';
+        agentResult.newState.status = 'escalated';
+        agentResult.action = 'escalate';
+        void notifyAdmin({
+          clientName: client.name,
+          leadName: agentResult.newState.leadName || 'Lead Instagram',
+          leadPhone: senderId,
+          channel: 'instagram',
+          reason: agentResult.newState.reason || messageText,
+          triggerReason: 'escalated',
+          sessionId: session.id,
+          ownerPhone: (client.brand_identity as any)?.owner_phone,
+          adminWebhookUrl: (client.brand_identity as any)?.admin_webhook_url,
+        });
+      }
+    }
+
+    // 10. Update Session History & State in Supabase
+    const updatedHistory = [
+      ...history,
+      { role: 'user', text: messageText },
+      { role: 'model', text: agentResult.reply }
+    ].slice(-20);
+
+    const finalState = {
+      ...agentResult.newState,
+      channel: 'instagram',
+      recovered_pending: wasFollowedUp && agentResult.action !== 'create_booking'
+    };
+
+    await supabaseAdmin
+      .from('chat_sessions')
+      .update({
+        history: updatedHistory,
+        state: finalState,
+        last_interaction_by: 'model',
+        last_message_at: new Date().toISOString(),
+        followup_status: 'none',
+        followup_count: 0,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', session.id);
+
+    // 11. Send Reply DM via Meta Graph API
+    await sendInstagramMessage(senderId, agentResult.reply);
+
+    return NextResponse.json({
+      success: true,
+      reply: agentResult.reply,
+      status: agentResult.newState.status,
+      action: agentResult.action,
+    }, { status: 200 });
+
+  } catch (error) {
+    console.error('[Instagram Webhook] Internal Server Error:', error);
+    if (payload) {
+      await saveWebhookToDlq({
+        clientId: client?.id || null,
+        channel: 'instagram',
+        payload,
+        error,
+      });
+
+      void notifyAdmin({
+        clientId: client?.id,
+        clientName: client?.name || 'Instagram',
+        leadName: 'Lead Instagram',
+        leadPhone: payload?.entry?.[0]?.messaging?.[0]?.sender?.id || 'Não informado',
+        channel: 'instagram',
+        reason: `Falha no webhook Instagram: ${error instanceof Error ? error.message : String(error)}`,
+        triggerReason: 'escalated',
+      });
+    }
+    return NextResponse.json({
+      success: true,
+      queued_to_dlq: true,
+      message: 'Erro no webhook do Instagram salvo na DLQ para retentativa.',
+    }, { status: 200 });
+  }
+}, { channel: 'instagram', routeName: '/api/webhooks/instagram' });
+

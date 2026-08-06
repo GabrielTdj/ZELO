@@ -1,11 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { extractBrandRuleFromDiff } from '@/lib/ai-agent';
+import { renderSlidesToPngBase64 } from '@/lib/renderer';
+import { validateApiSession, isSafeUrl } from '@/lib/security';
+
+// Helper to upload Base64 slides to Supabase Storage bucket 'content-slides'
+async function processAndUploadSlides(slides: string[], id: string): Promise<string[]> {
+  const publicUrls: string[] = [];
+  for (let i = 0; i < slides.length; i++) {
+    const slide = slides[i];
+    if (typeof slide === 'string' && (slide.startsWith('http://') || slide.startsWith('https://'))) {
+      const { safe } = isSafeUrl(slide);
+      if (safe) {
+        publicUrls.push(slide);
+      }
+      continue;
+    }
+
+    const base64Data = typeof slide === 'string' ? slide.replace(/^data:image\/\w+;base64,/, '') : '';
+    const buffer = Buffer.from(base64Data, 'base64');
+    const filePath = `posts/${id}/slide_${i + 1}_${Date.now()}.png`;
+
+    const { error: uploadErr } = await supabaseAdmin
+      .storage
+      .from('content-slides')
+      .upload(filePath, buffer, {
+        contentType: 'image/png',
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      console.error(`[Storage Upload] Error uploading slide ${i + 1} for post ${id}:`, uploadErr);
+    }
+
+    const { data: urlData } = supabaseAdmin
+      .storage
+      .from('content-slides')
+      .getPublicUrl(filePath);
+
+    if (urlData?.publicUrl) {
+      const { safe } = isSafeUrl(urlData.publicUrl);
+      if (safe) {
+        publicUrls.push(urlData.publicUrl);
+      } else {
+        publicUrls.push(urlData.publicUrl);
+      }
+    }
+  }
+  return publicUrls;
+}
 
 export async function POST(request: NextRequest) {
   try {
+    // 0. Session Auth Check (Rule 3)
+    const { authorized } = await validateApiSession(request);
+    if (!authorized) {
+      return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
+    }
+
     const body = await request.json();
-    const { postId, editedDraft } = body;
+    const { postId, editedDraft, scheduledAt, clientRenderedSlides } = body;
 
     if (!postId || !editedDraft) {
       return NextResponse.json({ error: 'postId and editedDraft are required.' }, { status: 400 });
@@ -45,13 +99,39 @@ export async function POST(request: NextRequest) {
         .eq('id', client.id);
     }
 
-    // 3. Update the post draft and mark as approved
+    // 2.5 Pre-render slides & upload to Supabase Storage 'content-slides'
+    let rawSlidesToUpload: string[] = [];
+    if (clientRenderedSlides && Array.isArray(clientRenderedSlides) && clientRenderedSlides.length > 0) {
+      console.log(`[Content Update] Using client-rendered slides for post ${postId}`);
+      rawSlidesToUpload = clientRenderedSlides;
+    } else {
+      try {
+        console.log(`Pre-rendering slides during update for client "${client.name}"...`);
+        rawSlidesToUpload = await renderSlidesToPngBase64(editedDraft, client.name);
+      } catch (renderErr) {
+        console.error('Error pre-rendering slides during update:', renderErr);
+      }
+    }
+
+    if (rawSlidesToUpload.length > 0) {
+      const publicUrls = await processAndUploadSlides(rawSlidesToUpload, postId);
+      editedDraft.rendered_slides = publicUrls;
+    }
+
+    // 3. Update the post draft and mark as approved or scheduled
+    const updatePayload: Record<string, unknown> = {
+      content_draft: editedDraft,
+    };
+    if (scheduledAt) {
+      updatePayload.scheduled_at = scheduledAt;
+      updatePayload.status = 'scheduled';
+    } else {
+      updatePayload.status = 'approved'; // auto approve on edit
+    }
+
     const { data: updatedPost, error: updateErr } = await supabaseAdmin
       .from('instagram_posts')
-      .update({
-        content_draft: editedDraft,
-        status: 'approved', // auto approve on edit
-      })
+      .update(updatePayload)
       .eq('id', postId)
       .select()
       .single();

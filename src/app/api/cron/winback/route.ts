@@ -1,0 +1,217 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { validateCronSecret, validateApiSession, sanitizePromptInput } from '@/lib/security';
+import { extractLostReason } from '@/lib/ai-agent';
+import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+
+const apiKey = process.env.GEMINI_API_KEY || '';
+const genAI = new GoogleGenerativeAI(apiKey);
+
+export async function GET(request: NextRequest) {
+  try {
+    // 0. Authorization Validation (Rule 3) - Bearer CRON_SECRET or session token
+    const isCronValid = validateCronSecret(request);
+    const sessionAuth = await validateApiSession(request);
+
+    if (!isCronValid && !sessionAuth.authorized) {
+      return NextResponse.json({ error: 'Não autorizado. Cabeçalho Authorization inválido.' }, { status: 401 });
+    }
+
+    // 1. Calculate 48-hour threshold for stagnant leads
+    const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+
+    // 2. Fetch all chat sessions with client relation
+    const { data: sessions, error: sessionsErr } = await supabaseAdmin
+      .from('chat_sessions')
+      .select('*, clients(*)');
+
+    if (sessionsErr) {
+      console.error('[Win-Back Cron] Error fetching chat sessions:', sessionsErr);
+      return NextResponse.json({ error: 'Failed to fetch chat sessions' }, { status: 500 });
+    }
+
+    if (!sessions || sessions.length === 0) {
+      return NextResponse.json({ message: 'No chat sessions found for win-back.' }, { status: 200 });
+    }
+
+    // 3. Fetch calendar events to identify no-shows or cancellations
+    const { data: events } = await supabaseAdmin
+      .from('calendar_events')
+      .select('*');
+
+    const processed = [];
+
+    for (const session of sessions) {
+      const client = session.clients;
+      if (!client) continue;
+
+      // Skip already processed sessions to enforce idempotency and avoid duplicate dispatches
+      if (session.winback_status === 'winback_sent' || session.state?.status === 'winback_sent') {
+        continue;
+      }
+
+      // Check if session phone matches a calendar event with status no_show or cancelled
+      const sessionEvents = (events || []).filter(
+        (e: any) => e.client_id === session.client_id && e.lead_phone === session.lead_phone
+      );
+
+      const noShowEvent = sessionEvents.find((e: any) => e.status === 'no_show');
+      const cancelledEvent = sessionEvents.find((e: any) => e.status === 'cancelled');
+
+      // Check if conversation is stagnant (>48h without response)
+      const lastMessageTime = new Date(session.last_message_at || session.updated_at || 0).toISOString();
+      const isStagnant = lastMessageTime < fortyEightHoursAgo && session.state?.status !== 'completed';
+
+      let winbackReason = '';
+      if (noShowEvent) {
+        winbackReason = 'no_show';
+      } else if (cancelledEvent) {
+        winbackReason = 'cancelled';
+      } else if (isStagnant) {
+        winbackReason = 'stagnant_48h';
+      } else {
+        // Does not qualify for winback
+        continue;
+      }
+
+      // 4. Sanitize inputs and prepare Gemini prompt
+      const history = session.history || [];
+      const rawHistoryStr = history
+        .map((h: { role: string; text: string }) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.text}`)
+        .join('\n');
+
+      const safeHistoryStr = sanitizePromptInput(rawHistoryStr);
+      const safeLeadName = sanitizePromptInput(session.state?.leadName || 'Cliente');
+      const safeTone = sanitizePromptInput(client.brand_identity?.toneOfVoice || 'amigável, acolhedor e profissional');
+
+      const feedbackRulesList = Array.isArray(client.feedback_rules)
+        ? client.feedback_rules.map((rule: string) => `- ${sanitizePromptInput(rule)}`).join('\n')
+        : 'Nenhuma regra adicional.';
+
+      let winbackMsg = '';
+
+      if (!apiKey) {
+        console.warn('[Win-Back Cron] GEMINI_API_KEY is not set. Using mock winback message.');
+        if (winbackReason === 'no_show') {
+          winbackMsg = `Olá ${safeLeadName}! Sentimos sua falta na sua consulta. Gostaria de reagendar para um novo dia e horário conveniente para você?`;
+        } else if (winbackReason === 'cancelled') {
+          winbackMsg = `Olá ${safeLeadName}! Notamos que seu agendamento foi cancelado. Podemos te ajudar a encontrar uma nova data ideal?`;
+        } else {
+          winbackMsg = `Olá ${safeLeadName}! Passando para saber se ficou alguma dúvida sobre nossos tratamentos. Podemos agendar sua avaliação essa semana?`;
+        }
+      } else {
+        const model = genAI.getGenerativeModel({
+          model: 'gemini-2.5-flash-lite',
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 300 }
+        });
+
+        const reasonContext = winbackReason === 'no_show'
+          ? 'O lead faltou à consulta agendada (No-Show).'
+          : winbackReason === 'cancelled'
+          ? 'O agendamento anterior do lead foi cancelado.'
+          : 'O lead solicitou informações ou orçamento há mais de 48 horas mas não concluiu o agendamento.';
+
+        const prompt = `Você é o assistente virtual da empresa ${client.name}.
+Descrição da empresa: ${client.brand_description || 'Serviços de qualidade'}
+Tom de voz da marca: ${safeTone}
+Regras de estilo da marca:
+${feedbackRulesList}
+
+Contexto do Win-Back:
+${reasonContext}
+Nome do Lead: ${safeLeadName}
+
+Histórico da conversa:
+"""HISTORICO_DO_LEAD
+${safeHistoryStr}
+"""
+
+Instruções:
+- Escreva uma mensagem amigável, humanizada e hiper-personalizada para o WhatsApp oferecendo nova data e horário para reagendamento.
+- Mantenha a mensagem curta (no máximo 2-3 frases).
+- Respeite rigorosamente o tom de voz e as regras de estilo da marca.
+- Não seja invasivo nem robótico.
+
+Retorne estritamente um JSON no formato:
+{
+  "message": "Texto limpo da mensagem de win-back"
+}`;
+
+        try {
+          const response = await model.generateContent(prompt);
+          const parsed = JSON.parse(response.response.text().trim());
+          winbackMsg = parsed.message || response.response.text().trim();
+        } catch (err) {
+          console.error('[Win-Back Cron] Gemini parsing exception:', err);
+          winbackMsg = `Olá ${safeLeadName}! Gostaria de reagendar seu atendimento com a ${client.name}? Temos novos horários disponíveis nesta semana!`;
+        }
+      }
+
+      // 5. Dispatch message via Evolution API
+      console.log(`[Win-Back Cron] Sending WhatsApp message to ${session.lead_phone} (${winbackReason}): "${winbackMsg}"`);
+      await sendWhatsAppText(session.lead_phone, winbackMsg);
+
+      // Extract lost reason / objection metrics for Knowledge Lock-in reporting
+      let lostObjReason = session.state?.lost_reason;
+      let lostObjCat = session.state?.lost_category;
+      if (!lostObjCat) {
+        try {
+          const lostData = await extractLostReason(history, client.name, session.state);
+          lostObjReason = lostData.lost_reason;
+          lostObjCat = lostData.lost_category;
+        } catch (err) {
+          console.error('[Win-Back Cron] Error extracting lost reason:', err);
+        }
+      }
+
+      // 6. Update history and mark winback_status as winback_sent
+      const updatedHistory = [...history, { role: 'model', text: winbackMsg }];
+      const updatedState = {
+        ...session.state,
+        status: 'winback_sent',
+        winback_status: 'sent',
+        winback_reason: winbackReason,
+        lost_reason: lostObjReason,
+        lost_category: lostObjCat,
+        objection_extracted_at: new Date().toISOString(),
+      };
+
+      const { error: updateErr } = await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          history: updatedHistory,
+          state: updatedState,
+          winback_status: 'winback_sent',
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', session.id);
+
+      if (updateErr) {
+        console.error(`[Win-Back Cron] Error updating session ${session.id}:`, updateErr);
+      } else {
+        processed.push({
+          sessionId: session.id,
+          phone: session.lead_phone,
+          leadName: session.state?.leadName || 'Lead',
+          reason: winbackReason,
+          message: winbackMsg
+        });
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      processedCount: processed.length,
+      processed
+    }, { status: 200 });
+
+  } catch (err) {
+    console.error('[Win-Back Cron] Exception:', err);
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  return GET(request);
+}

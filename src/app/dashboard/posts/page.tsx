@@ -1,32 +1,64 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import PreviewCarousel from '@/components/PreviewCarousel';
 import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { checkAuthSession } from '@/lib/auth';
+import PreviewCarousel from '@/components/PreviewCarousel';
+import InteractiveStudioCanvas from '@/components/InteractiveStudioCanvas';
+import { renderSlidesClientSide } from '@/lib/client-renderer';
 import { 
-  Image, Sparkles, AlertCircle, Activity, Settings, 
-  ChevronRight, Calendar, User, Check, Send, RotateCw, ListFilter, Edit, Eye
+  Image as ImageIcon, Sparkles, Calendar, Check, RotateCw, ListFilter, Edit, Award, AlertCircle, Lock, ArrowRight
 } from 'lucide-react';
+import { getPlanPermissions } from '@/lib/plan-gates';
+
+interface BrandIdentity {
+  colors: {
+    primary: string;
+    text: string;
+    background: string;
+  };
+  font: string;
+  toneOfVoice: string;
+}
 
 interface Client {
   id: string;
   name: string;
   slug: string;
+  active_tier: string;
+  has_lp_addon: boolean;
   brand_description: string;
-  brand_identity: any;
+  brand_identity: BrandIdentity;
   feedback_rules: string[];
+}
+
+interface Slide {
+  slideNumber: number;
+  title: string;
+  body: string;
+}
+
+interface PostContentDraft {
+  caption: string;
+  slides: Slide[];
+  rendered_slides?: string[];
+  postType?: string;
+  themeColor?: string;
+  textColor?: string;
+  accentColor?: string;
 }
 
 interface InstagramPost {
   id: string;
   post_type: string;
-  content_draft: any;
+  content_draft: PostContentDraft;
   review_score: number;
   review_feedback: string;
   status: string;
   created_at: string;
+  scheduled_at?: string | null;
 }
 
 function PostsContent() {
@@ -35,27 +67,100 @@ function PostsContent() {
   const clientId = searchParams.get('clientId');
 
   const [client, setClient] = useState<Client | null>(null);
-  const [clients, setClients] = useState<Client[]>([]);
+  const [, setClients] = useState<Client[]>([]);
   const [posts, setPosts] = useState<InstagramPost[]>([]);
   const [selectedPost, setSelectedPost] = useState<InstagramPost | null>(null);
   
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [filter, setFilter] = useState<string>('all');
+  const [, setUserProfile] = useState<{ client_id: string | null; role: string } | null>(null);
 
-  // Edit States for Active Feedback Loop
   const [editMode, setEditMode] = useState(false);
   const [editedCaption, setEditedCaption] = useState('');
-  const [editedSlides, setEditedSlides] = useState<{ slideNumber: number; title: string; body: string }[]>([]);
+  const [editedSlides, setEditedSlides] = useState<Slide[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  useEffect(() => {
-    if (selectedPost) {
-      setEditedCaption(selectedPost.content_draft?.caption || '');
-      setEditedSlides(selectedPost.content_draft?.slides || []);
-      setEditMode(false);
+  const selectPost = useCallback((post: InstagramPost | null) => {
+    setSelectedPost(post);
+    setEditedCaption(post?.content_draft?.caption || '');
+    setEditedSlides(post?.content_draft?.slides || []);
+    setEditMode(false);
+  }, []);
+
+  const loadPosts = useCallback(async (id: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('instagram_posts')
+        .select('*')
+        .eq('client_id', id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      const formattedPosts = (data || []) as InstagramPost[];
+      setPosts(formattedPosts);
+      if (formattedPosts.length > 0) {
+        selectPost(formattedPosts[0]);
+      } else {
+        selectPost(null);
+      }
+    } catch (err) {
+      console.error('Error loading instagram posts:', err);
     }
-  }, [selectedPost]);
+  }, [selectPost]);
+
+  const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
+    try {
+      let query = supabase.from('clients').select('*');
+      
+      if (profile.role === 'user' && profile.client_id) {
+        query = query.eq('id', profile.client_id);
+      } else {
+        query = query.order('name');
+      }
+
+      const { data: allClients, error: clientsErr } = await query;
+      
+      if (clientsErr) throw clientsErr;
+      const clientsList = (allClients || []) as Client[];
+      setClients(clientsList);
+
+      if (clientsList.length > 0) {
+        let active = clientsList[0];
+        if (clientId) {
+          const found = clientsList.find(c => c.id === clientId);
+          if (found) active = found;
+        }
+        setClient(active);
+        await loadPosts(active.id);
+      }
+    } catch (err) {
+      console.error('Error loading posts data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [clientId, loadPosts]);
+
+  useEffect(() => {
+    const initPosts = async () => {
+      setLoading(true);
+      const auth = await checkAuthSession(router);
+      if (!auth) return;
+
+      setUserProfile(auth.profile);
+
+      if (auth.profile.role === 'user' && auth.profile.client_id) {
+        if (clientId !== auth.profile.client_id) {
+          router.replace(`/dashboard/posts?clientId=${auth.profile.client_id}`);
+          return;
+        }
+      }
+
+      await loadClientsAndSelectActive(auth.profile);
+    };
+
+    initPosts();
+  }, [clientId, router, loadClientsAndSelectActive]);
 
   const handleSaveAndApprove = async () => {
     if (!selectedPost || !client) return;
@@ -67,14 +172,15 @@ function PostsContent() {
         caption: editedCaption,
       };
 
+      const renderedSlides = await renderSlidesClientSide(updatedDraft, client.name);
+
       const response = await fetch('/api/content/update', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           postId: selectedPost.id,
           editedDraft: updatedDraft,
+          clientRenderedSlides: renderedSlides,
         }),
       });
 
@@ -88,441 +194,141 @@ function PostsContent() {
 
       const updatedPost = {
         ...selectedPost,
-        content_draft: updatedDraft,
+        content_draft: {
+          ...updatedDraft,
+          rendered_slides: renderedSlides,
+        },
         status: 'approved',
       };
 
-      setPosts(posts.map(p => p.id === selectedPost.id ? updatedPost : p));
       setSelectedPost(updatedPost);
+      setPosts(prev => prev.map(p => p.id === selectedPost.id ? updatedPost : p));
       setEditMode(false);
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message || 'Erro ao salvar alterações do post.');
+    } catch (err) {
+      console.error('Error saving post edits:', err);
+      alert(err instanceof Error ? err.message : 'Erro técnico ao salvar alterações.');
     } finally {
       setSavingEdit(false);
     }
   };
 
-  useEffect(() => {
-    loadClientsAndSelectActive();
-  }, [clientId]);
-
-  const loadClientsAndSelectActive = async () => {
-    setLoading(true);
-    try {
-      const { data: allClients, error: clientsErr } = await supabase
-        .from('clients')
-        .select('*')
-        .order('name');
-      
-      if (clientsErr) throw clientsErr;
-      setClients(allClients || []);
-
-      if (allClients && allClients.length > 0) {
-        let active = allClients[0];
-        if (clientId) {
-          const found = allClients.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadPosts(active.id);
-      }
-    } catch (err) {
-      console.error('Error loading posts data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadPosts = async (id: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('instagram_posts')
-        .select('*')
-        .eq('client_id', id)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setPosts(data || []);
-      if (data && data.length > 0) {
-        setSelectedPost(data[0]);
-      } else {
-        setSelectedPost(null);
-      }
-    } catch (err) {
-      console.error('Error loading instagram posts:', err);
-    }
-  };
-
-  const triggerGeneration = async () => {
+  const handleGeneratePost = async () => {
     if (!client) return;
     setGenerating(true);
     try {
       const response = await fetch('/api/content/generate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          clientId: client.id,
-          postType: 'carousel',
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: client.id }),
       });
 
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Erro na geração');
+      if (!response.ok) throw new Error(result.error || 'Erro ao gerar post.');
 
-      alert(result.approved 
-        ? `Post gerado e aprovado pelo Harness com nota ${result.review.score}!`
-        : `Post gerado, porém salvo como Rascunho devido a nota ${result.review.score} do Harness. Veja o feedback para ajustar.`
-      );
-
-      // Refresh
       await loadPosts(client.id);
-    } catch (err: any) {
+      alert('Novo carrossel gerado com sucesso pelo Zelo AI!');
+    } catch (err) {
       console.error(err);
-      alert(err.message || 'Falha ao rodar pipeline de geração.');
+      alert(err instanceof Error ? err.message : 'Erro ao gerar post.');
     } finally {
       setGenerating(false);
     }
   };
 
-  const approvePost = async (postId: string) => {
-    try {
-      const { error } = await supabase
-        .from('instagram_posts')
-        .update({ status: 'approved' })
-        .eq('id', postId);
-
-      if (error) throw error;
-      alert('Post aprovado para publicação!');
-      
-      // Update local state
-      setPosts(posts.map(p => p.id === postId ? { ...p, status: 'approved' } : p));
-      if (selectedPost && selectedPost.id === postId) {
-        setSelectedPost({ ...selectedPost, status: 'approved' });
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message || 'Erro ao aprovar post');
-    }
-  };
-
-  const schedulePost = async (postId: string) => {
-    const timePrompt = prompt('Digite a data e hora para agendar (ex: 2026-06-21 18:00):');
-    if (!timePrompt) return;
-
-    try {
-      const { error } = await supabase
-        .from('instagram_posts')
-        .update({ status: 'scheduled' })
-        .eq('id', postId);
-
-      if (error) throw error;
-      alert(`Post agendado com sucesso para ${timePrompt}!`);
-      
-      // Update local state
-      setPosts(posts.map(p => p.id === postId ? { ...p, status: 'scheduled' } : p));
-      if (selectedPost && selectedPost.id === postId) {
-        setSelectedPost({ ...selectedPost, status: 'scheduled' });
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message || 'Erro ao agendar post');
-    }
-  };
-
-  const handleClientChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const id = e.target.value;
-    router.push(`/dashboard/posts?clientId=${id}`);
-  };
+  const filteredPosts = posts.filter(p => filter === 'all' || p.status === filter);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#070b13] flex items-center justify-center text-gray-500 gap-3">
-        <Activity className="animate-spin text-indigo-500" size={24} />
-        <span>Carregando postagens...</span>
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-zinc-400 gap-3">
+        <RotateCw className="animate-spin text-amber-500" size={24} />
+        <span className="font-mono text-xs uppercase tracking-wider">Carregando Estúdio de Posts...</span>
       </div>
     );
   }
 
-  const activeClient = client!;
-  const filteredPosts = filter === 'all' 
-    ? posts 
-    : posts.filter(p => p.status === filter);
+  if (!client) return null;
+
+  const permissions = getPlanPermissions(client);
 
   return (
-    <div className="min-h-screen bg-[#070b13] flex flex-col md:flex-row">
-      
-      {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-slate-950/80 border-r border-white/5 p-6 flex flex-col justify-between z-10">
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-white">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
         <div>
-          {/* Logo & Brand Selector */}
-          <div className="mb-8 pb-6 border-b border-white/5">
-            <label className="form-label mb-2 block">Selecionar Cliente</label>
+          <h1 className="text-3xl font-extrabold font-outfit text-white flex items-center gap-2">
+            Post Studio & Gerador de Carrosséis
+            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              HTML Canvas $0 Server Cost
+            </span>
+          </h1>
+          <p className="text-xs text-zinc-400 mt-1">Criação automatizada de autoridade visual no Instagram para a {client.name}</p>
+        </div>
+
+        <button
+          onClick={handleGeneratePost}
+          disabled={generating}
+          className="btn-gold px-6 py-3 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider flex items-center gap-2 shadow-xl cursor-pointer hover:scale-[1.02] transition-all"
+        >
+          {generating ? <RotateCw className="w-4 h-4 animate-spin text-black" /> : <Sparkles className="w-4 h-4 text-black" />}
+          {generating ? 'Gerando Conteúdo...' : 'Gerar Novo Post IA'}
+        </button>
+      </div>
+
+      {/* Interactive Studio Canvas Live Playground */}
+      <InteractiveStudioCanvas />
+
+      {/* Post Gallery Grid */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold font-outfit text-white">Histórico de Publicações ({filteredPosts.length})</h2>
+          <div className="flex items-center gap-2">
+            <ListFilter className="w-4 h-4 text-zinc-400" />
             <select
-              value={activeClient.id}
-              onChange={handleClientChange}
-              className="form-select bg-slate-900 border-white/10 text-xs py-2"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs font-mono focus:outline-none"
             >
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <option value="all">Todos os Status</option>
+              <option value="draft">Rascunhos</option>
+              <option value="approved">Aprovados</option>
+              <option value="scheduled">Agendados</option>
             </select>
           </div>
-
-          {/* Nav Links */}
-          <nav className="flex flex-col gap-1.5">
-            <Link 
-              href={`/dashboard?clientId=${activeClient.id}`} 
-              className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-gray-400 hover:text-white transition-all text-sm"
-            >
-              <Activity size={18} /> Visão Geral
-            </Link>
-            <Link 
-              href={`/dashboard/posts?clientId=${activeClient.id}`} 
-              className="flex items-center gap-3 px-4 py-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-sm font-semibold"
-            >
-              <Image size={18} /> Geração de Posts
-            </Link>
-            <Link 
-              href={`/dashboard/settings?clientId=${activeClient.id}`} 
-              className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-gray-400 hover:text-white transition-all text-sm"
-            >
-              <Settings size={18} /> Configurações
-            </Link>
-          </nav>
         </div>
 
-        {/* User profile / Footer */}
-        <div className="pt-6 border-t border-white/5 flex items-center justify-between text-xs text-gray-500">
-          <div className="flex items-center gap-2">
-            <User size={14} />
-            <span>PME Dashboard</span>
+        {filteredPosts.length === 0 ? (
+          <div className="glass-card-luxury p-12 text-center text-zinc-500 text-xs font-mono rounded-3xl">
+            Nenhum post gerado ainda para esta empresa. Clique em &quot;Gerar Novo Post IA&quot; para iniciar.
           </div>
-          <Link href="/admin" className="hover:text-indigo-400 font-semibold">
-            Admin
-          </Link>
-        </div>
-      </aside>
-
-      {/* Main Content Pane */}
-      <main className="flex-grow p-6 md:p-10 z-10 overflow-y-auto max-w-6xl">
-        
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight">Geração de Posts Instagram</h1>
-            <p className="text-gray-400 text-sm">Crie carrosséis de marketing autônomos revisados pelo Harness de IA.</p>
-          </div>
-          <div>
-            <button
-              onClick={triggerGeneration}
-              disabled={generating}
-              className="btn btn-primary rounded-full px-6 py-3 flex items-center gap-2"
-              style={{ backgroundColor: 'var(--primary)', boxShadow: '0 4px 14px 0 rgba(99, 102, 241, 0.4)' }}
-            >
-              {generating ? (
-                <>
-                  <RotateCw className="animate-spin" size={16} />
-                  Redigindo & Analisando...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={16} fill="currentColor" />
-                  Gerar Novo Post via IA
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {generating && (
-          <div className="glass-panel p-6 mb-8 text-center text-gray-400 animate-pulse flex flex-col items-center gap-3">
-            <Sparkles className="animate-bounce text-indigo-400" size={32} />
-            <p className="font-bold text-sm text-gray-200">Processo do Pipeline Ativo</p>
-            <p className="text-xs max-w-md">Gemini está criando os slides e legenda. O Harness de Revisão avaliará o conteúdo na sequência.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredPosts.map((post) => (
+              <div
+                key={post.id}
+                onClick={() => selectPost(post)}
+                className={`glass-card-luxury p-5 rounded-2xl cursor-pointer transition-all ${
+                  selectedPost?.id === post.id ? 'border-amber-500/50 shadow-lg shadow-amber-500/10' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300">
+                    {post.post_type}
+                  </span>
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                    post.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                  }`}>
+                    {post.status.toUpperCase()}
+                  </span>
+                </div>
+                <h4 className="text-sm font-bold font-outfit text-white mb-2 line-clamp-1">
+                  {post.content_draft?.slides?.[0]?.title || 'Carrossel sem título'}
+                </h4>
+                <p className="text-xs text-zinc-400 line-clamp-2">{post.content_draft?.caption}</p>
+              </div>
+            ))}
           </div>
         )}
-
-        {/* Dashboard split content */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          
-          {/* List of drafts */}
-          <div className="lg:col-span-1 flex flex-col gap-4">
-            <div className="glass-panel p-4 flex flex-col gap-3">
-              <div className="flex items-center gap-2 text-xs text-gray-400 font-bold border-b border-white/5 pb-2">
-                <ListFilter size={14} /> Filtros de Status
-              </div>
-              <div className="flex flex-wrap lg:flex-col gap-1.5">
-                {['all', 'draft', 'manual_review', 'approved', 'scheduled'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setFilter(st)}
-                    className={`text-left px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${filter === st ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-gray-200'}`}
-                  >
-                    {st === 'all' ? 'Todos' : st}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="glass-panel max-h-[450px] overflow-y-auto">
-              <div className="p-4 border-b border-white/5 text-xs text-gray-400 font-bold">
-                Posts Gerados ({filteredPosts.length})
-              </div>
-              {filteredPosts.length === 0 ? (
-                <p className="p-6 text-center text-xs text-gray-500">Nenhum post nesta categoria.</p>
-              ) : (
-                <div className="flex flex-col">
-                  {filteredPosts.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelectedPost(p)}
-                      className={`w-full text-left p-4 border-b border-white/5 last:border-b-0 hover:bg-white/5 flex flex-col gap-1 transition-colors ${selectedPost?.id === p.id ? 'bg-white/5 border-r-2 border-r-indigo-500' : ''}`}
-                    >
-                      <div className="flex justify-between items-center w-full">
-                        <span className="font-bold text-xs truncate max-w-[120px] text-gray-200">
-                          {p.content_draft?.slides?.[0]?.title || 'Sem título'}
-                        </span>
-                        <span className={`badge text-[9px] px-1.5 py-0.5 ${p.review_score >= 80 ? 'badge-success' : 'badge-danger'}`}>
-                          {p.review_score}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-gray-500">
-                        {new Date(p.created_at).toLocaleDateString('pt-BR')}
-                      </span>
-                      <span className={`badge self-start text-[8px] mt-1.5 ${p.status === 'approved' ? 'badge-success' : p.status === 'manual_review' ? 'badge-info' : 'badge-warning'}`}>
-                        {p.status}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Active Post Preview carousel */}
-          <div className="lg:col-span-3">
-            {selectedPost ? (
-              <div className="flex flex-col gap-6">
-                
-                {/* Actions row for selected post */}
-                <div className="glass-panel p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="text-xs text-gray-400">
-                    ID: <span className="font-mono text-gray-300">{selectedPost.id}</span> | Status: 
-                    <span className="text-indigo-400 font-bold ml-1 uppercase">{selectedPost.status}</span>
-                  </div>
-                  
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setEditMode(!editMode)}
-                      className={`btn btn-glass px-4 py-2 text-xs flex items-center gap-1.5 rounded-full`}
-                    >
-                      {editMode ? (
-                        <><Eye size={14} /> Ver Carrossel</>
-                      ) : (
-                        <><Edit size={14} /> Editar Copy</>
-                      )}
-                    </button>
-                    
-                    {selectedPost.status !== 'approved' && selectedPost.status !== 'scheduled' && !editMode && (
-                      <button
-                        onClick={() => approvePost(selectedPost.id)}
-                        className="btn btn-primary px-4 py-2 text-xs flex items-center gap-1.5 rounded-full"
-                        style={{ backgroundColor: 'var(--success)' }}
-                      >
-                        <Check size={14} /> Aprovar Rascunho
-                      </button>
-                    )}
-                    <button
-                      onClick={() => schedulePost(selectedPost.id)}
-                      className="btn btn-secondary px-4 py-2 text-xs flex items-center gap-1.5 rounded-full"
-                    >
-                      <Calendar size={14} /> Agendar
-                    </button>
-                  </div>
-                </div>
-
-                {/* Display Carousel or Edit Form */}
-                {!editMode ? (
-                  /* Preview Carousel Component */
-                  <PreviewCarousel post={selectedPost} />
-                ) : (
-                  /* Live Editor Form representing feedback loops */
-                  <div className="flex flex-col gap-6 animate-fade-in">
-                    <div className="glass-panel p-5">
-                      <h3 className="text-base font-bold mb-4 text-indigo-400">Editor de Slides do Carrossel</h3>
-                      <div className="flex flex-col gap-4 max-h-[400px] overflow-y-auto pr-2">
-                        {editedSlides.map((slide, sIdx) => (
-                          <div key={sIdx} className="bg-black/20 p-4 rounded-xl border border-white/5">
-                            <span className="text-[10px] uppercase font-bold tracking-widest text-gray-500 mb-2 block">Slide {slide.slideNumber}</span>
-                            <div className="form-group">
-                              <label className="form-label text-xs">Título do Slide</label>
-                              <input
-                                type="text"
-                                value={slide.title}
-                                onChange={(e) => {
-                                  const updated = [...editedSlides];
-                                  updated[sIdx] = { ...slide, title: e.target.value };
-                                  setEditedSlides(updated);
-                                }}
-                                className="form-input text-sm py-2"
-                              />
-                            </div>
-                            <div className="form-group mb-0">
-                              <label className="form-label text-xs">Conteúdo do Slide</label>
-                              <textarea
-                                rows={2}
-                                value={slide.body}
-                                onChange={(e) => {
-                                  const updated = [...editedSlides];
-                                  updated[sIdx] = { ...slide, body: e.target.value };
-                                  setEditedSlides(updated);
-                                }}
-                                className="form-textarea text-sm py-2"
-                              />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="glass-panel p-5">
-                      <h3 className="text-base font-bold mb-3 text-indigo-400">Legenda (Instagram Caption)</h3>
-                      <textarea
-                        rows={6}
-                        value={editedCaption}
-                        onChange={(e) => setEditedCaption(e.target.value)}
-                        className="form-textarea text-sm"
-                      />
-                    </div>
-
-                    <button
-                      onClick={handleSaveAndApprove}
-                      disabled={savingEdit}
-                      className="btn btn-primary w-full py-4 rounded-xl text-sm flex items-center justify-center gap-2"
-                      style={{ backgroundColor: 'var(--success)' }}
-                    >
-                      <Check size={16} /> {savingEdit ? 'Analisando Diff & Salvando...' : 'Salvar Alterações & Aprovar Post'}
-                    </button>
-                  </div>
-                )}
-
-              </div>
-            ) : (
-              <div className="glass-panel p-16 text-center text-gray-500 flex flex-col items-center gap-4">
-                <Image size={40} className="opacity-40" />
-                <p>Nenhum post selecionado ou gerado. Clique no botão superior para criar o primeiro post via IA.</p>
-              </div>
-            )}
-          </div>
-
-        </div>
-
-      </main>
+      </div>
     </div>
   );
 }
@@ -530,9 +336,7 @@ function PostsContent() {
 export default function PostsPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-[#070b13] flex items-center justify-center text-gray-500">
-        Carregando...
-      </div>
+      <div className="p-10 text-center text-zinc-400 font-mono text-xs">Carregando Posts...</div>
     }>
       <PostsContent />
     </Suspense>

@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { generatePost, reviewPost } from '@/lib/ai-agent';
+import { renderSlidesToPngBase64 } from '@/lib/renderer';
+import { validateApiSession } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   try {
+    // 0. Session Auth Check (Rule 3)
+    const { authorized } = await validateApiSession(request);
+    if (!authorized) {
+      return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { clientId, postType = 'carousel' } = body;
 
@@ -32,6 +40,15 @@ export async function POST(request: NextRequest) {
     const isApproved = review.score >= 80;
     const postStatus = isApproved ? 'manual_review' : 'draft';
 
+    // 3.5 Pre-render slides in Base64
+    try {
+      console.log(`Pre-rendering slides during generation for client "${client.name}"...`);
+      const renderedSlides = await renderSlidesToPngBase64(contentDraft, client.name);
+      contentDraft.rendered_slides = renderedSlides;
+    } catch (renderErr) {
+      console.error('Error pre-rendering slides during generation:', renderErr);
+    }
+
     // 4. Save to Database
     const { data: newPost, error: postErr } = await supabaseAdmin
       .from('instagram_posts')
@@ -49,6 +66,17 @@ export async function POST(request: NextRequest) {
     if (postErr || !newPost) {
       console.error('Error saving post to DB:', postErr);
       return NextResponse.json({ error: 'Failed to save generated post.' }, { status: 500 });
+    }
+
+    // 4.5 Notify client of the generated draft via WhatsApp Zero-UI
+    try {
+      const { notifyClientOfPostDraft } = await import('@/lib/whatsapp-notifier');
+      // Execute asynchronously to avoid blocking the main API response
+      notifyClientOfPostDraft(clientId, newPost).catch((err) => {
+        console.error('Failed to send WhatsApp draft notification:', err);
+      });
+    } catch (notifierErr) {
+      console.error('Error importing or calling whatsapp-notifier:', notifierErr);
     }
 
     // 5. Feedback loop: If rejected (score < 80), update client's feedback_rules

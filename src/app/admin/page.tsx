@@ -1,14 +1,19 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { Plus, Users, Settings, Database, Activity, Sparkles, AlertCircle } from 'lucide-react';
+import RevealOnScroll from '@/components/RevealOnScroll';
+import AnimatedCounter from '@/components/AnimatedCounter';
+import { Plus, Users, Settings, Database, Activity, Sparkles, AlertCircle, ExternalLink, Crown, ArrowLeft, Shield } from 'lucide-react';
+import SpatialCanvasGrid from '@/components/SpatialCanvasGrid';
 
 interface Client {
   id: string;
   name: string;
   slug: string;
   active_tier: string;
+  has_lp_addon: boolean;
   google_calendar_id: string;
   brand_description: string;
   created_at: string;
@@ -19,37 +24,67 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
-  // Form State
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [calendarId, setCalendarId] = useState('');
   const [tier, setTier] = useState('basic');
   const [description, setDescription] = useState('');
-  const [primaryColor, setPrimaryColor] = useState('#6366f1');
+  const [primaryColor, setPrimaryColor] = useState('#10b981');
+  const [hasLpAddon, setHasLpAddon] = useState(false);
+  const [externalLpUrl, setExternalLpUrl] = useState('');
+  const [hasWhatsappBot, setHasWhatsappBot] = useState(true);
 
-  useEffect(() => {
-    fetchClients();
-  }, []);
+  const getClients = async () => {
+    const { data, error } = await supabase
+      .from('clients')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  };
 
   const fetchClients = async () => {
     setLoading(true);
     setError('');
     try {
-      const { data, error } = await supabase
-        .from('clients')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setClients(data || []);
-    } catch (err: any) {
+      const data = await getClients();
+      setClients(data);
+    } catch (err) {
       console.error(err);
-      setError(err.message || 'Erro ao carregar clientes do Supabase.');
+      setError(err instanceof Error ? err.message : 'Erro ao carregar clientes do Supabase.');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      await Promise.resolve();
+      if (active) {
+        setLoading(true);
+        try {
+          const data = await getClients();
+          if (active) {
+            setClients(data);
+          }
+        } catch (err) {
+          if (active) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar clientes.');
+          }
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
+        }
+      }
+    };
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,36 +101,39 @@ export default function AdminPage() {
           slug: slug.toLowerCase().replace(/\s+/g, '-'),
           google_calendar_id: calendarId || null,
           active_tier: tier,
+          has_lp_addon: hasLpAddon,
+          external_lp_url: externalLpUrl || null,
+          has_whatsapp_bot: tier === 'growth_media_ads' ? false : hasWhatsappBot,
           brand_description: description,
           brand_identity: {
             colors: {
               primary: primaryColor,
               text: '#f8fafc',
-              background: '#0b0f19'
+              background: '#09090b'
             },
-            font: 'Outfit',
-            toneOfVoice: 'Profissional e acolhedor'
+            font: 'Syne',
+            toneOfVoice: 'Profissional e executivo'
           }
         });
 
       if (error) throw error;
 
-      // Reset form
       setName('');
       setSlug('');
       setCalendarId('');
       setDescription('');
+      setHasLpAddon(false);
+      setExternalLpUrl('');
+      setHasWhatsappBot(true);
       setShowAddForm(false);
       
-      // Refresh list
       fetchClients();
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      alert(err.message || 'Erro ao criar cliente');
+      alert(err instanceof Error ? err.message : 'Erro ao criar cliente');
     }
   };
 
-  // Pre-seed helper for easy testing
   const seedMockClient = async () => {
     try {
       const mockSlug = 'clinica-viva-' + Math.floor(Math.random() * 1000);
@@ -106,44 +144,34 @@ export default function AdminPage() {
           slug: mockSlug,
           google_calendar_id: 'primary',
           active_tier: 'intermediate',
-          brand_description: 'Clínica de estética e bem-estar focada em tratamentos faciais, massagens relaxantes e cuidados corporais holísticos. Nosso público-alvo são mulheres de 25 a 50 anos que buscam autocuidado e rejuvenescimento saudável.',
+          brand_description: 'Clínica de estética e bem-estar focada em tratamentos faciais e cuidados corporais.',
           brand_identity: {
             colors: {
               primary: '#10b981',
               text: '#f8fafc',
-              background: '#090d16'
+              background: '#09090b'
             },
-            font: 'Plus Jakarta Sans',
-            toneOfVoice: 'Empático, acolhedor, sofisticado e educativo.'
-          },
-          feedback_rules: [
-            'Evitar usar exclamações exageradas em todos os títulos.',
-            'Focar nos benefícios à saúde da pele e não apenas em vaidade superficial.'
-          ]
+            font: 'Syne',
+            toneOfVoice: 'Empático, acolhedor e sofisticado.'
+          }
         })
         .select()
         .single();
 
       if (error) throw error;
 
-      // Create a default landing page for this client
       if (data) {
         await supabase
           .from('landing_pages')
           .insert({
             client_id: data.id,
-            headline: 'Rejuvenesça sua pele de forma natural e saudável',
-            subheadline: 'Agende uma avaliação facial gratuita com nossas especialistas e descubra o protocolo de bem-estar ideal para você.',
+            headline: 'Rejuvenesça sua pele de forma natural',
+            subheadline: 'Agende uma avaliação facial gratuita com nossas especialistas.',
             cta_destination: 'calendar',
             is_published: true,
             sections: {
               benefits: [
-                { title: 'Tecnologia Avançada', description: 'Tratamentos de ponta com eficácia clínica comprovada para rejuvenescimento.' },
-                { title: 'Profissionais Especialistas', description: 'Nossa equipe de biomédicas estetas garante segurança máxima em cada aplicação.' },
-                { title: 'Bem-estar Holístico', description: 'Ambiente planejado para relaxamento físico, mental e regeneração de energia.' }
-              ],
-              testimonials: [
-                { author: 'Camila Rodrigues', role: 'Cliente Mensal', text: 'Os resultados na minha pele foram incríveis logo no primeiro mês. O atendimento é primoroso!' }
+                { title: 'Tecnologia Avançada', description: 'Tratamentos de ponta para rejuvenescimento.' }
               ]
             }
           });
@@ -151,221 +179,143 @@ export default function AdminPage() {
 
       alert('Cliente Clinica Viva Bem criado com sucesso!');
       fetchClients();
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      alert(err.message || 'Erro ao semear banco');
+      alert(err instanceof Error ? err.message : 'Erro ao semear banco');
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#070b13] py-10">
-      <div className="container max-w-5xl">
-        
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-10 border-b border-white/5 pb-6">
+    <div className="min-h-screen bg-zinc-950 text-white font-sans p-6 md:p-10 space-y-8 max-w-7xl mx-auto">
+      <SpatialCanvasGrid />
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10 relative z-10">
+        <div className="flex items-center gap-3">
+          <Link href="/" className="px-3 py-2 rounded-xl bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white flex items-center gap-1.5 text-xs font-mono">
+            <ArrowLeft className="w-4 h-4 text-emerald-500" />
+            <span>Voltar para o Início</span>
+          </Link>
+          <Link href="/dashboard" className="px-3 py-2 rounded-xl bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white text-xs font-mono">
+            Cockpit
+          </Link>
           <div>
-            <div className="flex items-center gap-2 text-indigo-400 mb-1">
-              <Database size={16} />
-              <span className="text-xs uppercase tracking-widest font-extrabold">Painel do Administrador</span>
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">Gestão de Clientes (PMEs)</h1>
-          </div>
-          <div className="flex gap-3">
-            <button 
-              onClick={seedMockClient}
-              className="btn btn-secondary px-5 py-2.5 text-xs flex items-center gap-2 rounded-full"
-            >
-              <Sparkles size={14} /> Semear Clinica Mock
-            </button>
-            <button 
-              onClick={() => setShowAddForm(!showAddForm)}
-              className="btn btn-primary px-5 py-2.5 text-xs flex items-center gap-2 rounded-full"
-            >
-              <Plus size={14} /> Adicionar Inquilino
-            </button>
+            <h1 className="text-3xl font-extrabold font-syne text-white flex items-center gap-2">
+              Superadmin Platform Control Center
+              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-400 border border-violet-500/20">
+                Multi-Tenant Root
+              </span>
+            </h1>
+            <p className="text-xs text-zinc-400 mt-1">Gerenciamento global de inquilinos, planos e autorizações de acesso</p>
           </div>
         </div>
 
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-xl mb-6 flex items-center gap-3 text-red-400 text-sm">
-            <AlertCircle size={18} />
-            <span>{error}</span>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={seedMockClient}
+            className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white text-xs font-mono font-bold"
+          >
+            + Semear Cliente Demo
+          </button>
+          <button
+            onClick={() => setShowAddForm(!showAddForm)}
+            className="btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-syne flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" /> Criar Novo Inquilino
+          </button>
+        </div>
+      </div>
 
-        {/* Add Client Form */}
-        {showAddForm && (
-          <div className="glass-card mb-8 animate-fade-in">
-            <h3 className="text-lg font-bold mb-6">Cadastrar Nova PME</h3>
-            <form onSubmit={handleAddClient} className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="form-group">
-                <label className="form-label">Nome da PME</label>
-                <input 
-                  type="text" 
-                  required 
-                  placeholder="Ex: Clínica Derme"
-                  value={name} 
-                  onChange={e => {
-                    setName(e.target.value);
-                    if(!slug) setSlug(e.target.value.toLowerCase().replace(/\s+/g, '-'));
-                  }}
-                  className="form-input" 
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Slug de URL (único)</label>
-                <input 
-                  type="text" 
-                  required 
-                  placeholder="ex: clinica-derme"
-                  value={slug} 
-                  onChange={e => setSlug(e.target.value)}
-                  className="form-input" 
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Google Calendar ID</label>
-                <input 
-                  type="text" 
-                  placeholder="Ex: primary ou email@gmail.com"
-                  value={calendarId} 
-                  onChange={e => setCalendarId(e.target.value)}
-                  className="form-input" 
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Plano Ativo</label>
-                <select 
-                  value={tier} 
-                  onChange={e => setTier(e.target.value)}
-                  className="form-select"
-                >
-                  <option value="basic">Basic (WhatsApp Chatbot)</option>
-                  <option value="intermediate">Intermediate (WhatsApp + Content)</option>
-                  <option value="premium">Premium (Full Automation Agency)</option>
-                </select>
-              </div>
-              <div className="form-group md:col-span-2">
-                <label className="form-label">Descrição de Marca / Proposta de Valor</label>
-                <textarea 
-                  rows={3}
-                  placeholder="Descreva o nicho, tom de voz e regras de negócios da PME..."
-                  value={description} 
-                  onChange={e => setDescription(e.target.value)}
-                  className="form-textarea" 
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Cor Principal da Identidade (Hex)</label>
-                <div className="flex gap-3">
-                  <input 
-                    type="color" 
-                    value={primaryColor} 
-                    onChange={e => setPrimaryColor(e.target.value)}
-                    className="w-12 h-12 bg-transparent border-0 cursor-pointer"
-                  />
-                  <input 
-                    type="text" 
-                    value={primaryColor} 
-                    onChange={e => setPrimaryColor(e.target.value)}
-                    className="form-input flex-grow font-mono" 
-                  />
+      {/* Add Client Modal */}
+      {showAddForm && (
+        <form onSubmit={handleAddClient} className="glass-card p-6 border border-white/10 rounded-2xl bg-zinc-950/90 relative z-10 space-y-4">
+          <h3 className="text-base font-bold font-syne text-white">Cadastrar Novo Inquilino Zelo.AI</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <input
+              type="text"
+              required
+              placeholder="Nome da Empresa"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setSlug(e.target.value.toLowerCase().replace(/\s+/g, '-'));
+              }}
+              className="px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Slug do Subdomínio"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              className="px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs"
+            />
+            <select
+              value={tier}
+              onChange={(e) => setTier(e.target.value)}
+              className="px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs"
+            >
+              <option value="basic">Growth Core (basic)</option>
+              <option value="intermediate">Growth Machine (intermediate)</option>
+              <option value="premium">Growth Premium (premium)</option>
+              <option value="growth_media_ads">Zelo Growth: Mídia & Performance (growth_media_ads)</option>
+            </select>
+            <input
+              type="url"
+              placeholder="URL da LP Externa (ex: https://site.com.br/lp)"
+              value={externalLpUrl}
+              onChange={(e) => setExternalLpUrl(e.target.value)}
+              className="px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowAddForm(false)} className="px-4 py-2 text-xs text-zinc-400">
+              Cancelar
+            </button>
+            <button type="submit" className="btn-primary px-6 py-2 rounded-xl text-xs font-bold font-syne">
+              Salvar Inquilino
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Tenant Grid List */}
+      <div className="space-y-4 relative z-10">
+        <h2 className="text-lg font-bold font-syne text-white">Inquilinos Registrados ({clients.length})</h2>
+
+        {clients.length === 0 ? (
+          <div className="glass-card p-12 text-center text-zinc-500 text-xs font-mono">
+            Nenhum inquilino cadastrado no banco de dados.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {clients.map((c) => (
+              <div key={c.id} className="glass-card p-6 border border-white/10 rounded-2xl bg-zinc-950/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold font-syne text-white">{c.name}</h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                    {c.active_tier.toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-xs font-mono text-zinc-400">Slug: {c.slug}</p>
+                <div className="pt-3 border-t border-white/10 flex items-center justify-between">
+                  <Link
+                    href={`/dashboard?clientId=${c.id}`}
+                    className="text-xs font-bold font-syne text-emerald-400 flex items-center gap-1 hover:underline"
+                  >
+                    Acessar Dashboard →
+                  </Link>
+                  <Link
+                    href={`/dashboard/onboarding?clientId=${c.id}`}
+                    className="text-xs font-mono text-zinc-400 hover:text-white"
+                  >
+                    Wizard Onboarding
+                  </Link>
                 </div>
               </div>
-              <div className="md:col-span-2 flex justify-end gap-3 mt-4">
-                <button 
-                  type="button" 
-                  onClick={() => setShowAddForm(false)}
-                  className="btn btn-secondary text-xs"
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary text-xs">
-                  Salvar Cliente
-                </button>
-              </div>
-            </form>
+            ))}
           </div>
         )}
-
-        {/* Client List */}
-        <div className="glass-panel">
-          <div className="p-5 border-b border-white/5 flex items-center gap-2">
-            <Users size={18} className="text-gray-400" />
-            <h3 className="font-bold text-sm text-gray-300">Clientes Ativos ({clients.length})</h3>
-          </div>
-
-          {loading ? (
-            <div className="p-12 text-center text-gray-500 flex flex-col items-center gap-3">
-              <Activity className="animate-spin text-indigo-500" size={24} />
-              <span>Conectando com o banco de dados Supabase...</span>
-            </div>
-          ) : clients.length === 0 ? (
-            <div className="p-16 text-center text-gray-500">
-              <p className="mb-4">Nenhum inquilino cadastrado no momento.</p>
-              <button 
-                onClick={seedMockClient}
-                className="btn btn-primary text-xs rounded-full px-5 py-2.5"
-              >
-                Criar Cliente de Exemplo (Seeder)
-              </button>
-            </div>
-          ) : (
-            <div className="table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Nome / Slug</th>
-                    <th>Plano</th>
-                    <th>Google Calendar</th>
-                    <th>Criado Em</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {clients.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <div className="font-bold">{c.name}</div>
-                        <div className="text-xs text-gray-500 font-mono">/{c.slug}</div>
-                      </td>
-                      <td>
-                        <span className={`badge ${c.active_tier === 'premium' ? 'badge-success' : c.active_tier === 'intermediate' ? 'badge-info' : 'badge-warning'}`}>
-                          {c.active_tier}
-                        </span>
-                      </td>
-                      <td className="text-xs text-gray-400 font-mono">
-                        {c.google_calendar_id || 'Não integrado'}
-                      </td>
-                      <td className="text-xs text-gray-400">
-                        {new Date(c.created_at).toLocaleDateString('pt-BR')}
-                      </td>
-                      <td>
-                        <div className="flex gap-2">
-                          <a 
-                            href={`/dashboard?clientId=${c.id}`}
-                            className="btn btn-glass px-3 py-1.5 text-xs flex items-center gap-1.5"
-                          >
-                            <Settings size={12} /> Dashboard
-                          </a>
-                          <a 
-                            href={`/lp/${c.slug}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn btn-secondary px-3 py-1.5 text-xs"
-                          >
-                            LP
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
       </div>
     </div>
   );

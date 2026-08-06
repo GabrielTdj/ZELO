@@ -1,0 +1,61 @@
+import { Page, Locator, expect } from '@playwright/test';
+
+export class LoginPage {
+  readonly page: Page;
+  readonly header: Locator;
+  readonly emailInput: Locator;
+  readonly passwordInput: Locator;
+  readonly submitButton: Locator;
+  readonly errorAlert: Locator;
+
+  constructor(page: Page) {
+    this.page = page;
+    this.header = page.locator('h1');
+    this.emailInput = page.locator('input[type="email"]');
+    this.passwordInput = page.locator('input[type="password"]');
+    // Support both button[type="submit"] and data-testid for determinism
+    this.submitButton = page.locator('[data-testid="login-submit"], button[type="submit"]').first();
+    // data-testid takes priority; falls back to id-based selector set in the component
+    this.errorAlert = page.locator('[data-testid="login-error-alert"], #login-error-alert').first();
+  }
+
+  async goto() {
+    if (!this.page.url().includes('/login')) {
+      await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
+    }
+    // Wait for fonts to be fully loaded (AGENTS.md §5 — Font Readiness)
+    await this.page.evaluate(() => document.fonts.ready);
+    // Wait for the email input to be visible — React hydration guard (no static timeout)
+    await expect(this.emailInput).toBeVisible({ timeout: 15000 });
+    // Ensure the submit button is enabled before any interaction
+    await expect(this.submitButton).toBeEnabled({ timeout: 10000 });
+  }
+
+  async fillCredentials(email: string, pass: string) {
+    await this.emailInput.click();
+    await this.emailInput.fill('');
+    await this.emailInput.pressSequentially(email, { delay: 30 });
+    await this.passwordInput.click();
+    await this.passwordInput.fill('');
+    await this.passwordInput.pressSequentially(pass, { delay: 30 });
+  }
+
+  async submit() {
+    await expect(this.submitButton).toBeEnabled();
+    await this.submitButton.click();
+  }
+
+  async bypassHtmlValidationAndSubmit() {
+    await this.page.evaluate(() => {
+      document.querySelectorAll('input').forEach(input => input.removeAttribute('required'));
+    });
+    await this.submitButton.click();
+  }
+
+  async loginAsDemo() {
+    await this.goto();
+    await this.fillCredentials('admin@zelo.ai', 'admin123');
+    await this.submit();
+    await expect(this.page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+  }
+}

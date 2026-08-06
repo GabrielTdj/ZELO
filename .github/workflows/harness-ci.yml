@@ -1,0 +1,50 @@
+name: Zelo.AI Master Harness CI/CD
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  harness-audit:
+    name: SOTA Engineering Harness Pre-Flight Audit
+    runs-on: ubuntu-latest
+
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder-supabase-url.supabase.co'
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key'
+      SUPABASE_SERVICE_ROLE_KEY: 'placeholder-service-role-key'
+      GEMINI_API_KEY: 'placeholder-gemini-key'
+
+    steps:
+      - name: Checkout Code Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Project Dependencies
+        run: npm ci
+
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Master Harness Pre-Flight Audit
+        run: npm run harness:check
+
+      - name: Run Playwright E2E Tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright Test Artifacts on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

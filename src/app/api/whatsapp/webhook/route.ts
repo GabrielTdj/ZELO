@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
-import { runChatAgent } from '@/lib/ai-agent';
+import { getCalendarBusySlots, createCalendarEvent, updateCalendarEvent } from '@/lib/google-calendar';
+import { runChatAgent, generateLeadBriefing } from '@/lib/ai-agent';
+import { normalizePhoneNumber } from '@/lib/phone-normalizer';
+import { validateWebhookSecret, isSafeUrl } from '@/lib/security';
+import { withApiErrorHandler } from '@/lib/api-error-handler';
+import { saveWebhookToDlq } from '@/lib/dlq';
+import { notifyAdmin } from '@/lib/admin-notifier';
 
 // Webhook endpoint: /api/whatsapp/webhook?slug=client-slug
-export async function POST(request: NextRequest) {
+export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
+  // 0. Webhook Secret Validation (Rule 3)
+  if (!validateWebhookSecret(request)) {
+    return NextResponse.json({ error: 'Não autorizado. Segredo de Webhook inválido.' }, { status: 401 });
+  }
+
   const { searchParams } = new URL(request.url);
   const clientSlug = searchParams.get('slug');
 
@@ -12,8 +22,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Client slug query parameter is required.' }, { status: 400 });
   }
 
+  let payload: any = null;
+  let client: any = null;
+
   try {
-    const payload = await request.json();
+    payload = await request.json();
     console.log('Received WhatsApp Webhook Payload:', JSON.stringify(payload, null, 2));
 
     // 1. Parse Evolution API structure
@@ -32,14 +45,15 @@ export async function POST(request: NextRequest) {
 
     // Extract phone number (e.g. 5511999999999@s.whatsapp.net -> 5511999999999)
     const remoteJid = data.key?.remoteJid || '';
-    const leadPhone = remoteJid.replace('@s.whatsapp.net', '');
+    const rawLeadPhone = remoteJid.replace('@s.whatsapp.net', '');
+    const leadPhone = normalizePhoneNumber(rawLeadPhone);
 
     if (!leadPhone) {
       return NextResponse.json({ error: 'Could not resolve lead phone.' }, { status: 400 });
     }
 
     // Extract text content
-    const messageText = data.message?.conversation || 
+    let messageText = data.message?.conversation || 
                         data.message?.extendedTextMessage?.text || 
                         data.message?.imageMessage?.caption || 
                         '';
@@ -49,23 +63,153 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. Fetch Client Info
-    const { data: client, error: clientErr } = await supabaseAdmin
+    const { data: fetchedClient, error: clientErr } = await supabaseAdmin
       .from('clients')
-      .select('id, name, brand_description, brand_identity, google_calendar_id')
+      .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
       .eq('slug', clientSlug)
       .single();
 
-    if (clientErr || !client) {
+    if (clientErr || !fetchedClient) {
       console.error('Error fetching client for slug:', clientSlug, clientErr);
       return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
     }
 
-    // 3. Fetch or Create Chat Session
-    let { data: session, error: sessionErr } = await supabaseAdmin
+    client = fetchedClient;
+
+    // 2.5 Check if sender is the Client Owner (Zero-UI Admin Flow)
+    const brandIdentity = client.brand_identity as any;
+    const rawOwnerPhone = brandIdentity?.owner_phone;
+    const ownerPhone = rawOwnerPhone ? normalizePhoneNumber(rawOwnerPhone) : null;
+    
+    if (ownerPhone && leadPhone === ownerPhone) {
+      console.log(`[Zero-UI Admin Flow] Incoming command from owner ${ownerPhone}: "${messageText}"`);
+
+      // Fetch latest post draft or manual review
+      const { data: latestPost, error: postErr } = await supabaseAdmin
+        .from('instagram_posts')
+        .select('*')
+        .eq('client_id', client.id)
+        .in('status', ['manual_review', 'draft'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const { sendWhatsAppText, notifyClientOfPostDraft } = await import('@/lib/whatsapp-notifier');
+
+      if (postErr || !latestPost) {
+        const replyText = `Olá! Não encontrei nenhum post pendente de revisão ou rascunho no momento para a ${client.name}.`;
+        await sendWhatsAppText(ownerPhone, replyText);
+        return NextResponse.json({ success: true, reply: replyText }, { status: 200 });
+      }
+
+      const cleanText = messageText.trim().toLowerCase();
+      if (cleanText === 'aprovar') {
+        // Approve post
+        const updatedDraft = latestPost.content_draft || {};
+        
+        // Ensure slides are pre-rendered
+        const { renderSlidesToPngBase64 } = await import('@/lib/renderer');
+        if (!updatedDraft.rendered_slides || updatedDraft.rendered_slides.length === 0) {
+          try {
+            console.log(`Pre-rendering slides during Zero-UI approval for client "${client.name}"...`);
+            const renderedSlides = await renderSlidesToPngBase64(updatedDraft, client.name);
+            updatedDraft.rendered_slides = renderedSlides;
+          } catch (renderErr) {
+            console.error('Error pre-rendering slides during Zero-UI approval:', renderErr);
+          }
+        }
+
+        const { error: updateErr } = await supabaseAdmin
+          .from('instagram_posts')
+          .update({
+            status: 'approved',
+            content_draft: updatedDraft
+          })
+          .eq('id', latestPost.id);
+
+        if (updateErr) {
+          console.error('Error approving post via Zero-UI:', updateErr);
+          const replyText = `Desculpe, ocorreu um erro técnico ao tentar aprovar o seu post. Por favor, tente novamente ou use o Dashboard.`;
+          await sendWhatsAppText(ownerPhone, replyText);
+          return NextResponse.json({ error: 'Failed to approve post.' }, { status: 500 });
+        }
+
+        const replyText = `Post aprovado com sucesso! 🎉 Já está pronto para ser enviado para sua rede social.`;
+        await sendWhatsAppText(ownerPhone, replyText);
+        return NextResponse.json({ success: true, reply: replyText }, { status: 200 });
+      } else {
+        // Treat as an edit instruction
+        const ackText = `Entendido! Estou processando as alterações solicitadas para o post com a sua instrução... ⏳`;
+        await sendWhatsAppText(ownerPhone, ackText);
+
+        try {
+          const { editPostWithInstruction } = await import('@/lib/ai-agent');
+          const currentDraft = latestPost.content_draft || {};
+          const updatedDraft = await editPostWithInstruction(currentDraft, messageText, client.name, (client as any).locale);
+
+          // Pre-render new slides
+          const { renderSlidesToPngBase64 } = await import('@/lib/renderer');
+          try {
+            console.log(`Pre-rendering slides for Zero-UI edited post...`);
+            const renderedSlides = await renderSlidesToPngBase64(updatedDraft, client.name);
+            updatedDraft.rendered_slides = renderedSlides;
+          } catch (renderErr) {
+            console.error('Error pre-rendering slides for Zero-UI edited post:', renderErr);
+          }
+
+          // Update DB
+          const { data: updatedPost, error: updateErr } = await supabaseAdmin
+            .from('instagram_posts')
+            .update({
+              content_draft: updatedDraft,
+              status: 'manual_review'
+            })
+            .eq('id', latestPost.id)
+            .select()
+            .single();
+
+          if (updateErr || !updatedPost) {
+            throw updateErr || new Error('Failed to update post after edit.');
+          }
+
+          // Notify owner with new draft preview
+          await notifyClientOfPostDraft(client.id, updatedPost);
+          return NextResponse.json({ success: true, message: 'Edited post draft via Zero-UI.' }, { status: 200 });
+
+        } catch (editError) {
+          console.error('Error editing post via Zero-UI:', editError);
+          const replyText = `Desculpe, tive um problema ao tentar reescrever o post. Poderia descrever a alteração novamente de forma mais simples?`;
+          await sendWhatsAppText(ownerPhone, replyText);
+          return NextResponse.json({ error: 'Failed to edit post.' }, { status: 500 });
+        }
+      }
+    }
+
+    // 3. Fetch or Create Chat Session & Extract UTM Attribution
+    let utm_source: string | null = null;
+    let utm_campaign: string | null = null;
+    let utm_medium: string | null = null;
+
+    const utmTagMatch = messageText.match(/\[utm_source:([^|]+)(?:\|utm_campaign:([^\]]+))?\]/i);
+    if (utmTagMatch) {
+      utm_source = utmTagMatch[1];
+      utm_campaign = utmTagMatch[2] || null;
+      utm_medium = 'whatsapp_cta';
+    } else {
+      const srcMatch = messageText.match(/utm_source=([a-zA-Z0-9_\-]+)/i);
+      const cmpMatch = messageText.match(/utm_campaign=([a-zA-Z0-9_\-]+)/i);
+      const medMatch = messageText.match(/utm_medium=([a-zA-Z0-9_\-]+)/i);
+      if (srcMatch) utm_source = srcMatch[1];
+      if (cmpMatch) utm_campaign = cmpMatch[1];
+      if (medMatch) utm_medium = medMatch[1];
+    }
+
+    const { data: sessionData, error: sessionErr } = await supabaseAdmin
       .from('chat_sessions')
       .select('*')
       .eq('client_id', client.id)
       .eq('lead_phone', leadPhone)
+      .eq('channel', 'whatsapp')
       .single();
 
     if (sessionErr && sessionErr.code !== 'PGRST116') { // PGRST116 is not found
@@ -73,14 +217,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database session error.' }, { status: 500 });
     }
 
+    let session = sessionData;
+
     if (!session) {
       const { data: newSession, error: createErr } = await supabaseAdmin
         .from('chat_sessions')
         .insert({
           client_id: client.id,
           lead_phone: leadPhone,
+          channel: 'whatsapp',
           history: [],
-          state: { status: 'qualifying', leadPhone }
+          state: { status: 'qualifying', leadPhone, channel: 'whatsapp' },
+          utm_source: utm_source || 'organic',
+          utm_medium: utm_medium || 'whatsapp_direct',
+          utm_campaign: utm_campaign || null,
         })
         .select()
         .single();
@@ -90,47 +240,282 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Failed to create chat session.' }, { status: 500 });
       }
       session = newSession;
+    } else if (utm_source && (!session.utm_source || session.utm_source === 'organic')) {
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          utm_source,
+          utm_medium: utm_medium || 'whatsapp_direct',
+          utm_campaign: utm_campaign || null,
+        })
+        .eq('id', session.id);
+      session.utm_source = utm_source;
+      session.utm_campaign = utm_campaign;
     }
 
-    // 3.1 Handle human clerk response learning loop (if message is fromMe and session is escalated)
+    const wasFollowedUp = session.followup_status === 'sent' || (session.state as Record<string, unknown>)?.recovered_pending === true;
+
+    // 3.0 Check LGPD Opt-Out Intent & Status
+    const optOutPattern = /\b(parar|sair|descadastrar|cancelar|excluir meus dados|não quero mais|nao quero mais)\b/i;
+    const isOptOutRequest = optOutPattern.test(messageText);
+
+    if (session.opted_out || isOptOutRequest) {
+      if (session.opted_out && !isOptOutRequest) {
+        // Contact is already opted out, silence bot completely
+        return NextResponse.json({ success: true, message: 'Ignore: Contact opted out from automated bot.' }, { status: 200 });
+      }
+
+      console.log(`[LGPD Opt-Out] Processing opt-out request for lead ${leadPhone}`);
+      const optOutReply = "Seus dados foram removidos da nossa lista de contatos conforme a LGPD. Você não receberá mais mensagens automáticas.";
+
+      const history = session.history || [];
+      const updatedHistory = [
+        ...history,
+        { role: 'user', text: messageText },
+        { role: 'model', text: optOutReply }
+      ].slice(-20);
+
+      const updatedState = { ...session.state, status: 'opted_out' };
+
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          opted_out: true,
+          history: updatedHistory,
+          state: updatedState,
+          last_interaction_by: 'model',
+          last_message_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', session.id);
+
+      // Dispatch polite removal confirmation via Evolution API if configured
+      const evoUrl = process.env.EVOLUTION_API_URL;
+      const evoKey = process.env.EVOLUTION_API_KEY;
+      const instanceName = payload.instance || 'default';
+
+      if (evoUrl && evoKey) {
+        const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
+        const urlCheck = isSafeUrl(sendUrl);
+        if (!urlCheck.safe) {
+          console.error(`[SSRF Guard] Blocked unsafe Evolution API URL: ${urlCheck.reason}`);
+        } else {
+        try {
+          await fetch(sendUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': evoKey,
+            },
+            body: JSON.stringify({
+              number: leadPhone,
+              textMessage: { text: optOutReply },
+            }),
+          });
+        } catch (sendError) {
+          console.error('Failed to send Opt-Out confirmation via Evolution API:', sendError);
+        }
+        }
+      } else {
+        console.log(`[WhatsApp Simulation] Opt-Out Reply to ${leadPhone}: "${optOutReply}"`);
+      }
+
+      return NextResponse.json({
+        success: true,
+        opted_out: true,
+        reply: optOutReply,
+        status: 'opted_out',
+        action: 'opt_out'
+      }, { status: 200 });
+    }
+
+    // 3.1 Handle human clerk response learning loop (if message is fromMe)
     const fromMe = data.key?.fromMe;
+    const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
+    const HANDOVER_PATTERN = /\b(falar com humano|falar com atendente|atendimento humano|passar para humano|pessoa real|atendente humano|suporte humano|falar com consultor|falar com alguem|falar com um humano|falar com uma pessoa|quero humano)\b/i;
+
+    function getBufferMessage(locale?: string): string {
+      if (locale === 'en-US' || locale?.startsWith('en')) {
+        return "I have forwarded your request to our consultant. While they review your details, please feel free to let me know if there are any other important details about your inquiry.";
+      }
+      if (locale === 'es-ES' || locale?.startsWith('es')) {
+        return "He derivado tu consulta a nuestro consultor. Mientras revisa tus datos, ¿hay algún otro detalle importante que desees compartir sobre tu consulta?";
+      }
+      return "Encaminhei seu caso ao nosso consultor. Enquanto ele analisa suas informações, você pode me informar se tem algum outro detalhe importante sobre a sua dúvida?";
+    }
+
     if (fromMe) {
-      if (session && session.state?.status === 'escalated') {
-        const history = session.history || [];
+      const history = session.history || [];
+      const isEscalated = session.state?.status === 'escalated';
+
+      if (isEscalated) {
         const lastUserMsg = [...history].reverse().find((msg) => msg.role === 'user');
 
         if (lastUserMsg && lastUserMsg.text) {
-          const { extractFAQFromConversation } = await import('@/lib/ai-agent');
-          const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client.name);
+          try {
+            const { extractFAQFromConversation } = await import('@/lib/ai-agent');
+            const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client.name);
 
-          if (faq) {
-            await supabaseAdmin.from('faq_base').insert({
-              client_id: client.id,
-              question: faq.question,
-              answer: faq.answer,
-            });
-            console.log(`[FAQ Loop] Extracted new FAQ: ${faq.question}`);
+            if (faq) {
+              await supabaseAdmin.from('faq_base').insert({
+                client_id: client.id,
+                question: faq.question,
+                answer: faq.answer,
+              });
+              console.log(`[FAQ Loop] Extracted new FAQ: ${faq.question}`);
+            }
+          } catch (faqErr) {
+            console.error('[FAQ Loop] Error extracting FAQ:', faqErr);
           }
         }
-
-        const updatedHistory = [...history, { role: 'model', text: messageText }].slice(-20);
-        const updatedState = { ...session.state, status: 'qualifying' };
-
-        await supabaseAdmin
-          .from('chat_sessions')
-          .update({
-            history: updatedHistory,
-            state: updatedState,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', session.id);
-
-        return NextResponse.json(
-          { success: true, message: 'Un-escalated chat session and processed learning loop.' },
-          { status: 200 }
-        );
       }
-      return NextResponse.json({ message: 'Ignore: Message sent by self.' }, { status: 200 });
+
+      const updatedHistory = [...history, { role: 'model', text: messageText }].slice(-20);
+      const newStatus = isTerminationCommand ? 'qualifying' : (isEscalated ? 'escalated' : (session.state?.status || 'qualifying'));
+      const updatedState = { ...session.state, status: newStatus };
+
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          history: updatedHistory,
+          state: updatedState,
+          last_interaction_by: 'human_agent',
+          last_message_at: new Date().toISOString(),
+          followup_status: 'none',
+          followup_count: 0,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', session.id);
+
+      return NextResponse.json(
+        { success: true, message: isTerminationCommand ? 'Un-escalated chat session via clerk command.' : 'Processed human clerk response.' },
+        { status: 200 }
+      );
+    }
+
+    // 3.2 Dynamic Pause & Automatic AI Resumption Check
+    let isEscalated = session.state?.status === 'escalated';
+
+    if (isEscalated) {
+      if (isTerminationCommand) {
+        console.log(`[Dynamic Pause] Lead sent termination phrase "${messageText}". Un-escalating session ${session.id}.`);
+        isEscalated = false;
+        session.state = { ...session.state, status: 'qualifying' };
+        const cleanText = messageText.replace(/^(\/fim|\/encerra)\s*/i, '').trim();
+        messageText = cleanText || 'Olá';
+      } else {
+        const lastMsgTime = session.last_message_at ? new Date(session.last_message_at).getTime() : 0;
+        const elapsedMinutes = (Date.now() - lastMsgTime) / (1000 * 60);
+
+        if (elapsedMinutes >= 15) {
+          console.log(`[Dynamic Pause] Inactivity threshold reached (${elapsedMinutes.toFixed(1)}m >= 15m). Auto-resuming AI for session ${session.id}.`);
+          isEscalated = false;
+          session.state = { ...session.state, status: 'qualifying' };
+        } else {
+          console.log(`[Dynamic Pause] AI is paused for lead ${leadPhone} due to ongoing human session.`);
+          const history = session.history || [];
+          const updatedHistory = [...history, { role: 'user', text: messageText }].slice(-20);
+
+          await supabaseAdmin
+            .from('chat_sessions')
+            .update({
+              history: updatedHistory,
+              last_interaction_by: 'user',
+              last_message_at: new Date().toISOString(),
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', session.id);
+
+          return NextResponse.json({
+            success: true,
+            message: 'Ignore: AI in dynamic pause mode during human interaction.',
+            status: 'escalated'
+          }, { status: 200 });
+        }
+      }
+    }
+
+    // 3.3 Explicit Human Handover Request Check
+    const isExplicitHandover = HANDOVER_PATTERN.test(messageText);
+    if (isExplicitHandover) {
+      console.log(`[Human Handover] Explicit human request from ${leadPhone}: "${messageText}"`);
+      const bufferReply = getBufferMessage(client.locale);
+      const history = session.history || [];
+      const updatedHistory = [
+        ...history,
+        { role: 'user', text: messageText },
+        { role: 'model', text: bufferReply }
+      ].slice(-20);
+
+      const finalState = {
+        ...session.state,
+        status: 'escalated',
+        escalated_at: new Date().toISOString()
+      };
+
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          history: updatedHistory,
+          state: finalState,
+          last_interaction_by: 'model',
+          last_message_at: new Date().toISOString(),
+          followup_status: 'none',
+          followup_count: 0,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', session.id);
+
+      // Async non-blocking admin notification for explicit human handover
+      void notifyAdmin({
+        clientName: client.name,
+        leadName: session.state?.leadName || 'Lead WhatsApp',
+        leadPhone,
+        channel: 'whatsapp',
+        reason: session.state?.reason || messageText,
+        triggerReason: 'escalated',
+        sessionId: session.id,
+        ownerPhone: brandIdentity?.owner_phone,
+        adminWebhookUrl: brandIdentity?.admin_webhook_url,
+      });
+
+      const evoUrl = process.env.EVOLUTION_API_URL;
+      const evoKey = process.env.EVOLUTION_API_KEY;
+      const instanceName = payload.instance || 'default';
+
+      if (evoUrl && evoKey) {
+        const handoverSendUrl = `${evoUrl}/message/sendText/${instanceName}`;
+        const handoverUrlCheck = isSafeUrl(handoverSendUrl);
+        if (!handoverUrlCheck.safe) {
+          console.error(`[SSRF Guard] Blocked unsafe Evolution API URL for handover: ${handoverUrlCheck.reason}`);
+        } else {
+        try {
+          await fetch(handoverSendUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': evoKey,
+            },
+            body: JSON.stringify({
+              number: leadPhone,
+              options: { delay: 1000, presence: 'composing' },
+              textMessage: { text: bufferReply },
+            }),
+          });
+        } catch (sendError) {
+          console.error('Failed to send Handover buffer reply via Evolution API:', sendError);
+        }
+        }
+      } else {
+        console.log(`[WhatsApp Simulation] Handover Buffer Reply to ${leadPhone}: "${bufferReply}"`);
+      }
+
+      return NextResponse.json({
+        success: true,
+        reply: bufferReply,
+        status: 'escalated',
+        action: 'escalate'
+      }, { status: 200 });
     }
 
     // 4. Fetch busy slots for scheduling
@@ -166,36 +551,92 @@ export async function POST(request: NextRequest) {
     // 6. Handle agent actions (escalation or booking creation)
     let googleEventId: string | null | undefined;
 
-    if (agentResult.action === 'create_booking' && agentResult.booking && client.google_calendar_id) {
+    if (agentResult.action === 'escalate' || agentResult.newState.status === 'escalated') {
+      agentResult.newState.status = 'escalated';
+      if (!agentResult.reply || agentResult.reply.trim().length === 0) {
+        agentResult.reply = getBufferMessage(client.locale);
+      }
+    }
+
+    if ((agentResult.action === 'create_booking' || agentResult.action === 'reschedule_booking') && agentResult.booking) {
       try {
         const start = new Date(agentResult.booking.start);
         const end = new Date(agentResult.booking.end);
 
-        const googleEvent = await createCalendarEvent(client.google_calendar_id, {
-          summary: `Consulta - ${agentResult.newState.leadName || 'Lead WhatsApp'}`,
-          description: `Agendado automaticamente pelo bot de IA.\nMotivo: ${agentResult.newState.reason || 'Não informado'}\nTelefone: ${leadPhone}`,
-          startTime: start,
-          endTime: end,
-        });
+        const briefingDescription = generateLeadBriefing(
+          agentResult.newState.leadName || 'Lead WhatsApp',
+          leadPhone,
+          agentResult.newState.reason,
+          agentResult.scoreLabel,
+          agentResult.leadProfileSummary
+        );
 
-        googleEventId = googleEvent.id;
-
-        // Save to calendar_events table
-        await supabaseAdmin
+        // Check if lead already has a scheduled appointment to update/reschedule
+        const { data: existingEvent } = await supabaseAdmin
           .from('calendar_events')
-          .insert({
-            client_id: client.id,
-            lead_name: agentResult.newState.leadName || 'Lead WhatsApp',
-            lead_phone: leadPhone,
-            start_time: start.toISOString(),
-            end_time: end.toISOString(),
-            google_event_id: googleEventId,
-            status: 'scheduled',
-          });
+          .select('*')
+          .eq('client_id', client.id)
+          .eq('lead_phone', leadPhone)
+          .eq('status', 'scheduled')
+          .order('created_at', { ascending: false })
+          .maybeSingle();
+
+        if (existingEvent && client.google_calendar_id) {
+          // Update Google Calendar & calendar_events table
+          if (existingEvent.google_event_id) {
+            await updateCalendarEvent(client.google_calendar_id, existingEvent.google_event_id, {
+              summary: `Consulta - ${agentResult.newState.leadName || 'Lead WhatsApp'}`,
+              description: briefingDescription,
+              startTime: start,
+              endTime: end,
+              attendeeEmail: agentResult.newState.attendeeEmail,
+            });
+          }
+
+          await supabaseAdmin
+            .from('calendar_events')
+            .update({
+              start_time: start.toISOString(),
+              end_time: end.toISOString(),
+              reminder_sent_24h: false,
+              reminder_sent_2h: false,
+              status: 'scheduled',
+            })
+            .eq('id', existingEvent.id);
+
+          googleEventId = existingEvent.google_event_id;
+        } else {
+          // Create new Google Calendar event & insert into calendar_events
+          if (client.google_calendar_id) {
+            const googleEvent = await createCalendarEvent(client.google_calendar_id, {
+              summary: `Consulta - ${agentResult.newState.leadName || 'Lead WhatsApp'}`,
+              description: briefingDescription,
+              startTime: start,
+              endTime: end,
+              attendeeEmail: agentResult.newState.attendeeEmail,
+            });
+            googleEventId = googleEvent.id;
+          }
+
+          await supabaseAdmin
+            .from('calendar_events')
+            .insert({
+              client_id: client.id,
+              lead_name: agentResult.newState.leadName || 'Lead WhatsApp',
+              lead_phone: leadPhone,
+              start_time: start.toISOString(),
+              end_time: end.toISOString(),
+              google_event_id: googleEventId || null,
+              status: 'scheduled',
+              is_recovered: wasFollowedUp,
+              reminder_sent_24h: false,
+              reminder_sent_2h: false,
+            });
+        }
 
       } catch (calError) {
-        console.error('Error creating Google Calendar booking:', calError);
-        agentResult.reply = 'Desculpe, tive um problema ao salvar seu horário no calendário. Mas o atendente irá te ajudar em breve!';
+        console.error('Error creating/updating Google Calendar booking:', calError);
+        agentResult.reply = getBufferMessage(client.locale);
         agentResult.newState.status = 'escalated';
         agentResult.action = 'escalate';
       }
@@ -208,12 +649,23 @@ export async function POST(request: NextRequest) {
       { role: 'model', text: agentResult.reply }
     ].slice(-20); // Keep last 20 messages to keep context window reasonable
 
+    const finalState = {
+      ...agentResult.newState,
+      recovered_pending: wasFollowedUp && agentResult.action !== 'create_booking' && agentResult.action !== 'reschedule_booking'
+    };
+
     // Save updated session to Supabase
     await supabaseAdmin
       .from('chat_sessions')
       .update({
         history: updatedHistory,
-        state: agentResult.newState,
+        state: finalState,
+        score_label: agentResult.scoreLabel || session.score_label || 'morno',
+        lead_profile_summary: agentResult.leadProfileSummary || session.lead_profile_summary || {},
+        last_interaction_by: 'model',
+        last_message_at: new Date().toISOString(),
+        followup_status: 'none',
+        followup_count: 0,
         updated_at: new Date().toISOString()
       })
       .eq('id', session.id);
@@ -225,6 +677,10 @@ export async function POST(request: NextRequest) {
 
     if (evoUrl && evoKey) {
       const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
+      const replyUrlCheck = isSafeUrl(sendUrl);
+      if (!replyUrlCheck.safe) {
+        console.error(`[SSRF Guard] Blocked unsafe Evolution API URL for reply: ${replyUrlCheck.reason}`);
+      } else {
       try {
         const sendResponse = await fetch(sendUrl, {
           method: 'POST',
@@ -251,6 +707,7 @@ export async function POST(request: NextRequest) {
       } catch (sendError) {
         console.error('Failed to send response back through Evolution API:', sendError);
       }
+      }
     } else {
       console.log(`[WhatsApp Simulation] Reply to ${leadPhone}: "${agentResult.reply}"`);
     }
@@ -264,6 +721,29 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Webhook error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    if (payload) {
+      await saveWebhookToDlq({
+        clientId: client?.id || null,
+        channel: 'whatsapp',
+        payload: { ...payload, _clientSlug: clientSlug },
+        error,
+      });
+
+      void notifyAdmin({
+        clientId: client?.id,
+        clientName: client?.name || 'WhatsApp',
+        leadName: 'Lead WhatsApp',
+        leadPhone: payload?.data?.key?.remoteJid?.replace('@s.whatsapp.net', '') || 'Não informado',
+        channel: 'whatsapp',
+        reason: `Falha no webhook WhatsApp: ${error instanceof Error ? error.message : String(error)}`,
+        triggerReason: 'escalated',
+      });
+    }
+    return NextResponse.json({
+      success: false,
+      queued_to_dlq: true,
+      message: 'Erro de processamento no webhook salvo na DLQ para retentativa.',
+    }, { status: 202 });
   }
-}
+}, { channel: 'whatsapp', routeName: '/api/whatsapp/webhook' });
+

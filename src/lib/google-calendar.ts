@@ -107,3 +107,77 @@ export async function createCalendarEvent(
     throw error;
   }
 }
+
+/**
+ * Updates an existing event in Google Calendar.
+ */
+export async function updateCalendarEvent(
+  calendarId: string,
+  eventId: string,
+  details: {
+    summary?: string;
+    description?: string;
+    startTime: Date;
+    endTime: Date;
+    attendeeEmail?: string;
+  }
+): Promise<CalendarEventResponse> {
+  const auth = getAuthClient();
+  if (!auth) {
+    return {
+      id: eventId,
+      status: 'confirmed',
+      htmlLink: 'https://calendar.google.com',
+    };
+  }
+
+  const calendar = google.calendar({ version: 'v3', auth });
+
+  try {
+    const response = await calendar.events.patch({
+      calendarId,
+      eventId,
+      requestBody: {
+        ...(details.summary ? { summary: details.summary } : {}),
+        ...(details.description ? { description: details.description } : {}),
+        start: { dateTime: details.startTime.toISOString() },
+        end: { dateTime: details.endTime.toISOString() },
+        ...(details.attendeeEmail ? { attendees: [{ email: details.attendeeEmail }] } : {}),
+      },
+    });
+
+    return {
+      id: response.data.id || eventId,
+      status: response.data.status || 'confirmed',
+      htmlLink: response.data.htmlLink,
+    };
+  } catch (error) {
+    console.error('Error updating calendar event:', error);
+    throw error;
+  }
+}
+
+/**
+ * Deletes or cancels an event in Google Calendar.
+ */
+export async function deleteCalendarEvent(
+  calendarId: string,
+  eventId: string
+): Promise<boolean> {
+  const auth = getAuthClient();
+  if (!auth) return true;
+
+  const calendar = google.calendar({ version: 'v3', auth });
+
+  try {
+    await calendar.events.delete({
+      calendarId,
+      eventId,
+    });
+    return true;
+  } catch (error) {
+    console.error('Error deleting calendar event:', error);
+    return false;
+  }
+}
+
