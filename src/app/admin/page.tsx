@@ -8,6 +8,9 @@ import AnimatedCounter from '@/components/AnimatedCounter';
 import { Plus, Users, Settings, Database, Activity, Sparkles, AlertCircle, ExternalLink, Crown, ArrowLeft, Shield } from 'lucide-react';
 import SpatialCanvasGrid from '@/components/SpatialCanvasGrid';
 
+import { useRouter } from 'next/navigation';
+import { checkAuthSession } from '@/lib/auth';
+
 interface Client {
   id: string;
   name: string;
@@ -20,9 +23,11 @@ interface Client {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
   
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
@@ -44,25 +49,19 @@ export default function AdminPage() {
     return data || [];
   };
 
-  const fetchClients = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await getClients();
-      setClients(data);
-    } catch (err) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : 'Erro ao carregar clientes do Supabase.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     let active = true;
     const init = async () => {
-      await Promise.resolve();
+      const auth = await checkAuthSession(router);
+      if (!auth) return;
+
+      if (auth.profile.role !== 'admin') {
+        router.replace('/dashboard');
+        return;
+      }
+
       if (active) {
+        setIsAdmin(true);
         setLoading(true);
         try {
           const data = await getClients();
@@ -84,7 +83,7 @@ export default function AdminPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();

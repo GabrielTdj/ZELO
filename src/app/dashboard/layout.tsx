@@ -108,13 +108,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   }
 
   if (clients.length === 0) {
+    const isUserAdmin = userProfile?.role === 'admin';
     return (
       <div className="min-h-screen bg-[var(--bg-primary)] flex flex-col items-center justify-center text-[var(--fg-primary)] p-6 transition-colors">
         <AlertTriangle className="w-12 h-12 text-amber-500 mb-4" />
-        <h2 className="text-2xl font-bold mb-2 font-display text-[var(--fg-primary)]">Nenhum Inquilino Encontrado</h2>
-        <p className="mb-6 max-w-sm text-center text-xs text-[var(--fg-secondary)] font-sans">Por favor, acesse o portal administrativo para registrar seu primeiro cliente.</p>
-        <Link href="/admin" className="btn btn-primary rounded-full px-6 py-3 text-xs font-bold font-display">
-          Ir para Admin Portal
+        <h2 className="text-2xl font-bold mb-2 font-display text-[var(--fg-primary)]">
+          {isUserAdmin ? 'Nenhum Inquilino Encontrado' : 'Bem-vindo ao Zelo.AI!'}
+        </h2>
+        <p className="mb-6 max-w-sm text-center text-xs text-[var(--fg-secondary)] font-sans">
+          {isUserAdmin 
+            ? 'Por favor, acesse o portal administrativo para registrar seu primeiro cliente ou inquilino.' 
+            : 'Configure a sua empresa e ative o seu robô comercial de qualificação IA agora mesmo.'}
+        </p>
+        <Link 
+          href={isUserAdmin ? '/admin' : '/dashboard/onboarding'} 
+          className="btn btn-primary rounded-full px-6 py-3 text-xs font-bold font-display"
+        >
+          {isUserAdmin ? 'Ir para Admin Portal' : 'Iniciar Configuração da Empresa'}
         </Link>
       </div>
     );
