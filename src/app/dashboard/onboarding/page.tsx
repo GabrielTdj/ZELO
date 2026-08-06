@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { checkAuthSession } from '@/lib/auth';
 import { 
   Sparkles, Globe, ArrowRight, ArrowLeft, Bot, RotateCw, Edit, Trash2, Plus, CheckCircle2,
-  Building2, QrCode, Calendar, MessageSquare, ShieldCheck, Target, HeartHandshake, Zap
+  Building2, QrCode, Calendar, MessageSquare, ShieldCheck, Target, HeartHandshake, Zap, Copy
 } from 'lucide-react';
 
 interface Client {
@@ -580,14 +580,67 @@ function OnboardingContent() {
             <Calendar className="w-6 h-6 text-emerald-400" />
             <div>
               <h2 className="text-lg font-bold font-syne text-white">Etapa 4: Autorização Google Calendar</h2>
-              <p className="text-xs text-zinc-400">Conecte sua agenda para que o robô consiga verificar horários e realizar agendamentos.</p>
+              <p className="text-xs text-zinc-400">Conecte sua agenda para que o robô consiga verificar horários livres e realizar agendamentos automaticamente.</p>
+            </div>
+          </div>
+
+          {/* Service Account Email Box with Copy Button */}
+          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                E-mail Oficial do Bot Agendador Zelo.AI
+              </span>
+              <span className="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">
+                Gratuito e Seguro
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value="zelo-calendar-bot@zelo-calendar.iam.gserviceaccount.com"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-emerald-500/30 text-emerald-300 text-xs font-mono select-all focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText('zelo-calendar-bot@zelo-calendar.iam.gserviceaccount.com');
+                  alert('E-mail do bot copiado para a área de transferência!');
+                }}
+                className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold font-syne uppercase flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Copy className="w-4 h-4" />
+                Copiar E-mail da IA
+              </button>
             </div>
           </div>
 
           <div className="space-y-4">
+            <div className="p-5 rounded-xl bg-zinc-900/80 border border-white/10 space-y-3">
+              <h3 className="text-xs font-bold text-white font-syne flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-emerald-400" /> Como autorizar a IA na sua agenda (Passo a Passo em 30s):
+              </h3>
+              <ol className="text-xs text-zinc-300 space-y-2.5 list-decimal pl-4">
+                <li>
+                  Acesse o seu <a href="https://calendar.google.com" target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline font-bold hover:text-emerald-300">Google Calendar no computador (calendar.google.com)</a>.
+                </li>
+                <li>
+                  No menu lateral esquerdo, passe o mouse sobre a sua agenda, clique nos <strong>três pontinhos (⋮)</strong> e selecione <strong>Configurações e Compartilhamento</strong>.
+                </li>
+                <li>
+                  Role até a seção <strong>&quot;Compartilhar com pessoas específicas&quot;</strong>, clique em <strong>+ Adicionar pessoas</strong> e cole o e-mail que você copiou acima: <code className="text-emerald-400 bg-zinc-950 px-1.5 py-0.5 rounded font-mono text-[11px]">zelo-calendar-bot@zelo-calendar.iam.gserviceaccount.com</code>.
+                </li>
+                <li>
+                  No campo de Permissão, escolha <strong>&quot;Fazer alterações em eventos&quot;</strong> (ou &quot;Fazer alterações e gerenciar compartilhamento&quot;) e clique em <strong>Enviar</strong>.
+                </li>
+              </ol>
+            </div>
+
             <div>
               <label className="text-[11px] font-mono text-zinc-300 uppercase block mb-1">
-                ID da Agenda Google Calendar (E-mail ou ID do Calendário)
+                E-mail da sua Conta Google Calendar (ou ID da Agenda)
               </label>
               <input
                 type="text"
@@ -596,17 +649,9 @@ function OnboardingContent() {
                 onChange={(e) => setGoogleCalendarId(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none font-mono"
               />
-            </div>
-
-            <div className="p-4 rounded-xl bg-zinc-900/80 border border-white/10 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 font-syne">
-                <ShieldCheck className="w-4 h-4" /> Instruções de Compartilhamento da Agenda
-              </div>
-              <ol className="text-xs text-zinc-400 space-y-1.5 list-decimal pl-4">
-                <li>Acesse as configurações do seu Google Calendar no navegador.</li>
-                <li>Em &quot;Compartilhar com pessoas específicas&quot;, adicione a conta de serviço do Zelo.AI.</li>
-                <li>Conceda a permissão &quot;Fazer alterações em eventos&quot;.</li>
-              </ol>
+              <p className="text-[10px] text-zinc-500 font-mono mt-1">
+                Insira o seu e-mail do Gmail ou deixe &quot;primary&quot; para utilizar a agenda principal.
+              </p>
             </div>
           </div>
 
