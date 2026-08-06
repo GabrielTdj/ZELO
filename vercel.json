@@ -2,15 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/followup",
-      "schedule": "*/15 * * * *"
-    },
-    {
-      "path": "/api/cron/dlq-retry",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/reminders",
-      "schedule": "0 * * * *"
+      "schedule": "0 9 * * *"
     },
     {
       "path": "/api/cron/winback",
