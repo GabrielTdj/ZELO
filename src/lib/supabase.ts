@@ -3,8 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-supabase-url.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export const isMockMode = (!process.env.REAL_DB && !process.env.NEXT_PUBLIC_REAL_DB) || 
-  !process.env.NEXT_PUBLIC_SUPABASE_URL || 
+export const isMockMode = !process.env.NEXT_PUBLIC_SUPABASE_URL || 
   supabaseUrl.includes('placeholder-supabase-url') || 
   supabaseAnonKey === 'placeholder-anon-key';
 
@@ -372,6 +371,11 @@ class MockQueryBuilder {
   }
 
   insert(values: any) {
+    this.insertData = values;
+    return this;
+  }
+
+  upsert(values: any) {
     this.insertData = values;
     return this;
   }
