@@ -54,16 +54,28 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
             {dict.nav.comparison}
           </Link>
           <Link
+            href="#calculadora"
+            className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
+          >
+            {dict.nav.calculator}
+          </Link>
+          <Link
+            href="#depoimentos"
+            className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
+          >
+            {dict.nav.testimonials || 'Depoimentos'}
+          </Link>
+          <Link
             href="#precos"
             className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
             {dict.nav.plans}
           </Link>
           <Link
-            href="#calculadora"
+            href="#duvidas"
             className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
-            {dict.nav.calculator}
+            {dict.nav.faq || 'Dúvidas'}
           </Link>
           <Link
             href="/experiencia"
@@ -137,6 +149,20 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
             {dict.nav.comparison}
           </Link>
           <Link
+            href="#calculadora"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
+          >
+            {dict.nav.calculator}
+          </Link>
+          <Link
+            href="#depoimentos"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
+          >
+            {dict.nav.testimonials || 'Depoimentos'}
+          </Link>
+          <Link
             href="#precos"
             onClick={() => setMobileMenuOpen(false)}
             className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
@@ -144,11 +170,11 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
             {dict.nav.plans}
           </Link>
           <Link
-            href="#calculadora"
+            href="#duvidas"
             onClick={() => setMobileMenuOpen(false)}
             className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
           >
-            {dict.nav.calculator}
+            {dict.nav.faq || 'Dúvidas'}
           </Link>
           <Link
             href="/experiencia"

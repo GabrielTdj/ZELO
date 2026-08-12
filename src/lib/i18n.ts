@@ -13,6 +13,8 @@ export interface TranslationDictionary {
     plans: string;
     comparison: string;
     calculator: string;
+    testimonials?: string;
+    faq?: string;
     harness: string;
     experience: string;
     login: string;
@@ -255,12 +257,14 @@ export interface TranslationDictionary {
 export const dictionaries: Record<SupportedLocale, TranslationDictionary> = {
   'pt-BR': {
     nav: {
-      solutions: 'Soluções',
-      features: 'Recursos em Bento Grid',
+      solutions: 'Como Funciona',
+      features: 'Recursos',
+      comparison: 'Comparativo',
+      calculator: 'Calculadora ROI',
+      testimonials: 'Depoimentos',
+      plans: 'Planos & Preços',
+      faq: 'Dúvidas',
       lgpd: 'Proteção LGPD',
-      plans: 'Planos',
-      comparison: 'Jeito Zelo vs Tradicional',
-      calculator: 'Calculadora de ROI',
       harness: 'Harness IA',
       experience: 'Demonstração',
       login: 'Entrar',
@@ -410,14 +414,16 @@ export const dictionaries: Record<SupportedLocale, TranslationDictionary> = {
   },
   'en-US': {
     nav: {
-      solutions: 'Solutions',
-      features: 'Bento Grid Features',
-      lgpd: 'GDPR Protection',
-      plans: 'Pricing',
-      comparison: 'Zelo vs Traditional',
+      solutions: 'How it Works',
+      features: 'Features',
+      comparison: 'Why Zelo?',
       calculator: 'ROI Calculator',
+      testimonials: 'Testimonials',
+      plans: 'Pricing',
+      faq: 'FAQ',
+      lgpd: 'GDPR Protection',
       harness: 'AI Harness',
-      experience: 'Demo',
+      experience: 'Live Demo',
       login: 'Sign In',
       signup: 'Get Started',
     },
