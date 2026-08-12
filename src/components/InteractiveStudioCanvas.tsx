@@ -2,8 +2,14 @@
 
 import React, { useState } from 'react';
 import { Sparkles, Palette, RefreshCw, Layers } from 'lucide-react';
+import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
-export default function InteractiveStudioCanvas() {
+interface InteractiveStudioCanvasProps {
+  locale?: SupportedLocale;
+}
+
+export default function InteractiveStudioCanvas({ locale = 'pt-BR' }: InteractiveStudioCanvasProps) {
+  const dict = getDictionary(locale);
   const [activeSlide, setActiveSlide] = useState(0);
   const [theme, setTheme] = useState<'emerald' | 'zinc' | 'dark'>('emerald');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -41,9 +47,9 @@ export default function InteractiveStudioCanvas() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
           <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            Estúdio Zelo.AI: Geração Automatizada de Anúncios e Conteúdo
+            {dict.dashboard?.posts || 'Estúdio Zelo.AI: Geração Automatizada de Anúncios e Conteúdo'}
           </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">Crie peças de alto impacto visual para Instagram e anúncios com 1 clique</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">{dict.ads.campaignTitle || 'Crie peças de alto impacto visual para Instagram e anúncios com 1 clique'}</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -60,7 +66,7 @@ export default function InteractiveStudioCanvas() {
             className="px-5 py-2.5 rounded-lg bg-emerald-500 text-zinc-950 hover:bg-emerald-600 text-xs font-bold font-display flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
           >
             {isGenerating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-zinc-950" />}
-            {isGenerating ? 'Criando Visual...' : 'Gerar com IA'}
+            {isGenerating ? '...' : dict.ads.generateButton}
           </button>
         </div>
       </div>

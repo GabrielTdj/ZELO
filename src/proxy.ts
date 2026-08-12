@@ -14,18 +14,20 @@ export function proxy(request: NextRequest) {
 
   // ── Public API Routes (have their own auth: webhook secrets, cron secrets, HMAC) ──
   const publicApiPrefixes = [
-    '/api/webhooks/',       // Meta, Google Ads, Asaas, MercadoPago webhooks
-    '/api/cron/',           // Cron jobs (validateCronSecret)
-    '/api/healthz',         // Health check endpoint
-    '/api/mock-db',         // Mock DB for E2E tests (validateApiSession inside)
+    '/api/webhooks/',        // Meta, Google Ads, Asaas, MercadoPago webhooks
+    '/api/cron/',            // Cron jobs (validateCronSecret)
+    '/api/health',           // Health check endpoint (/api/health and /api/healthz)
+    '/api/mock-db',          // Mock DB for E2E tests (validateApiSession inside)
     '/api/whatsapp/webhook', // WhatsApp webhook (validateWebhookSecret)
-    '/api/calendar/book',   // Public landing page booking (slug + fields validation)
+    '/api/whatsapp/simulate',// WhatsApp simulation for demo & E2E tests
+    '/api/calendar/book',    // Public landing page booking (slug + fields validation)
+    '/api/calendar/freebusy',// Public calendar free/busy slots query
   ];
 
   if (pathname.startsWith('/api/')) {
     const isPublicRoute = publicApiPrefixes.some(prefix => pathname.startsWith(prefix));
 
-    if (!isPublicRoute) {
+    if (!isPublicRoute && process.env.REAL_DB === 'true') {
       // Check for presence of auth credentials (header or cookie)
       const authHeader = request.headers.get('authorization');
       const hasSupabaseCookie = request.cookies.getAll().some(

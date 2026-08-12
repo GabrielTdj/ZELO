@@ -2,66 +2,73 @@
 
 import React from 'react';
 import { XCircle, CheckCircle2, Clock, Zap, DollarSign, CalendarCheck, ShieldAlert, Bot } from 'lucide-react';
+import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
-export default function ComparativeSection() {
+interface ComparativeSectionProps {
+  locale?: SupportedLocale;
+}
+
+export default function ComparativeSection({ locale = 'pt-BR' }: ComparativeSectionProps) {
+  const dict = getDictionary(locale);
+
   const traditionalPoints = [
     {
-      title: 'Tempo de Resposta Demorado',
-      desc: 'Tempo médio de 45 min a 4 horas para responder o primeiro contato no WhatsApp. Leads frios esfriam rápido.',
+      title: dict.comparison.trad1Title,
+      desc: dict.comparison.trad1Desc,
       icon: Clock,
     },
     {
-      title: 'Perda Massiva de Leads no Final de Semana',
-      desc: 'Anúncios rodando sábado e domingo sem equipe ativa. Mais de 70% das mensagens de potenciais clientes ficam sem resposta.',
+      title: dict.comparison.trad2Title,
+      desc: dict.comparison.trad2Desc,
       icon: ShieldAlert,
     },
     {
-      title: 'Custo Elevado com Atendentes Humanos',
-      desc: 'Necessidade de contratação de múltiplos operadores em turnos, encargos trabalhistas e treinamento constante.',
+      title: dict.comparison.trad3Title,
+      desc: dict.comparison.trad3Desc,
       icon: DollarSign,
     },
     {
-      title: 'Agendamentos Manuais Frequentes',
-      desc: 'Troca infinita de mensagens para negociar horários disponíveis. Taxa de no-show (faltas) acima de 40%.',
+      title: dict.comparison.trad4Title,
+      desc: dict.comparison.trad4Desc,
       icon: XCircle,
     },
   ];
 
   const zeloPoints = [
     {
-      title: 'Resposta Instantânea em <10 Segundos',
-      desc: 'Engajamento no primeiro segundo no WhatsApp & Instagram DM, aproveitando o pico de intenção de compra do lead.',
+      title: dict.comparison.zelo1Title,
+      desc: dict.comparison.zelo1Desc,
       icon: Zap,
     },
     {
-      title: 'Atendimento Autônomo 24 Horas por Dia',
-      desc: '94% de resolutividade autônoma sem intervenção humana. Operação 100% ativa em madrugadas e finais de semana.',
+      title: dict.comparison.zelo2Title,
+      desc: dict.comparison.zelo2Desc,
       icon: Bot,
     },
     {
-      title: 'Custo $0 de Servidor & Escalabilidade Total',
-      desc: 'IA treinada no tom da sua marca que responde centenas de potenciais clientes simultaneamente sem folha de pagamento.',
+      title: dict.comparison.zelo3Title,
+      desc: dict.comparison.zelo3Desc,
       icon: CheckCircle2,
     },
     {
-      title: 'Agendamento Direto no Google Calendar',
-      desc: 'Validação de horários livres em tempo real e envio de convites .ics nativos com lembretes automáticos pré-reunião.',
+      title: dict.comparison.zelo4Title,
+      desc: dict.comparison.zelo4Desc,
       icon: CalendarCheck,
     },
   ];
 
   return (
-    <section id="comparacao" className="relative z-10 py-20 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 transition-colors duration-300">
+    <section id="comparativo" className="relative z-10 py-20 bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 transition-colors duration-300">
       <div className="container max-w-7xl px-4 sm:px-6 mx-auto space-y-12">
         <div className="text-center max-w-3xl mx-auto space-y-3">
           <span className="text-xs font-mono text-emerald-500 uppercase tracking-widest font-bold block">
-            Comparativo de Eficiência Comercial
+            {dict.comparison.badge}
           </span>
           <h2 className="text-3xl sm:text-5xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
-            Jeito Tradicional vs. Jeito Zelo.AI
+            {dict.comparison.title}
           </h2>
           <p className="text-base text-zinc-600 dark:text-zinc-400 font-sans leading-relaxed">
-            Veja a diferença entre depender de atendimento manual e utilizar uma infraestrutura autônoma de alta performance.
+            {dict.comparison.subtitle}
           </p>
         </div>
 
@@ -72,14 +79,14 @@ export default function ComparativeSection() {
               <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
                 <div>
                   <span className="text-[11px] font-mono uppercase text-zinc-400 dark:text-zinc-500 font-bold block">
-                    Modelo Antigo & Lento
+                    {dict.comparison.traditionalWay}
                   </span>
                   <h3 className="text-xl font-bold font-display text-zinc-800 dark:text-zinc-300 pt-0.5">
-                    Jeito Tradicional
+                    {dict.comparison.traditionalLabel}
                   </h3>
                 </div>
                 <span className="px-3 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 dark:text-rose-400 text-xs font-mono font-bold">
-                  Ineficiente
+                  {dict.comparison.traditionalBadge}
                 </span>
               </div>
 
@@ -100,7 +107,7 @@ export default function ComparativeSection() {
             </div>
 
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-400 dark:text-zinc-500 text-center">
-              Resultado: Taxa de conversão de anúncios limitada a 2% - 4%
+              {dict.comparison.tradResult}
             </div>
           </div>
 
@@ -110,14 +117,14 @@ export default function ComparativeSection() {
               <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
                 <div>
                   <span className="text-[11px] font-mono uppercase text-emerald-600 dark:text-emerald-500 font-bold block">
-                    Alta Performance Autônoma
+                    {dict.comparison.zeloWay}
                   </span>
                   <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 pt-0.5">
-                    Jeito Zelo.AI
+                    {dict.comparison.zeloLabel}
                   </h3>
                 </div>
                 <span className="px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold">
-                  ★ Recomendado
+                  {dict.comparison.zeloBadge}
                 </span>
               </div>
 
@@ -138,7 +145,7 @@ export default function ComparativeSection() {
             </div>
 
             <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs font-mono text-emerald-600 dark:text-emerald-400 text-center font-bold">
-              Resultado: Resposta em &lt;10s e até 24.2% de conversão de reuniões
+              {dict.comparison.zeloResult}
             </div>
           </div>
         </div>

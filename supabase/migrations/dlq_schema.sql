@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS failed_webhooks_dlq (
     payload JSONB NOT NULL,
     attempts INTEGER DEFAULT 1 NOT NULL,
     last_error TEXT,
-    status TEXT DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'retried', 'abandoned')),
+    status TEXT DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'retried', 'abandoned', 'failed_permanent')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );

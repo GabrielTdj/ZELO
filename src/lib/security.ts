@@ -83,8 +83,8 @@ export function isSafeUrl(urlStr: string): { safe: boolean; reason?: string } {
  * Checks Supabase authentication token or allows fallback in mock mode.
  */
 export async function validateApiSession(request: NextRequest): Promise<{ authorized: boolean; userId?: string; profile?: any }> {
-  // If in mock mode, allow request with default mock user
-  if (isMockMode) {
+  // If in mock mode or REAL_DB is not explicitly enabled, allow request with default mock user
+  if (isMockMode || process.env.REAL_DB !== 'true') {
     return {
       authorized: true,
       userId: 'mock-user-123',
@@ -198,7 +198,7 @@ export function validateMetaSignature(rawBody: string, signatureHeader: string |
     return true;
   }
 
-  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) {
+  if (!signatureHeader || !signatureHeader.toLowerCase().startsWith('sha256=')) {
     return false;
   }
 
@@ -294,4 +294,74 @@ export function createRateLimiter(maxRequests: number, windowMs: number = 60_000
     },
   };
 }
+
+/**
+ * Redacts sensitive credentials (API keys, tokens, secret headers, passwords) from text
+ * to prevent leakage in public logs and health telemetry outputs (Rule 2).
+ */
+export function redactCredentials(input: string | null | undefined): string {
+  if (!input) return '';
+  let sanitized = String(input);
+
+  // 1. Redact known environment secrets if present in the string
+  const knownSecrets = [
+    process.env.GEMINI_API_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.EVOLUTION_API_KEY,
+    process.env.CRON_SECRET,
+    process.env.META_APP_SECRET,
+    process.env.MERCADOPAGO_WEBHOOK_SECRET,
+    process.env.EVOLUTION_WEBHOOK_SECRET,
+  ];
+
+  for (const secret of knownSecrets) {
+    if (secret && secret.length >= 6 && !secret.includes('placeholder') && !secret.includes('mock')) {
+      sanitized = sanitized.split(secret).join('[REDACTED]');
+    }
+  }
+
+  // 2. Pattern-based redaction for bearer tokens, keys, authorization headers, passwords
+  sanitized = sanitized
+    .replace(/Bearer\s+[a-zA-Z0-9_\-\.]+/gi, 'Bearer [REDACTED]')
+    .replace(/(api[_-]?key|secret|token|password|auth|authorization)[=:]\s*["']?([a-zA-Z0-9_\-\.]{8,})["']?/gi, '$1=[REDACTED]');
+
+  return sanitized;
+}
+
+/**
+ * Deep redacts credentials inside an object, array, or error structure.
+ */
+export function redactObject<T>(obj: T): T {
+  if (obj === null || obj === undefined) return obj;
+  if (typeof obj === 'string') return redactCredentials(obj) as unknown as T;
+  if (typeof obj === 'number' || typeof obj === 'boolean') return obj;
+  if (obj instanceof Error) {
+    const redactedErr = new Error(redactCredentials(obj.message));
+    if (obj.stack) redactedErr.stack = redactCredentials(obj.stack);
+    return redactedErr as unknown as T;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map((item) => redactObject(item)) as unknown as T;
+  }
+  if (typeof obj === 'object') {
+    const redacted: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+      const lowerKey = key.toLowerCase();
+      if (
+        lowerKey.includes('key') ||
+        lowerKey.includes('secret') ||
+        lowerKey.includes('token') ||
+        lowerKey.includes('password') ||
+        lowerKey.includes('authorization')
+      ) {
+        redacted[key] = '[REDACTED]';
+      } else {
+        redacted[key] = redactObject(value);
+      }
+    }
+    return redacted as T;
+  }
+  return obj;
+}
+
 

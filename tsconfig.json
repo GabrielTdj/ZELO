@@ -33,6 +33,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "scripts/**/*.js",
+    "evals/**/*.ts",
     "tests/**/*.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

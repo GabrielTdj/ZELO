@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { supabaseAdmin } from '@/lib/supabase';
 import LandingPageTemplate, { Client, LandingPage } from '@/components/LandingPageTemplate';
 import Link from 'next/link';
@@ -6,6 +7,67 @@ import { AlertTriangle } from 'lucide-react';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+
+  try {
+    const { data: clientData } = await supabaseAdmin
+      .from('clients')
+      .select('id, name, logo_url')
+      .eq('slug', slug)
+      .single();
+
+    if (!clientData) {
+      return {
+        title: 'Landing Page Não Encontrada | Zelo.AI',
+        description: 'Landing page indisponível ou inexistente no Zelo.AI.',
+      };
+    }
+
+    const { data: lpData } = await supabaseAdmin
+      .from('landing_pages')
+      .select('headline, subheadline')
+      .eq('client_id', clientData.id)
+      .single();
+
+    const title = lpData?.headline || `${clientData.name} - Atendimento & Agendamento`;
+    const description = lpData?.subheadline || `Agende sua consulta ou atendimento com ${clientData.name}.`;
+    const imageUrl = clientData.logo_url || 'https://zelo.ai/og-default.png';
+
+    return {
+      title: `${title} | ${clientData.name}`,
+      description,
+      openGraph: {
+        title: `${title} | ${clientData.name}`,
+        description,
+        url: `https://zelo.ai/lp/${slug}`,
+        siteName: clientData.name,
+        images: [
+          {
+            url: imageUrl,
+            width: 1200,
+            height: 630,
+            alt: title,
+          },
+        ],
+        locale: 'pt_BR',
+        type: 'website',
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title: `${title} | ${clientData.name}`,
+        description,
+        images: [imageUrl],
+      },
+    };
+  } catch {
+    return {
+      title: 'Zelo.AI - Automação & Agendamento',
+      description: 'Plataforma de inteligência e automação para agendamentos.',
+    };
+  }
 }
 
 export default async function TenantLandingPage({ params }: PageProps) {

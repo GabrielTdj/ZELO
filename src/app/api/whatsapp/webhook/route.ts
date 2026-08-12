@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin, isMockMode } from '@/lib/supabase';
 import { getCalendarBusySlots, createCalendarEvent, updateCalendarEvent } from '@/lib/google-calendar';
 import { runChatAgent, generateLeadBriefing } from '@/lib/ai-agent';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
@@ -294,27 +294,28 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       const evoKey = process.env.EVOLUTION_API_KEY;
       const instanceName = payload.instance || 'default';
 
-      if (evoUrl && evoKey) {
+      if (!isMockMode && evoUrl && evoKey) {
         const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
         const urlCheck = isSafeUrl(sendUrl);
         if (!urlCheck.safe) {
           console.error(`[SSRF Guard] Blocked unsafe Evolution API URL: ${urlCheck.reason}`);
         } else {
-        try {
-          await fetch(sendUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'apikey': evoKey,
-            },
-            body: JSON.stringify({
-              number: leadPhone,
-              textMessage: { text: optOutReply },
-            }),
-          });
-        } catch (sendError) {
-          console.error('Failed to send Opt-Out confirmation via Evolution API:', sendError);
-        }
+          try {
+            await fetch(sendUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': evoKey,
+              },
+              body: JSON.stringify({
+                number: leadPhone,
+                textMessage: { text: optOutReply },
+              }),
+              signal: AbortSignal.timeout(2500),
+            });
+          } catch (sendError) {
+            console.error('Failed to send Opt-Out confirmation via Evolution API:', sendError);
+          }
         }
       } else {
         console.log(`[WhatsApp Simulation] Opt-Out Reply to ${leadPhone}: "${optOutReply}"`);
@@ -483,28 +484,29 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       const evoKey = process.env.EVOLUTION_API_KEY;
       const instanceName = payload.instance || 'default';
 
-      if (evoUrl && evoKey) {
+      if (!isMockMode && evoUrl && evoKey) {
         const handoverSendUrl = `${evoUrl}/message/sendText/${instanceName}`;
         const handoverUrlCheck = isSafeUrl(handoverSendUrl);
         if (!handoverUrlCheck.safe) {
           console.error(`[SSRF Guard] Blocked unsafe Evolution API URL for handover: ${handoverUrlCheck.reason}`);
         } else {
-        try {
-          await fetch(handoverSendUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'apikey': evoKey,
-            },
-            body: JSON.stringify({
-              number: leadPhone,
-              options: { delay: 1000, presence: 'composing' },
-              textMessage: { text: bufferReply },
-            }),
-          });
-        } catch (sendError) {
-          console.error('Failed to send Handover buffer reply via Evolution API:', sendError);
-        }
+          try {
+            await fetch(handoverSendUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': evoKey,
+              },
+              body: JSON.stringify({
+                number: leadPhone,
+                options: { delay: 1000, presence: 'composing' },
+                textMessage: { text: bufferReply },
+              }),
+              signal: AbortSignal.timeout(2500),
+            });
+          } catch (sendError) {
+            console.error('Failed to send Handover buffer reply via Evolution API:', sendError);
+          }
         }
       } else {
         console.log(`[WhatsApp Simulation] Handover Buffer Reply to ${leadPhone}: "${bufferReply}"`);
@@ -675,41 +677,60 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const evoKey = process.env.EVOLUTION_API_KEY;
     const instanceName = payload.instance || 'default';
 
-    if (evoUrl && evoKey) {
-      const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
-      const replyUrlCheck = isSafeUrl(sendUrl);
-      if (!replyUrlCheck.safe) {
-        console.error(`[SSRF Guard] Blocked unsafe Evolution API URL for reply: ${replyUrlCheck.reason}`);
-      } else {
-      try {
-        const sendResponse = await fetch(sendUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': evoKey,
-          },
-          body: JSON.stringify({
-            number: leadPhone,
-            options: {
-              delay: 1000,
-              presence: 'composing',
-            },
-            textMessage: {
-              text: agentResult.reply,
-            },
-          }),
-        });
+    if (!isMockMode && evoUrl && evoKey) {
+        const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
+        const urlCheck = isSafeUrl(sendUrl);
+        if (!urlCheck.safe) {
+          console.error(`[SSRF Guard] Blocked unsafe Evolution API URL: ${urlCheck.reason}`);
+        } else {
+          try {
+            const sendResponse = await fetch(sendUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': evoKey,
+              },
+              body: JSON.stringify({
+                number: leadPhone,
+                options: {
+                  delay: 1000,
+                  presence: 'composing',
+                },
+                textMessage: {
+                  text: agentResult.reply,
+                },
+              }),
+              signal: AbortSignal.timeout(2500),
+            });
 
-        if (!sendResponse.ok) {
-          const errText = await sendResponse.text();
-          console.error(`Evolution API responded with error status ${sendResponse.status}:`, errText);
+            if (!sendResponse.ok) {
+              const errText = await sendResponse.text();
+              console.error(`Evolution API responded with error status ${sendResponse.status}:`, errText);
+            }
+          } catch (sendError) {
+            console.error('Failed to send response back through Evolution API:', sendError);
+          }
         }
-      } catch (sendError) {
-        console.error('Failed to send response back through Evolution API:', sendError);
+      } else {
+        console.log(`[WhatsApp Simulation] Reply to ${leadPhone}: "${agentResult.reply}"`);
       }
-      }
-    } else {
-      console.log(`[WhatsApp Simulation] Reply to ${leadPhone}: "${agentResult.reply}"`);
+
+    let icsContent: string | undefined;
+    if ((agentResult.action === 'create_booking' || agentResult.action === 'reschedule_booking') && agentResult.booking) {
+      const { generateIcsContent } = await import('@/lib/google-calendar');
+      icsContent = generateIcsContent({
+        summary: `Consulta - ${agentResult.newState.leadName || 'Lead WhatsApp'}`,
+        description: generateLeadBriefing(
+          agentResult.newState.leadName || 'Lead WhatsApp',
+          leadPhone,
+          agentResult.newState.reason,
+          agentResult.scoreLabel,
+          agentResult.leadProfileSummary
+        ),
+        startTime: new Date(agentResult.booking.start),
+        endTime: new Date(agentResult.booking.end),
+        attendeeEmail: agentResult.newState.attendeeEmail,
+      });
     }
 
     return NextResponse.json({
@@ -717,6 +738,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       reply: agentResult.reply,
       status: agentResult.newState.status,
       action: agentResult.action,
+      ...(icsContent ? { icsContent } : {}),
     }, { status: 200 });
 
   } catch (error) {

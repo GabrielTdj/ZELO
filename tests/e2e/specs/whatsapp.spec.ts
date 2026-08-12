@@ -375,5 +375,97 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     expect(body.reply).toBeTruthy(); // AI resumed and responded
     expect(body.status).toBe('qualifying');
   });
+
+  test('Test 4.10: Verify explicit LGPD Opt-Out keywords PARAR and SAIR interrupt bot immediately', async ({ request }) => {
+    const pararPhone = '5511911112222';
+    const sairPhone = '5511933334444';
+
+    // Test PARAR
+    const resParar = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: {
+        instance: 'default',
+        data: {
+          key: { remoteJid: `${pararPhone}@s.whatsapp.net`, fromMe: false },
+          message: { conversation: 'PARAR' }
+        }
+      }
+    });
+    expect(resParar.status()).toBe(200);
+    const bodyParar = await resParar.json();
+    expect(bodyParar.success).toBe(true);
+    expect(bodyParar.opted_out).toBe(true);
+
+    // Test SAIR
+    const resSair = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: {
+        instance: 'default',
+        data: {
+          key: { remoteJid: `${sairPhone}@s.whatsapp.net`, fromMe: false },
+          message: { conversation: 'SAIR da lista' }
+        }
+      }
+    });
+    expect(resSair.status()).toBe(200);
+    const bodySair = await resSair.json();
+    expect(bodySair.success).toBe(true);
+    expect(bodySair.opted_out).toBe(true);
+  });
+
+  test('Test 4.11: Verify phone number normalization and tenant isolation', async ({ request }) => {
+    const rawJid = '5511987654321@s.whatsapp.net';
+    const expectedPhone = '5511987654321';
+
+    const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: {
+        instance: 'default',
+        data: {
+          key: { remoteJid: rawJid, fromMe: false },
+          message: { conversation: 'Olá, teste de isolamento' }
+        }
+      }
+    });
+
+    expect(res.status()).toBe(200);
+
+    // Verify session in DB belongs to correct client
+    const dbRes = await request.get('/api/mock-db?table=chat_sessions');
+    const dbData = await dbRes.json();
+    const session = (dbData.data || []).find((s: any) => s.lead_phone === expectedPhone);
+
+    expect(session).toBeTruthy();
+    expect(session.lead_phone).toBe(expectedPhone);
+  });
+
+  test('Test 4.12: Verify scheduling via webhook generates .ics file content with METHOD:REQUEST', async ({ request }) => {
+    const bookingPhone = '5511955556666';
+
+    await request.post('/api/whatsapp/simulate', {
+      data: { clientId, leadPhone: bookingPhone, action: 'reset' }
+    });
+
+    // Send scheduling message
+    const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: {
+        instance: 'default',
+        data: {
+          key: { remoteJid: `${bookingPhone}@s.whatsapp.net`, fromMe: false },
+          message: { conversation: 'Quero agendar uma consulta para amanhã às 15h, me chamo Roberto Silva' }
+        }
+      }
+    });
+
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.reply).toBeTruthy();
+
+    if (body.action === 'create_booking' || body.icsContent) {
+      expect(body.icsContent).toContain('BEGIN:VCALENDAR');
+      expect(body.icsContent).toContain('METHOD:REQUEST');
+      expect(body.icsContent).toContain('BEGIN:VEVENT');
+      expect(body.icsContent).toContain('END:VCALENDAR');
+    }
+  });
 });
+
 

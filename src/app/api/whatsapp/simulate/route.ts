@@ -133,6 +133,57 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Handle Human Clerk Reply simulation
+    if (action === 'human_reply' && payload.clerkReply) {
+      const clerkReply = payload.clerkReply.trim();
+      const isTermination = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(clerkReply);
+
+      if (session) {
+        const history = session.history || [];
+        const isEscalated = session.state?.status === 'escalated';
+
+        if (isEscalated) {
+          const lastUserMsg = [...history].reverse().find((msg: any) => msg.role === 'user');
+          if (lastUserMsg && lastUserMsg.text) {
+            try {
+              const { extractFAQFromConversation } = await import('@/lib/ai-agent');
+              const faq = await extractFAQFromConversation(lastUserMsg.text, clerkReply, client.name);
+              if (faq) {
+                await supabaseAdmin.from('faq_base').insert({
+                  client_id: client.id,
+                  question: faq.question,
+                  answer: faq.answer,
+                });
+                console.log(`[Simulate FAQ Loop] Saved FAQ pair: ${faq.question}`);
+              }
+            } catch (faqErr) {
+              console.error('[Simulate FAQ Loop] FAQ extraction failed:', faqErr);
+            }
+          }
+        }
+
+        const updatedHistory = [...history, { role: 'model', text: clerkReply }].slice(-20);
+        const newStatus = isTermination ? 'qualifying' : (isEscalated ? 'escalated' : (session.state?.status || 'qualifying'));
+
+        await supabaseAdmin
+          .from('chat_sessions')
+          .update({
+            history: updatedHistory,
+            state: { ...(session.state || {}), status: newStatus },
+            last_interaction_by: 'human_agent',
+            last_message_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', session.id);
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: 'Resposta humana simulada e processada no loop de FAQ.',
+        status: isTermination ? 'qualifying' : 'escalated',
+      });
+    }
+
     // Standard simulation flow
     if (!messageText) {
       return NextResponse.json({ error: 'messageText is required.' }, { status: 400 });
@@ -155,6 +206,27 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Failed to create chat session.' }, { status: 500 });
       }
       session = newSession;
+    }
+
+    // Dynamic Pause & 15-Minute Auto-Resumption Check for incoming simulated lead messages
+    const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
+    let isEscalated = session.state?.status === 'escalated';
+
+    if (isEscalated) {
+      if (isTerminationCommand) {
+        console.log(`[Dynamic Pause - Sim] Termination phrase detected. Un-escalating session ${session.id}.`);
+        isEscalated = false;
+        session.state = { ...session.state, status: 'qualifying' };
+      } else {
+        const lastMsgTime = session.last_message_at ? new Date(session.last_message_at).getTime() : 0;
+        const elapsedMinutes = (Date.now() - lastMsgTime) / (1000 * 60);
+
+        if (elapsedMinutes >= 15) {
+          console.log(`[Dynamic Pause - Sim] Inactivity threshold reached (${elapsedMinutes.toFixed(1)}m >= 15m). Resuming AI.`);
+          isEscalated = false;
+          session.state = { ...session.state, status: 'qualifying' };
+        }
+      }
     }
 
     const wasFollowedUp = session.followup_status === 'sent' || (session.state as unknown as SessionState)?.recovered_pending === true;

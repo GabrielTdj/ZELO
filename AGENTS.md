@@ -41,7 +41,7 @@ This file defines the immutable system rules, architectural boundaries, security
 - **Transport-Agnostic AI Engine:** Qualification engine (`runChatAgent`) MUST be channel-agnostic. Isolate transport parsers (Evolution API / Instagram Graph API) within respective webhook routes.
 - **Client Canvas Pre-rendering:** Instagram carousels are pre-rendered client-side via HTML Canvas into Base64 PNGs and cached in `content_draft.rendered_slides`. Server-side Playwright rendering is gated to Premium tier.
 - **Active Learning Loops:** Automatic FAQ extraction (`faq_base`) and tone learning (`feedback_rules`) triggers MUST NOT be bypassed or altered.
-- **4-Skill Boundary:** Framework, security, and runtime constraints belong in `AGENTS.md`. Backend, webhook, DB, and observability logic belong in `.agents/skills/zelo-domain/SKILL.md`. Strictly maintain 4 skills (`zelo-domain`, `security-sanitization`, `frontend-design`, `e2e-testing-harness`). Do NOT create micro-skill folders.
+- **4-Skill Boundary:** Framework, security, and runtime constraints belong in `AGENTS.md`. Backend, webhook, DB, and observability logic belong in `.agents/skills/zelo-domain/SKILL.md`. Strictly maintain 4 core skills (`zelo-domain`, `security-sanitization`, `frontend-design`, `e2e-testing-harness`). Do NOT create micro-skill folders.
 - **Triple Source of Truth:** Boundary separation: (1) `AGENTS.md` (declarative guardrails & invariants); (2) `.agents/skills/` (workflows, snippets, schemas); (3) `PROJECT_STATUS.md` (business decisions & MVP status). Never cross-duplicate.
 - **Multi-Model Routing & Fallbacks:** Chat agents MUST use `gemini-2.5-flash` or `deepseek-v3`. Utility/cron tasks MUST use `gemini-2.5-flash-lite` (`maxOutputTokens: 300-1500`). High-tier content generation MAY use `claude-3.5-sonnet`. OpenRouter provides zero-downtime fallback.
 - **Native `systemInstruction`:** Pass security rules, constraints, and JSON schemas via Gemini SDK `systemInstruction` (not user prompt) to enable provider prompt caching.
@@ -105,38 +105,43 @@ This file defines the immutable system rules, architectural boundaries, security
 
 ---
 
-## 🎯 7. SOTA Agentic Software Harness Protocol (5-Pillar Lifecycle)
+## 🎯 7. SOTA Agentic Software Harness & Dynamic JIT Baseline Protocol
 
+- **JIT Baseline Loading:** When transitioning to execution mode for complex architectural, security, or domain tasks, dynamically load the 7 Baseline Pillars, 5 SOTA Frontier Pillars, and 3 Apex Benchmark Pillars defined in `.agents/skills/zelo-domain/SKILL.md` §11-14 (EVT, ADR, Security/SSRF/LGPD, FinOps, Tech Debt, QA/E2E, Active Learning, Reflection, Prefix Caching, Subagent Isolation, Zod Binding, Confidence Matrix, Eval Benchmark, Swarm Topology, Self-Healing).
 - **Pillar 1 - Prospection & Spec Alignment:** Analyze DB schema (`schema.sql`), tier gates, breaking changes, and produce `implementation_plan.md` (`request_feedback: true`).
 - **Pillar 2 - Runtime Safety & Guardrails:** Enforce non-destructive execution. Never run SQL `DROP`/`TRUNCATE` without confirmation (`accidental-data-loss-prevention`). Wrap external fetches in `isSafeUrl()` and Gemini inputs in `sanitizePromptInput()`.
-- **Pillar 3 - Pre-flight Audit:** Always execute `npm run harness:check` (security audit, ESLint, `tsc --noEmit`, Playwright E2E).
+- **Pillar 3 - Pre-flight Audit & Reflection:** Run self-reflection or delegate diff audits to `code-reviewer` subagent before finalizing changes. Always execute `npm run harness:check` (security audit, ESLint, `tsc --noEmit`, Playwright E2E).
 - **Pillar 4 - Subagent Review & Orchestration:** Delegate major code edits to `code-reviewer` to audit against React 19, Next.js 16, HSL tokens, and RLS. Parallel UI subagents MUST preserve business logic. Finalize Design System before page subagents.
 - **Pillar 5 - CLI & Verification Traceability:** Use modular CLI flags (`node scripts/harness-check.js --quick`, `--e2e`, `--security`, `--fix`) and document test results in `walkthrough.md`.
+
+
 
 ---
 
 ## 📝 8. Direct Prompt Standard (No Persona Fluff)
 
 - **No Generic Roleplay Personas:** Omit persona roleplay fluff ("Você é um engenheiro sênior 10x...").
-- **Anchor on Objectives:** Structure prompts around: (1) clear task objective, (2) operational constraints/invariants, (3) input/output format, (4) explicit examples.
-- **User Prompt Generation & UI Formatting:** Apply direct task specification without persona fluff. Prompts generated for copying into UI chat inputs or scheduled task modals MUST use bracketed labels (`[OBJETIVO]`, `[REGRAS]`) instead of leading markdown headers (`###`) on line 1 to prevent UI title-parsing fragmentation.
+- **Anchor on Objectives:** Structure prompts around: (1) clear task objective (`[OBJETIVO]`), (2) operational context (`[CONTEXTO]`), (3) constraints/rules (`[REGRAS]`), (4) expected output format (`[SAÍDA ESPERADA]`).
+- **User Prompt Generation & UI Formatting:** Apply direct task specification without persona fluff. Prompts generated for copying into UI chat inputs or scheduled task modals MUST use bracketed labels (`[OBJETIVO]`, `[CONTEXTO]`, `[REGRAS]`, `[SAÍDA ESPERADA]`) instead of leading markdown headers (`###`) on line 1 to prevent UI title-parsing fragmentation.
 - **Modular Prompt Separation:** Separate complex prompt suites into clean architectural layers (Prompt 1: DB/Types, Prompt 2: API Route/Logic, Prompt 3: UI/Component).
+- **Master Prompts Suite Repository:** All 7 lifecycle master prompts (SOTA Researcher, JIT Governance, Bootstrap, Code Reviewer, Root-Cause Debugger, Refactoring, Release Manager) are persisted in `docs/MASTER_PROMPTS_SUITE.md` for JIT load on demand.
+
 
 ---
 
-## 🔍 9. Exploration vs Execution Protocol
+## 🔄 9. Dynamic Mode Switching & Exploration vs Execution Protocol
 
-- **Exploration Mode:** For exploratory verbs ("penso em", "vale a pena?", "o que acha?", "quero discutir", "analise", "pros e contras", "veja esse site", "crie um prompt"), respond ONLY with textual analysis, recommendations, or prompts. Do NOT generate implementation plans, code files, or run build/test commands.
-- **Execution Mode Triggers:** Transition to execution only on action verbs ("implemente", "faça", "crie o código", "execute", "aplique", "proceed") or `/goal`.
+- **Exploration Mode (Ideação Livre):** Triggered by exploratory verbs ("penso em", "vale a pena?", "o que acha?", "quero discutir", "analise", "pros e contras", "veja esse site", "crie um prompt"). Respond ONLY with textual analysis, recommendations, or prompts. Do NOT generate implementation plans, edit/create code files, or execute build/test commands. Eliminates bureaucratic blocks during brainstorming.
+- **Execution Mode (Produção Segura):** Triggered by action verbs ("implemente", "faça", "crie o código", "execute", "aplique", "proceed") or `/goal`. Triggers JIT loading of `.agents/skills/zelo-domain/SKILL.md`, enforces Technical Feasibility Study (EVT) for complex tasks, applies strict runtime invariants, and executes the development harness.
 - **Explicit Confirmation:** Ask before generating execution artifacts if user intent is ambiguous.
 
 ---
 
-## 🔗 10. Decision Consistency & Cross-Session Memory
+## 🔗 10. Decision Consistency & Autonomous Obsidian Memory Syncing
 
 - **Consult Before Recommending:** Check `PROJECT_STATUS.md` ("Decisões de Negócio Registradas") for past decisions before proposing tools, services, or architectures.
 - **Never Contradict Silently:** If a prior decision exists, state it explicitly, explain rationale for change, and obtain user approval before proposing alternatives.
-- **Record New Decisions:** Update `PROJECT_STATUS.md` immediately upon user approval of key business or technical decisions.
+- **Autonomous Activity & Decision Logging:** Whenever key business decisions, architectural changes, or feature completions occur in conversation, the agent MUST automatically update `PROJECT_STATUS.md` (in-place status update) and generate/append a concise Markdown log entry in `docs/activity_logs/` (with Obsidian backlinks `[[...]]` and `#tags`) without requiring explicit manual prompt instructions. Duplicate text blocks across files are strictly prohibited to prevent token bloat.
 
 ---
 
@@ -149,7 +154,7 @@ This file defines the immutable system rules, architectural boundaries, security
 
 ## 📐 12. Evolutionary Learning & Anti-Bloat Governance Protocol
 
-- **Categorical Invariant Mapping:** Merge `/learn` outputs directly into thematic sections (1–11). Loose accumulator sections are strictly prohibited.
+- **Categorical Invariant Mapping:** Merge `/learn` outputs directly into thematic sections (1–12). Loose accumulator sections are strictly prohibited.
 - **Signal Frequency Threshold ($\ge 2$):** Candidate learnings MUST occur across $\ge 2$ separate user conversations or represent critical build/security guardrails to enter `AGENTS.md`.
 - **Reject Transient Queries:** One-off questions, transient path lookups, or prompt suite requests MUST NOT spawn new rules in `AGENTS.md`.
 - **Lossless Axiomatic Rule Fusion & Symbol Anchoring:** New learnings MUST be merged into existing rules by extending scope rather than appending paragraphs. NEVER remove technical identifiers (`isSafeUrl`, `sanitizePromptInput`, `validateApiSession`, `router.replace`, `@import`, `maxOutputTokens`, `127.0.0.1`). Maintain strict `IF <Condition> THEN <Inviolable Action>` logic while stripping non-normative prose to keep file size < 20,000 bytes.

@@ -2,32 +2,39 @@
 
 import React from 'react';
 import { Target, MessageCircle, CalendarCheck, TrendingUp, ArrowRight } from 'lucide-react';
+import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
-export default function LiveAttributionFunnel() {
+interface LiveAttributionFunnelProps {
+  locale?: SupportedLocale;
+}
+
+export default function LiveAttributionFunnel({ locale = 'pt-BR' }: LiveAttributionFunnelProps) {
+  const dict = getDictionary(locale);
+
   const stages = [
     {
-      label: 'Visitantes / Anúncios',
-      count: '1.420 Clicks',
+      label: dict.dashboard?.campaigns || 'Visitantes / Anúncios',
+      count: '1.420 Cliques',
       conv: '100%',
       icon: Target,
       badge: 'Meta & Google Ads'
     },
     {
-      label: 'Atendidos no WhatsApp',
+      label: dict.dashboard?.recentAttendances || 'Atendidos no WhatsApp',
       count: '1.180 Atendidos',
       conv: '83.1%',
       icon: MessageCircle,
       badge: 'Resposta em 5s'
     },
     {
-      label: 'Reuniões Agendadas',
+      label: dict.dashboard?.completedAppointments || 'Reuniões Agendadas',
       count: '412 Agendamentos',
       conv: '34.9%',
       icon: CalendarCheck,
       badge: 'Google Calendar Sync'
     },
     {
-      label: 'Vendas Realizadas',
+      label: dict.dashboard?.revenueEstimated || 'Vendas Realizadas',
       count: 'R$ 384.000',
       conv: '24.2%',
       icon: TrendingUp,
@@ -40,9 +47,9 @@ export default function LiveAttributionFunnel() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
           <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            Funil Comercial de Alta Conversão ao Vivo
+            {dict.dashboard?.crm || 'Funil Comercial de Alta Conversão ao Vivo'}
           </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">Rastreamento do primeiro clique no anúncio até o dinheiro no seu caixa</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">{dict.dashboard?.analytics || 'Rastreamento do primeiro clique no anúncio até o dinheiro no seu caixa'}</p>
         </div>
         <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-950 px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold">
           <TrendingUp className="w-4 h-4 text-emerald-500" />

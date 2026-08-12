@@ -122,6 +122,71 @@ export interface CallAiOptions {
   temperature?: number;
   responseFormatJson?: boolean;
   preferNativeGemini?: boolean; // Prioritize direct Google Generative AI SDK for prompt caching & zero proxy latency
+  clientId?: string;
+  forceFlashLite?: boolean;
+}
+
+/**
+ * AI Cost Circuit Breaker Safeguard:
+ * Measures daily AI consumption per client. If consumption >= R$ 2,50/day,
+ * temporarily downgrades modeling to `gemini-2.5-flash-lite`.
+ */
+export async function getClientDailyAiCost(clientId: string): Promise<number> {
+  if (!clientId) return 0;
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  try {
+    // 1. Check ai_usage_logs table if present
+    const { data: usageLogs } = await supabaseAdmin
+      .from('ai_usage_logs')
+      .select('cost_amount')
+      .eq('client_id', clientId)
+      .gte('created_at', todayStart.toISOString());
+
+    if (usageLogs && usageLogs.length > 0) {
+      return usageLogs.reduce((acc: number, item: any) => acc + (Number(item.cost_amount) || 0), 0);
+    }
+
+    // 2. Check clients table stored daily_ai_cost or metadata
+    const { data: client } = await supabaseAdmin
+      .from('clients')
+      .select('daily_ai_cost, metadata')
+      .eq('id', clientId)
+      .maybeSingle();
+
+    if (client?.daily_ai_cost !== undefined && client.daily_ai_cost !== null) {
+      return Number(client.daily_ai_cost);
+    }
+
+    if (client?.metadata?.daily_ai_cost !== undefined && client.metadata.daily_ai_cost !== null) {
+      return Number(client.metadata.daily_ai_cost);
+    }
+
+    // 3. Fallback estimation from today's chat interactions
+    const { data: sessions } = await supabaseAdmin
+      .from('chat_sessions')
+      .select('history, updated_at')
+      .eq('client_id', clientId)
+      .gte('updated_at', todayStart.toISOString());
+
+    if (sessions && sessions.length > 0) {
+      let totalMsgs = 0;
+      for (const s of sessions) {
+        totalMsgs += (s.history || []).length;
+      }
+      return Math.round(totalMsgs * 0.05 * 100) / 100;
+    }
+  } catch (err) {
+    console.warn('[AI Cost Circuit Breaker] Error querying daily AI cost:', err);
+  }
+
+  return 0;
+}
+
+export async function isClientCostCircuitBreakerActive(clientId: string): Promise<boolean> {
+  const dailyCost = await getClientDailyAiCost(clientId);
+  return dailyCost >= 2.50; // Threshold R$ 2,50/day
 }
 
 /**
@@ -142,6 +207,7 @@ export function cleanAndParseJson<T = any>(text: string): T {
  * Performs automatic fallback to secondary OpenRouter models or native @google/generative-ai SDK.
  */
 export function isRealAiConfigured(): boolean {
+  if (process.env.REAL_AI !== 'true') return false;
   const openRouterKey = process.env.OPENROUTER_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
   const hasOpenRouter = Boolean(openRouterKey && !openRouterKey.startsWith('placeholder-'));
@@ -177,15 +243,28 @@ async function callNativeGemini(options: CallAiOptions): Promise<string | null> 
 }
 
 export async function callOpenRouterOrGemini(options: CallAiOptions): Promise<string | null> {
+  // Circuit Breaker Model Downgrade Check (Cost > R$ 2.50/day -> gemini-2.5-flash-lite)
+  const effectiveOptions = { ...options };
+  if (options.clientId) {
+    const isCostExceeded = await isClientCostCircuitBreakerActive(options.clientId);
+    if (isCostExceeded || options.forceFlashLite) {
+      console.warn(`[AI Cost Circuit Breaker] Daily cost for client "${options.clientId}" >= R$ 2,50. Downgrading model to gemini-2.5-flash-lite.`);
+      effectiveOptions.model = 'google/gemini-2.5-flash-lite';
+      effectiveOptions.fallbackGeminiModel = 'gemini-2.5-flash-lite';
+    }
+  } else if (options.forceFlashLite) {
+    effectiveOptions.model = 'google/gemini-2.5-flash-lite';
+    effectiveOptions.fallbackGeminiModel = 'gemini-2.5-flash-lite';
+  }
+
   const openRouterKey = process.env.OPENROUTER_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
   const isGeminiValid = Boolean(geminiKey && !geminiKey.startsWith('placeholder-'));
-  const isDirectGeminiModel = options.model.includes('gemini') || options.preferNativeGemini;
+  const isDirectGeminiModel = effectiveOptions.model.includes('gemini') || effectiveOptions.preferNativeGemini;
 
   // 1. High-Performance Priority: Native Google Generative AI SDK for Gemini models
-  // Minimizes latency (no OpenRouter proxy hop) and enables native Prompt Caching on Google infrastructure
   if (isDirectGeminiModel && isGeminiValid) {
-    const sdkResult = await callNativeGemini(options);
+    const sdkResult = await callNativeGemini(effectiveOptions);
     if (sdkResult) return sdkResult;
   }
 
@@ -555,10 +634,14 @@ ${feedbackRulesStr}
 Gere exatamente 3 variações de anúncios de alta conversão focadas em gerar agendamentos imediatos no WhatsApp ou tráfego qualificado para a Landing Page.
 Cores recomendadas: ${JSON.stringify(colors)}
 
+As variações devem incorporar obrigatoriamente:
+- Posicionamento de Marca: "De Clique a Cliente no Calendário"
+- ROI Comparativo: Zelo (R$ 399/mês) vs Agência Tradicional (R$ 3.500+/mês)
+
 As variações devem seguir os seguintes ângulos estratégicos:
-1. Variação 1: Gancho de Atenção + Foco na Dor Principal e Solução Direta.
-2. Variação 2: Prova Social + Urgência/Escassez.
-3. Variação 3: Storytelling Transformacional + Benefícios Exclusivos.
+1. Variação 1: Gancho Direto "De Clique a Cliente no Calendário" + Solução em 5s.
+2. Variação 2: Prova Social + Comparativo de ROI (Zelo R$399 vs Agência R$3.500+).
+3. Variação 3: Storytelling Transformacional + Benefícios Exclusivos de Automação 24/7.
 
 Você DEVE retornar estritamente um objeto JSON com o formato:
 {
@@ -1193,6 +1276,7 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
 
   try {
     const rawText = await callOpenRouterOrGemini({
+      clientId: client.id,
       model: 'google/gemini-2.5-flash',
       fallbackGeminiModel: 'gemini-2.5-flash',
       systemInstruction,
@@ -1494,6 +1578,25 @@ function runMockChatAgent(
 
   if (matchedFaq) {
     return { reply: matchedFaq.answer, newState: chatState };
+  }
+
+  const isHumanRequest = lang === 'en'
+    ? /\b(human|agent|person|speak to someone)\b/i.test(text)
+    : (lang.startsWith('es')
+      ? /\b(humano|persona|agente)\b/i.test(text)
+      : /\b(humano|atendente|pessoa|cirurgião|consultor)\b/i.test(text) || text.includes('falar com um humano') || text.includes('pessoa de verdade'));
+
+  if (isHumanRequest) {
+    const escReply = lang === 'en'
+      ? 'No problem. Connecting you with a human representative. Please wait a moment.'
+      : (lang.startsWith('es')
+        ? 'No hay problema. Estoy llamando a un agente humano para ayudarte. Por favor espera un momento.'
+        : 'Sem problemas. Estou chamando um atendente humano para te ajudar. Por favor, aguarde um momento.');
+    return {
+      reply: escReply,
+      newState: { ...chatState, status: 'escalated' },
+      action: 'escalate',
+    };
   }
 
   if (text.includes('pix') || text.includes('pagar') || text.includes('comprar') || text.includes('cobrança') || text.includes('chave pix')) {

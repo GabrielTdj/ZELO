@@ -262,7 +262,7 @@ function SettingsContent() {
           </h3>
           <div className="space-y-4">
             <div>
-              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Nome do Inquilino</label>
+              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Nome da Empresa</label>
               <input
                 type="text"
                 value={name}

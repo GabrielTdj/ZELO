@@ -17,10 +17,11 @@ import {
   TrendingUp,
   Radio,
   Users,
+  CreditCard,
 } from 'lucide-react';
 import ZeloLogo from '@/components/ZeloLogo';
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
-import { LanguageSelector } from '@/components/language-selector';
+import { LanguageSelector } from '@/components/LanguageSelector';
 import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
 export interface DashboardNavProps {
@@ -61,25 +62,31 @@ export function DashboardNav({
     {
       href: `/dashboard/leads?clientId=${activeClient.id}`,
       icon: Users,
-      label: 'CRM & Funil',
+      label: dict.dashboard.crm || 'CRM & Funil',
       match: '/dashboard/leads',
     },
     {
       href: `/dashboard/analytics?clientId=${activeClient.id}`,
       icon: TrendingUp,
-      label: 'Análise de ROI',
+      label: dict.dashboard.analytics || 'Análise de ROI',
       match: '/dashboard/analytics',
+    },
+    {
+      href: `/dashboard/financial?clientId=${activeClient.id}`,
+      icon: CreditCard,
+      label: dict.dashboard.financial || 'Fiscal & Assinaturas',
+      match: '/dashboard/financial',
     },
     {
       href: `/dashboard/posts?clientId=${activeClient.id}`,
       icon: ImageIcon,
-      label: dict.dashboard.posts || 'Criar Post Studio',
+      label: dict.dashboard.posts || 'Post Studio',
       match: '/dashboard/posts',
     },
     {
       href: `/dashboard/landing-page?clientId=${activeClient.id}`,
       icon: Layout,
-      label: 'Landing Page',
+      label: dict.dashboard.landingPage || 'Landing Page',
       match: '/dashboard/landing-page',
     },
     {
@@ -91,13 +98,13 @@ export function DashboardNav({
     {
       href: `/dashboard/campaigns?clientId=${activeClient.id}`,
       icon: Radio,
-      label: 'Disparos em Massa',
+      label: dict.dashboard.campaigns || 'Disparos em Massa',
       match: '/dashboard/campaigns',
     },
     {
       href: `/dashboard/faq?clientId=${activeClient.id}`,
       icon: BookOpen,
-      label: 'Base de FAQ',
+      label: dict.dashboard.faq || 'Base de FAQ',
       match: '/dashboard/faq',
     },
     ...(permissions.canUseWhatsAppBot
@@ -164,12 +171,12 @@ export function DashboardNav({
             />
           </div>
 
-          {/* Card de Inquilino Ativo */}
+          {/* Card de Empresa Ativa */}
           <div className="mb-4">
             {isAdmin ? (
               <div>
                 <label className="text-[10px] font-mono font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                  <ChevronDown className="w-3 h-3 text-emerald-500" /> Selecionar Inquilino
+                  <ChevronDown className="w-3 h-3 text-emerald-500" /> Selecionar Empresa
                 </label>
                 <select
                   value={activeClient.id}
@@ -186,7 +193,7 @@ export function DashboardNav({
             ) : (
               <div className="p-3 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-0.5">
                 <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider block font-bold">
-                  Inquilino Ativo
+                  Empresa Ativa
                 </span>
                 <span className="text-xs font-semibold font-display text-zinc-900 dark:text-zinc-100 block truncate">
                   {activeClient.name}

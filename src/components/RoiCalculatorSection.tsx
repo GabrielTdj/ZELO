@@ -82,9 +82,9 @@ export default function RoiCalculatorSection({ locale = 'pt-BR' }: RoiCalculator
               />
 
               <div className="flex justify-between text-[11px] font-mono text-zinc-500 pt-1">
-                <span>50 leads</span>
-                <span>500 leads</span>
-                <span>1.000 leads</span>
+                <span>50 {(dict.dashboard?.lead || 'lead').toLowerCase()}s</span>
+                <span>500 {(dict.dashboard?.lead || 'lead').toLowerCase()}s</span>
+                <span>1.000 {(dict.dashboard?.lead || 'lead').toLowerCase()}s</span>
               </div>
             </div>
 
@@ -94,7 +94,7 @@ export default function RoiCalculatorSection({ locale = 'pt-BR' }: RoiCalculator
               <div className="p-6 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
                 <div className="flex items-center gap-2 text-zinc-400 text-xs font-mono font-bold">
                   <Users className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>{dict.hero.metricsLeads}</span>
+                  <span>{dict.calculator.meetingsLabel || 'Reuniões agendadas:'}</span>
                 </div>
                 <p className="text-3xl sm:text-4xl font-black font-mono text-white tracking-tight" suppressHydrationWarning>
                   ~{meetingsScheduled} <span className="text-xs text-zinc-500 font-normal">reuniões</span>
@@ -114,7 +114,7 @@ export default function RoiCalculatorSection({ locale = 'pt-BR' }: RoiCalculator
               <div className="p-6 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-2">
                 <div className="flex items-center gap-2 text-zinc-400 text-xs font-mono font-bold">
                   <DollarSign className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>SLA</span>
+                  <span>{dict.dashboard?.slaResponse ? dict.dashboard.slaResponse.split(':')[0] : 'SLA'}</span>
                 </div>
                 <p className="text-3xl sm:text-4xl font-black font-mono text-emerald-400 tracking-tight">
                   &lt;10s

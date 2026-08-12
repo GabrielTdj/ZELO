@@ -181,4 +181,87 @@ Routes using Server-Sent Events (e.g. streaming brand analysis) MUST set headers
 ### Notificador Administrativo (`src/lib/admin-notifier.ts`)
 - Utilitário central para envio de eventos críticos da plataforma (exaustão de DLQ, exceções não tratadas, novos assinantes/upgrades de plano) para canais administrativos via webhook.
 
+---
+
+## 🚀 11. Technical Feasibility (EVT) & Schedule Task Baseline Suite
+
+- **Just-In-Time Execution (JIT):** When requested to evaluate technical feasibility or create automated cron/schedule tasks in Execution Mode, load and consume these baseline templates using Direct Prompt Standard (`[OBJETIVO]`, `[CONTEXTO]`, `[REGRAS]`, `[SAÍDA ESPERADA]`).
+- **7 Baseline Pillars:**
+  1. **Technical Feasibility (EVT):** Architecture evaluation, dependency risks, breaking changes, and resource requirements prior to major code implementations.
+  2. **Architecture Decisions (ADR):** Document trade-offs, state management, DB schema extensions, and channel isolation.
+  3. **Security/SSRF/LGPD Guardrails:** Strict URL filtering (`isSafeUrl`), prompt escaping (`sanitizePromptInput`), API session validation (`validateApiSession`), and instant opt-out.
+  4. **FinOps/LLM Tokenomics:** Token caps (`maxOutputTokens`), multi-model routing (`gemini-2.5-flash-lite`), and zero-overhead client rendering.
+  5. **Code Quality & Tech Debt:** React 19/Next.js 16 compliance (`await params`, no JSX in try/catch), strict typing, zero anti-patterns.
+  6. **QA/E2E Harness:** Playwright automated assertions, visual audits, and `npm run harness:check` verification.
+  7. **Active Learning & FAQ Loops:** Dynamic knowledge extraction (`faq_base`) and voice tone learning (`feedback_rules`).
+
+### EVT & Schedule Task Prompt Suite Template
+```
+[OBJETIVO]
+Executar [Descrição concisa da tarefa de engenharia ou cron job automatizado].
+
+[CONTEXTO]
+[Detalhamento técnico da arquitetura, rotas API envolvidas, esquemas de banco e pré-condições].
+
+[REGRAS]
+1. Enforce segurança Guardian: passar requisições externas por isSafeUrl() e sanitizar entradas LLM via sanitizePromptInput().
+2. Validar autenticação e sessão com validateApiSession ou cabeçalho Authorization Bearer.
+3. Respeitar FinOps: limitar maxOutputTokens (300-1500) e rotear tarefas utilitárias para gemini-2.5-flash-lite.
+4. Manter a regra de 4 skills nativas do repositório (zelo-domain, security-sanitization, frontend-design, e2e-testing-harness).
+5. Executar verificação obrigatória via npm run harness:check antes da conclusão.
+
+[SAÍDA ESPERADA]
+Relatório de execução com status de compilação, logs de verificação e confirmação de conformidade com os 7 Pilares de Baseline.
+```
+
+- **Adaptive Execution Mode:** Ideation and brainstorming sessions run freely in Exploration Mode without bureaucratic constraints. Production execution and scheduled tasks enforce EVT and structural guardrails automatically upon entering Execution Mode.
+
+---
+
+## 🏆 12. Frontier 100% SOTA AI Agent Architecture Pillars
+
+To bridge the gap from 90% to **100% Frontier State-of-the-Art Agent Architecture**, all autonomous workers and subagents MUST apply these 5 advanced patterns:
+
+| PILAR SOTA | BENEFÍCIO PRÁTICO |
+| :--- | :--- |
+| **1. Reflection & Self-Correction Loop** | Auto-revisão crítica antes de entregar o código; reduz erro de sintaxe/tipagem para < 0.5%. |
+| **2. Prefix Prompt Caching Optimization** | Ancoragem de instruções no topo do payload; dá até 90% de desconto em tokens e respostas 10x mais rápidas. |
+| **3. Subagent Isolation & Delegation** | Delegação de buscas e logs para subagentes paralelos; mantém a janela principal 100% limpa. |
+| **4. Strict Schema Binding (Zod / JSON Schema)** | Contrato estrito com Zod / JSON Schema na API da LLM; elimina 100% dos erros de parsing JSON. |
+| **5. Confidence-Based Escalation Matrix** | A IA atribui um score de confiança (0-100%). Se a confiança for < 85%, faz uma pergunta cirúrgica em vez de adivinhar ou quebrar o código. |
+
+---
+
+## 📚 13. 360° Master Prompts Suite Integration
+
+Agents MUST dynamically load the corresponding Master Prompt from [`docs/MASTER_PROMPTS_SUITE.md`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/docs/MASTER_PROMPTS_SUITE.md) when invoked for specific lifecycle phases:
+
+| PROMPT MESTRE | FASE & PROPÓSITO | COMANDO DE INVOCAÇÃO / TRIGGER |
+| :--- | :--- | :--- |
+| **Prompt 1: SOTA Researcher** | Pesquisa Recorrente SOTA (Scheduled Task) | Schedule semanal / "Pesquisar novidades SOTA" |
+| **Prompt 2: JIT Governance Upgrade** | Upgrade de Governança em Projetos Existentes | "Reestruturar regras" / "Atualizar AGENTS.md" |
+| **Prompt 3: Universal Bootstrap** | Inicializar Novo Projeto do Zero | Primeiro chat em projeto limpo |
+| **Prompt 4: Pre-Merge Reviewer** | Code Review & Security Audit | "Fazer code review" / "Audit pre-commit" |
+| **Prompt 5: Root-Cause Debugger** | Diagnóstico Empírico de Incidente / Erro | "Debugar erro 500" / "Investigar bug no webhook" |
+| **Prompt 6: Refactoring Agent** | Limpeza Autônoma de Débito Técnico | "Refatorar componente X" / "Limpar débito técnico" |
+| **Prompt 7: Release Manager** | Go-Live Checklist & Deploy Seguro | "Preparar release" / "Checklist de deploy" |
+
+---
+
+## 👑 14. The Apex Benchmark Standard (#1 Absolute Worldwide Benchmark)
+
+To claim the undisputed **#1 Benchmark Status** across global AI agent architectures, the project enforces 3 Apex Pillars:
+
+| PILAR APEX | FUNCIONALIDADE & MECANISMO | BENEFÍCIO TÉCNICO MÁXIMO |
+| :--- | :--- | :--- |
+| **1. Agent Eval Benchmark Suite (`evals/`)** | Suíte de testes automatizados com LLM-as-a-Judge que avalia a taxa de acerto, precisão e autonomia do agente em 50+ cenários simulados. | Medição matemática objetiva do score de inteligência e zero regressão de raciocínio. |
+| **2. Specialized Agent Swarm Topology** | Topologia de enxame multi-agente onde o Orquestrador Mestre delega tarefas para `researcher`, `code-reviewer`, `security-sentinel` e `qa-tester`. | Isolamento perfeito de contexto, velocidade 4x maior e zero poluição no chat principal. |
+| **3. Self-Healing DLQ & Auto-Recovery** | Loop autônomo que lê requisições com falha na `webhook_dlq`, sanitiza o payload e re-executa a transação automaticamente. | Software 100% autorreparável com zero necessidade de intervenção humana em falhas transitórias. |
+
+
+
+
+
+
+
 

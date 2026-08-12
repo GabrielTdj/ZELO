@@ -3,9 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-supabase-url.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export const isMockMode = !process.env.NEXT_PUBLIC_SUPABASE_URL || 
-  supabaseUrl.includes('placeholder-supabase-url') || 
-  supabaseAnonKey === 'placeholder-anon-key';
+export const isMockMode = process.env.REAL_DB !== 'true';
 
 // Default static data for the tables to fall back on when local storage is empty
 export function getStaticDefaultData(tableName: string): any[] {
@@ -51,6 +49,7 @@ export function getStaticDefaultData(tableName: string): any[] {
           payment_gateway: 'mercadopago',
           gateway_api_key: 'TEST-MERCADOPAGO-KEY',
           pix_expiration_minutes: 30,
+          last_pacing_adjustment_at: null,
           created_at: new Date().toISOString()
         }
       ];
@@ -289,6 +288,98 @@ export function getStaticDefaultData(tableName: string): any[] {
           expires_at: new Date(Date.now() + 30 * 60000).toISOString(),
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
+        }
+      ];
+    case 'failed_webhooks_dlq':
+      return [
+        {
+          id: 'mock-dlq-1',
+          client_id: 'mock-client-123',
+          channel: 'whatsapp',
+          payload: { phone: '+5511999991111', message: 'test' },
+          attempts: 1,
+          last_error: 'Evolution API Timeout 504: Gateway Timeout',
+          diagnostic_tag: '[SRE Diagnostic] Evolution API Connection Timeout',
+          stack_trace: 'Error: Timeout at checkEvolutionApi (src/app/api/healthz/route.ts:125)',
+          error_signature: 'ERR_EVOLUTION_TIMEOUT_504',
+          severity: 'P0',
+          status: 'investigating',
+          created_at: new Date().toISOString(),
+          resolved_at: null
+        }
+      ];
+    case 'ad_performance_learnings':
+      return [
+        {
+          id: 'mock-ad-learning-1',
+          client_id: 'mock-client-123',
+          utm_source: 'meta_lead_ads',
+          hook_type: 'de_clique_a_cliente',
+          headline_used: 'De Clique a Cliente no Calendário em 5s',
+          description_used: 'Esqueça agências de R$ 3.500+. Zelo.AI qualifica e agenda 24/7 por R$ 399/mês.',
+          keywords: ['calendário', 'automação', 'agendamento', 'roi', 'meta_ads'],
+          hooks: ['De Clique a Cliente no Calendário', 'Economize R$ 3.100 por mês'],
+          ctr_percent: 4.8,
+          cpl_amount: 12.50,
+          conversion_to_booking_rate: 32.5,
+          is_winning_variation: true,
+          created_at: new Date().toISOString()
+        }
+      ];
+    case 'financial_audits':
+      return [
+        {
+          id: 'mock-audit-1',
+          client_id: 'mock-client-123',
+          event_type: 'payment_success',
+          amount: 299,
+          currency: 'BRL',
+          invoice_number: 'NFE-BR-MOCK123',
+          tax_status: 'issued',
+          dunning_stage: 0,
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'mock-audit-2',
+          client_id: 'mock-client-123',
+          event_type: 'tax_exempt_latam',
+          amount: 199,
+          currency: 'USD',
+          invoice_number: 'NFE-EXP-MOCK456',
+          tax_status: 'exempt',
+          dunning_stage: 0,
+          created_at: new Date(Date.now() - 86400000).toISOString()
+        }
+      ];
+    case 'system_incidents':
+      return [
+        {
+          id: 'mock-incident-1',
+          client_id: 'mock-client-123',
+          severity: 'P1',
+          component: 'Gemini AI Engine',
+          error_signature: 'ERR_GEMINI_TIMEOUT_504',
+          stack_trace: 'Error: Gemini API Timeout at runChatAgent (src/lib/ai-agent.ts:140)',
+          root_cause: 'Timeout on Google Gemini primary model response',
+          suggested_fix: 'Activate OpenRouter DeepSeek fallback model',
+          auto_healed: true,
+          status: 'auto_healed',
+          created_at: new Date(Date.now() - 3600000).toISOString(),
+          resolved_at: new Date(Date.now() - 3590000).toISOString()
+        }
+      ];
+    case 'ad_budget_pacing_history':
+      return [
+        {
+          id: 'mock-pacing-1',
+          client_id: 'mock-client-123',
+          channel: 'meta_ads',
+          previous_share: 0.4,
+          new_share: 0.45,
+          efficiency_score: 1.25,
+          bayesian_factor: 0.85,
+          pacing_applied: true,
+          created_at: new Date().toISOString()
         }
       ];
     default:

@@ -7,10 +7,10 @@ import { supabase } from '@/lib/supabase';
 import { renderAdCreativeClientSide } from '@/lib/client-renderer';
 import {
   Megaphone, Sparkles, Copy, Check, ExternalLink, Download, Lock, ArrowRight,
-  TrendingUp, Calendar, DollarSign, Target, MousePointer, Search, Image as ImageIcon,
-  Eye, Layers, Globe
+  TrendingUp, Target, Search, Image as ImageIcon, Eye
 } from 'lucide-react';
-import LiveAttributionFunnel from '@/components/LiveAttributionFunnel';
+import PacingStatusCard, { PacingAdjustmentLog } from '@/components/ads/PacingStatusCard';
+import FunnelEfficiencyChart from '@/components/ads/FunnelEfficiencyChart';
 
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
 
@@ -74,6 +74,7 @@ function AdsPageContent() {
   const [totalAdsBookings, setTotalAdsBookings] = useState(0);
   const [overallConversion, setOverallConversion] = useState(0);
   const [totalEstimatedRevenue, setTotalEstimatedRevenue] = useState(0);
+  const [pacingHistory, setPacingHistory] = useState<PacingAdjustmentLog[]>([]);
 
   const fetchData = useCallback(async () => {
     if (!clientId) return;
@@ -98,6 +99,17 @@ function AdsPageContent() {
         .from('calendar_events')
         .select('*')
         .eq('client_id', clientId);
+
+      const { data: pacingData } = await supabase
+        .from('ad_budget_pacing_history')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      if (pacingData) {
+        setPacingHistory(pacingData as PacingAdjustmentLog[]);
+      }
 
       const ticketMedio = clientData?.financial_params?.ticket_medio || 200;
 
@@ -332,8 +344,19 @@ function AdsPageContent() {
         </div>
       )}
 
+      {/* Pacing Status & Bayesian Indicators Card */}
+      <PacingStatusCard
+        totalLeads={totalAdsLeads}
+        pacingHistory={pacingHistory}
+      />
+
       {/* Embedded Conversion Funnel Graph */}
-      <LiveAttributionFunnel />
+      <FunnelEfficiencyChart
+        totalLeads={totalAdsLeads}
+        totalBookings={totalAdsBookings}
+        estimatedRevenue={totalEstimatedRevenue}
+        conversionRate={overallConversion}
+      />
 
       {/* Tab: Generator */}
       {activeTab === 'generator' && (
@@ -716,6 +739,40 @@ function AdsPageContent() {
               </a>
             )}
           </div>
+
+          {/* Destination Selector */}
+          <div className="flex items-center gap-3 p-1 rounded-xl bg-slate-900 border border-white/10 w-fit">
+            <button
+              type="button"
+              onClick={() => setUtmDestination('lp')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
+                utmDestination === 'lp' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+              }`}
+            >
+              Landing Page
+            </button>
+            <button
+              type="button"
+              onClick={() => setUtmDestination('wame')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
+                utmDestination === 'wame' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'text-zinc-400'
+              }`}
+            >
+              WhatsApp Direto (wa.me)
+            </button>
+          </div>
+
+          {utmDestination === 'wame' && (
+            <div>
+              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Mensagem Inicial WhatsApp</label>
+              <input
+                type="text"
+                value={customMsg}
+                onChange={(e) => setCustomMsg(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>

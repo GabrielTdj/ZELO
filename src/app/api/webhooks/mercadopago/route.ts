@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { validateWebhookSecret } from '@/lib/security';
+import { processPaymentApproved, processPaymentFailed } from '@/lib/fiscal-subscription-agent';
+import { saveWebhookToDlq } from '@/lib/dlq';
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,27 +18,86 @@ export async function POST(req: NextRequest) {
     const { searchParams } = new URL(req.url);
 
     // Mercado Pago IPN sends type/action in payload or query params
-    const type = body.type || body.action || searchParams.get('type') || searchParams.get('topic');
-    const paymentId = body.data?.id || body.id || searchParams.get('id') || searchParams.get('data.id');
+    const type = String(body.type || body.action || searchParams.get('type') || searchParams.get('topic') || '');
+    const paymentId = String(body.data?.id || body.id || searchParams.get('id') || searchParams.get('data.id') || '');
+    const status = String(body.status || body.data?.status || searchParams.get('status') || '');
 
-    console.log(`[Mercado Pago Webhook] Received type=${type}, paymentId=${paymentId}`);
+    console.log(`[Mercado Pago Webhook] Received type=${type}, paymentId=${paymentId}, status=${status}`);
 
+    // Check for subscription / payment.approved or payment.failed events
+    const isApproved = type.includes('approved') || status === 'approved' || (type === 'payment.created' && status === 'approved');
+    const isFailed = type.includes('failed') || type.includes('rejected') || status === 'rejected' || status === 'cancelled';
+
+    if (isApproved) {
+      const amount = Number(body.transaction_amount || body.data?.transaction_amount || 299);
+      const currency = String(body.currency_code || body.currency_id || body.data?.currency_id || 'BRL');
+      const tier = body.metadata?.tier || body.data?.metadata?.tier || 'intermediate';
+      const phone = body.payer?.phone?.number || body.metadata?.phone || body.external_reference;
+      const clientId = body.metadata?.client_id || body.external_reference;
+      const email = body.payer?.email || body.metadata?.email;
+      const name = body.payer?.first_name
+        ? `${body.payer.first_name} ${body.payer.last_name || ''}`.trim()
+        : body.metadata?.name;
+      const taxId = body.payer?.identification?.number || body.metadata?.tax_id;
+
+      const result = await processPaymentApproved({
+        paymentId,
+        clientId,
+        phone,
+        email,
+        name,
+        taxId,
+        amount,
+        currency,
+        tier,
+        status: 'approved',
+        rawPayload: body,
+      });
+
+      return NextResponse.json({
+        success: true,
+        event: 'payment.approved',
+        result,
+      });
+    }
+
+    if (isFailed) {
+      const amount = Number(body.transaction_amount || body.data?.transaction_amount || 299);
+      const currency = String(body.currency_code || body.currency_id || body.data?.currency_id || 'BRL');
+      const phone = body.payer?.phone?.number || body.metadata?.phone || body.external_reference;
+      const clientId = body.metadata?.client_id || body.external_reference;
+
+      const result = await processPaymentFailed({
+        paymentId,
+        clientId,
+        phone,
+        amount,
+        currency,
+        status: 'failed',
+        reason: body.status_detail || 'Payment failed or rejected',
+        rawPayload: body,
+      });
+
+      return NextResponse.json({
+        success: true,
+        event: 'payment.failed',
+        result,
+      });
+    }
+
+    // Check legacy PIX transactions
     if (paymentId) {
-      const cleanPaymentId = String(paymentId);
-
-      // 1. Fetch matching transaction in database
       const { data: tx, error: findErr } = await supabaseAdmin
         .from('pix_transactions')
         .select('*')
-        .eq('payment_id', cleanPaymentId)
+        .eq('payment_id', paymentId)
         .maybeSingle();
 
       if (findErr) {
-        console.error('[Mercado Pago Webhook] Error fetching transaction:', findErr);
+        console.error('[Mercado Pago Webhook] Error fetching PIX transaction:', findErr);
       }
 
       if (tx) {
-        // 2. Mark transaction as paid
         await supabaseAdmin
           .from('pix_transactions')
           .update({
@@ -45,7 +106,6 @@ export async function POST(req: NextRequest) {
           })
           .eq('id', tx.id);
 
-        // 3. Send WhatsApp confirmation message to lead
         if (tx.lead_phone) {
           await sendWhatsAppText(
             tx.lead_phone,
@@ -53,16 +113,24 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        return NextResponse.json({ success: true, message: 'Pagamento confirmado e notificação enviada.' });
+        return NextResponse.json({ success: true, message: 'Pagamento PIX confirmado e notificação enviada.' });
       }
     }
 
     return NextResponse.json({ success: true, message: 'Evento recebido.' });
   } catch (error) {
     console.error('[Mercado Pago Webhook] Internal Error:', error);
+
+    await saveWebhookToDlq({
+      channel: 'whatsapp',
+      payload: { error: error instanceof Error ? error.message : String(error) },
+      error,
+    });
+
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Internal Webhook Error' },
       { status: 500 }
     );
   }
 }
+

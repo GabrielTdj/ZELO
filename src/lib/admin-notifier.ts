@@ -1,4 +1,4 @@
-import { isSafeUrl } from '@/lib/security';
+import { isSafeUrl, redactCredentials, redactObject } from '@/lib/security';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 
 export interface AdminNotificationPayload {
@@ -6,12 +6,15 @@ export interface AdminNotificationPayload {
   clientName?: string;
   leadName?: string;
   leadPhone: string;
-  channel?: 'whatsapp' | 'instagram' | string;
+  channel?: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | string;
   reason?: string;
-  triggerReason: 'hot_lead' | 'escalated';
+  triggerReason: 'hot_lead' | 'escalated' | 'failed_permanent' | 'dlq_exhaustion' | string;
   sessionId?: string;
   ownerPhone?: string;
   adminWebhookUrl?: string;
+  priority?: 'P0' | 'P1' | 'P2' | string;
+  details?: Record<string, any> | any;
+  error?: string;
 }
 
 export interface AdminNotifierResult {
@@ -24,28 +27,37 @@ export interface AdminNotifierResult {
 }
 
 /**
- * Sends a real-time admin notification when a lead is qualified as "Quente" (high intent)
- * or when a chat session transitions to `status = 'escalated'`.
+ * Sends a real-time high-priority admin notification (P0/P1) when:
+ * 1. A chat session transitions to `status = 'escalated'` (P0 - Immediate Human SLA required)
+ * 2. A webhook transaction in DLQ reaches `status = 'failed_permanent'` (P0 - Exhaustion Alert)
+ * 3. A lead is qualified as "Quente" (P1 - High Intent)
  *
  * Channel & Transport Support:
- * 1. Generic Webhooks (Discord, Slack, Make/n8n) via ADMIN_NOTIFICATION_WEBHOOK_URL or payload.adminWebhookUrl
+ * 1. External Webhooks (Discord, Slack, Telegram, Make/n8n) via ADMIN_NOTIFIER_WEBHOOK_URL,
+ *    ADMIN_NOTIFICATION_WEBHOOK_URL, or payload.adminWebhookUrl
  * 2. WhatsApp Admin via Evolution API using ADMIN_PHONE_NUMBER or payload.ownerPhone
  *
  * Invariants:
  * - If both webhook URL and phone number are missing, logs an info line and returns gracefully without throwing.
  * - Performs strict SSRF URL validation (`isSafeUrl()`) before initiating fetch calls.
+ * - Sanitizes all payload strings and details with `redactCredentials()` and `redactObject()` to prevent secret leaks.
  * - Entire execution is safe and wrapped in try/catch to ensure caller promises never fail.
  */
 export async function notifyAdmin(
   payload: AdminNotificationPayload
 ): Promise<AdminNotifierResult> {
   try {
-    const webhookUrl = (payload.adminWebhookUrl || process.env.ADMIN_NOTIFICATION_WEBHOOK_URL || '').trim();
+    const webhookUrl = (
+      payload.adminWebhookUrl ||
+      process.env.ADMIN_NOTIFIER_WEBHOOK_URL ||
+      process.env.ADMIN_NOTIFICATION_WEBHOOK_URL ||
+      ''
+    ).trim();
     const adminPhone = (payload.ownerPhone || process.env.ADMIN_PHONE_NUMBER || '').trim();
 
     if (!webhookUrl && !adminPhone) {
       console.log(
-        `[Admin Notifier] Neither ADMIN_NOTIFICATION_WEBHOOK_URL nor ADMIN_PHONE_NUMBER configured. Skipping notification gracefully for lead ${payload.leadPhone}.`
+        `[Admin Notifier] Neither ADMIN_NOTIFIER_WEBHOOK_URL nor ADMIN_PHONE_NUMBER configured. Skipping notification gracefully for lead ${redactCredentials(payload.leadPhone)}.`
       );
       return {
         success: true,
@@ -54,86 +66,143 @@ export async function notifyAdmin(
       };
     }
 
-    const clientName = payload.clientName || 'Zelo.AI';
-    const leadName = payload.leadName || 'Lead sem nome';
-    const channel = payload.channel || 'whatsapp';
-    const reason = payload.reason || 'Não informada';
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://zelo.ai');
+    const triggerReason = payload.triggerReason || 'escalated';
+    const isP0 =
+      payload.priority === 'P0' ||
+      triggerReason === 'escalated' ||
+      triggerReason === 'failed_permanent' ||
+      triggerReason === 'dlq_exhaustion';
+
+    const priority = payload.priority || (isP0 ? 'P0' : triggerReason === 'hot_lead' ? 'P1' : 'P2');
+
+    // Title determination based on trigger reason and priority
+    let titleText = '';
+    if (triggerReason === 'escalated') {
+      titleText = '🚨 [P0 CRÍTICO] Atendimento Escalado para Humano';
+    } else if (triggerReason === 'failed_permanent' || triggerReason === 'dlq_exhaustion') {
+      titleText = '💥 [P0 CRÍTICO] Exaustão de DLQ - Falha Permanente de Webhook';
+    } else if (triggerReason === 'hot_lead') {
+      titleText = '🔥 [P1] Lead Quente Identificado!';
+    } else {
+      titleText = `⚠️ [${priority}] Alerta Administrativo: ${triggerReason}`;
+    }
+
+    // Redact credentials from all text properties to prevent sensitive token/key leakage
+    const clientName = redactCredentials(payload.clientName || 'Zelo.AI');
+    const leadName = redactCredentials(payload.leadName || 'Lead sem nome');
+    const channel = redactCredentials(payload.channel || 'whatsapp');
+    const reason = redactCredentials(payload.reason || 'Não informada');
+    const leadPhone = redactCredentials(payload.leadPhone || 'Não informado');
+    const redactedDetails = payload.details ? redactObject(payload.details) : undefined;
+
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://zelo.ai');
     const dashboardUrl = payload.sessionId
       ? `${baseUrl}/dashboard/chat?sessionId=${payload.sessionId}`
       : `${baseUrl}/dashboard/chat`;
-
-    const isHotLead = payload.triggerReason === 'hot_lead';
-    const titleText = isHotLead
-      ? '🔥 Lead Quente Identificado!'
-      : '🚨 Atendimento Escalado para Humano';
 
     const formattedMessageText = `${titleText}
 
 🏢 *Cliente:* ${clientName}
 👤 *Lead:* ${leadName}
-📱 *Canal:* ${channel} (${payload.leadPhone})
-📝 *Necessidade:* ${reason}
-🔗 *Atender no Dashboard:* ${dashboardUrl}`;
+📱 *Canal:* ${channel} (${leadPhone})
+🚨 *Prioridade:* ${priority}
+📝 *Motivo:* ${reason}
+${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetails, null, 2)}\n\`\`\`\n` : ''}🔗 *Atender no Dashboard:* ${dashboardUrl}`;
 
     let webhookSent = false;
     let whatsappSent = false;
     let webhookError: string | undefined;
 
-    // 1. Dispatch Webhook (Discord / Slack / Make / n8n) if configured
+    // 1. Dispatch External Webhook (Discord / Slack / Telegram / n8n) if configured
     if (webhookUrl) {
       const safeCheck = isSafeUrl(webhookUrl);
       if (!safeCheck.safe) {
-        console.error(`[Admin Notifier] SSRF protection blocked unsafe webhook URL (${webhookUrl}): ${safeCheck.reason}`);
+        console.error(
+          `[Admin Notifier] SSRF protection blocked unsafe webhook URL (${webhookUrl}): ${safeCheck.reason}`
+        );
         webhookError = `SSRF protection blocked URL: ${safeCheck.reason}`;
       } else {
         try {
           const webhookPayload = {
-            event: payload.triggerReason,
+            event: triggerReason,
+            priority,
             title: titleText,
             clientName,
             leadName,
-            leadPhone: payload.leadPhone,
+            leadPhone,
             channel,
             reason,
+            details: redactedDetails,
             dashboardUrl,
             timestamp: new Date().toISOString(),
-            content: formattedMessageText, // Discord fallback format
-            text: formattedMessageText, // Slack fallback format
+            content: formattedMessageText, // Discord text format
+            text: formattedMessageText, // Slack text format
+            // Discord Rich Embed Structure
             embeds: [
               {
                 title: titleText,
-                color: isHotLead ? 16738560 : 15158332,
+                description: reason,
+                color: isP0 ? 16711680 : 16750848, // Red (0xFF0000) for P0, Orange (0xFF9900) for P1
                 fields: [
+                  { name: 'Prioridade', value: priority, inline: true },
                   { name: 'Cliente', value: clientName, inline: true },
                   { name: 'Lead', value: leadName, inline: true },
-                  { name: 'Canal', value: `${channel} (${payload.leadPhone})`, inline: true },
-                  { name: 'Necessidade', value: reason, inline: false },
+                  { name: 'Canal', value: `${channel} (${leadPhone})`, inline: true },
+                  { name: 'Motivo', value: reason, inline: false },
                   { name: 'Dashboard', value: dashboardUrl, inline: false },
                 ],
+                timestamp: new Date().toISOString(),
+              },
+            ],
+            // Slack Attachments Structure
+            attachments: [
+              {
+                color: isP0 ? '#EF4444' : '#F59E0B',
+                title: titleText,
+                title_link: dashboardUrl,
+                text: formattedMessageText,
+                ts: Math.floor(Date.now() / 1000),
               },
             ],
           };
 
-          const response = await fetch(webhookUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(webhookPayload),
-          });
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-          if (response.ok) {
-            webhookSent = true;
-            console.log(`[Admin Notifier] Webhook successfully dispatched to ${webhookUrl}`);
-          } else {
-            const errBody = await response.text();
-            console.error(`[Admin Notifier] Webhook HTTP error ${response.status}:`, errBody);
-            webhookError = `HTTP ${response.status}: ${errBody}`;
+          try {
+            const response = await fetch(webhookUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(webhookPayload),
+              signal: controller.signal,
+            });
+
+            if (response.ok) {
+              webhookSent = true;
+              console.log(`[Admin Notifier] Webhook successfully dispatched to ${webhookUrl}`);
+            } else {
+              const errBody = await response.text();
+              const redactedErr = redactCredentials(errBody);
+              console.error(
+                `[Admin Notifier] Webhook HTTP error ${response.status}:`,
+                redactedErr
+              );
+              webhookError = `HTTP ${response.status}: ${redactedErr}`;
+            }
+          } finally {
+            clearTimeout(timeoutId);
           }
         } catch (fetchErr: any) {
-          console.error('[Admin Notifier] Network error sending webhook:', fetchErr);
-          webhookError = fetchErr?.message || 'Network error';
+          const errMsg =
+            fetchErr?.name === 'AbortError'
+              ? 'Timeout dispatching webhook (5s)'
+              : fetchErr?.message || 'Network error';
+          console.error('[Admin Notifier] Error sending webhook:', errMsg);
+          webhookError = errMsg;
         }
       }
     }
@@ -147,7 +216,10 @@ export async function notifyAdmin(
           console.log(`[Admin Notifier] WhatsApp notification dispatched to admin (${adminPhone})`);
         }
       } catch (waErr) {
-        console.error(`[Admin Notifier] Error dispatching WhatsApp notification to admin (${adminPhone}):`, waErr);
+        console.error(
+          `[Admin Notifier] Error dispatching WhatsApp notification to admin (${adminPhone}):`,
+          waErr
+        );
       }
     }
 
@@ -158,10 +230,43 @@ export async function notifyAdmin(
       error: webhookError,
     };
   } catch (err: any) {
-    console.error('[Admin Notifier] Unexpected runtime error inside notifyAdmin:', err);
+    const safeError = redactCredentials(err?.message || 'Unexpected error inside notifyAdmin');
+    console.error('[Admin Notifier] Unexpected runtime error inside notifyAdmin:', safeError);
     return {
       success: false,
-      error: err?.message || 'Unexpected error inside notifyAdmin',
+      error: safeError,
     };
   }
 }
+
+export const adminNotifier = {
+  sendAlert: async (title: string, message: string, details?: any) => {
+    try {
+      const isDlq =
+        title.toLowerCase().includes('dlq') || title.toLowerCase().includes('falha permanente');
+      const triggerReason = isDlq ? 'failed_permanent' : 'escalated';
+      const sanitizedTitle = redactCredentials(title);
+      const sanitizedMessage = redactCredentials(message);
+      const sanitizedDetails = details ? redactObject(details) : undefined;
+
+      return await notifyAdmin({
+        leadPhone: details?.leadPhone || details?.phone || details?.lead_phone || '+5511999999999',
+        clientName: details?.clientName || details?.client_name || 'Zelo.AI Admin',
+        leadName: details?.leadName || details?.lead_name || 'Sistema Zelo.AI',
+        channel: details?.channel || 'system',
+        triggerReason,
+        priority: 'P0',
+        reason: `${sanitizedTitle}: ${sanitizedMessage}`,
+        details: sanitizedDetails,
+      });
+    } catch (err: any) {
+      console.error('[Admin Notifier] Error inside adminNotifier.sendAlert:', err);
+      return {
+        success: false,
+        error: redactCredentials(err?.message || 'Error sending alert'),
+      };
+    }
+  },
+};
+
+

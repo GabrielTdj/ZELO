@@ -4,16 +4,21 @@ import { runChatAgent } from '@/lib/ai-agent';
 import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { sendInstagramMessage } from '@/lib/instagram-notifier';
-import { sanitizePromptInput } from '@/lib/security';
+import { sanitizePromptInput, redactCredentials } from '@/lib/security';
+import { processPaymentApproved, processPaymentFailed } from '@/lib/fiscal-subscription-agent';
 
 export interface DlqRecord {
   id: string;
   client_id?: string | null;
-  channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads';
+  channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'cron_growth_ads_pacing' | string;
   payload: any;
   attempts: number;
   last_error?: string | null;
-  status: 'pending' | 'retried' | 'abandoned';
+  diagnostic_tag?: string | null;
+  stack_trace?: string | null;
+  error_signature?: string | null;
+  severity?: 'P0' | 'P1' | 'P2' | string | null;
+  status: 'pending' | 'retried' | 'abandoned' | 'failed_permanent';
   created_at?: string;
   updated_at?: string;
 }
@@ -23,11 +28,12 @@ export interface DlqRecord {
  */
 export async function saveWebhookToDlq(params: {
   clientId?: string | null;
-  channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads';
+  channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'cron_growth_ads_pacing' | string;
   payload: any;
   error: any;
 }): Promise<void> {
-  const errorMessage = params.error instanceof Error ? params.error.message : String(params.error || 'Unknown webhook processing error');
+  const rawErrorMessage = params.error instanceof Error ? params.error.message : String(params.error || 'Unknown webhook processing error');
+  const errorMessage = redactCredentials(rawErrorMessage);
   console.error(`[DLQ Interceptor] Queuing failed webhook for channel "${params.channel}":`, errorMessage);
 
   try {
@@ -54,6 +60,8 @@ export async function saveWebhookToDlq(params: {
   }
 }
 
+export const logFailedWebhookToDLQ = saveWebhookToDlq;
+
 /**
  * Processes a single DLQ item for re-execution.
  */
@@ -68,15 +76,20 @@ export async function processDlqItem(item: DlqRecord): Promise<{ success: boolea
         return await retryMetaLeadAdsWebhook(item);
       case 'google_lead_ads':
         return await retryGoogleLeadAdsWebhook(item);
+      case 'mercadopago':
+        return await retryMercadoPagoWebhook(item);
+      case 'cron_growth_ads_pacing':
+        return { success: true };
       default:
         return { success: false, error: `Canal de webhook desconhecido: ${item.channel}` };
     }
   } catch (err: any) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = redactCredentials(err instanceof Error ? err.message : String(err));
     console.error(`[DLQ Retry Engine] Failed to process item ${item.id} for channel ${item.channel}:`, msg);
     return { success: false, error: msg };
   }
 }
+
 
 // -----------------------------------------------------------------------------
 // WhatsApp Retry Implementation
@@ -377,11 +390,9 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
   const payload = item.payload;
   const changeValue = payload?.entry?.[0]?.changes?.[0]?.value || payload?.value || payload;
   const pageId = changeValue?.page_id ? String(changeValue.page_id) : null;
-  const adId = changeValue?.ad_id ? String(changeValue.ad_id) : null;
-  const formId = changeValue?.form_id ? String(changeValue.form_id) : null;
-  const leadgenId = changeValue?.leadgen_id ? String(changeValue.leadgen_id) : null;
 
   let fieldDataList: Array<{ name: string; values: string[] }> = [];
+
   if (Array.isArray(changeValue?.field_data)) {
     fieldDataList = changeValue.field_data;
   } else if (Array.isArray(payload?.field_data)) {
@@ -649,4 +660,67 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
   await sendWhatsAppText(leadPhone, agentResult.reply);
   return { success: true };
 }
+
+// -----------------------------------------------------------------------------
+// Mercado Pago Retry Implementation
+// -----------------------------------------------------------------------------
+async function retryMercadoPagoWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
+  const payload = item.payload || {};
+  const type = String(payload.type || payload.action || '');
+  const paymentId = String(payload.data?.id || payload.id || '');
+  const status = String(payload.status || payload.data?.status || '');
+
+  const isApproved = type.includes('approved') || status === 'approved' || (type === 'payment.created' && status === 'approved');
+  const isFailed = type.includes('failed') || type.includes('rejected') || status === 'rejected' || status === 'cancelled';
+
+  if (isApproved) {
+    const amount = Number(payload.transaction_amount || payload.data?.transaction_amount || 299);
+    const currency = String(payload.currency_code || payload.currency_id || payload.data?.currency_id || 'BRL');
+    const tier = payload.metadata?.tier || payload.data?.metadata?.tier || 'intermediate';
+    const phone = payload.payer?.phone?.number || payload.metadata?.phone || payload.external_reference;
+    const clientId = item.client_id || payload.metadata?.client_id || payload.external_reference;
+    const email = payload.payer?.email || payload.metadata?.email;
+    const name = payload.payer?.first_name
+      ? `${payload.payer.first_name} ${payload.payer.last_name || ''}`.trim()
+      : payload.metadata?.name;
+    const taxId = payload.payer?.identification?.number || payload.metadata?.tax_id;
+
+    await processPaymentApproved({
+      paymentId,
+      clientId,
+      phone,
+      email,
+      name,
+      taxId,
+      amount,
+      currency,
+      tier,
+      status: 'approved',
+      rawPayload: payload,
+    });
+    return { success: true };
+  }
+
+  if (isFailed) {
+    const amount = Number(payload.transaction_amount || payload.data?.transaction_amount || 299);
+    const currency = String(payload.currency_code || payload.currency_id || payload.data?.currency_id || 'BRL');
+    const phone = payload.payer?.phone?.number || payload.metadata?.phone || payload.external_reference;
+    const clientId = item.client_id || payload.metadata?.client_id || payload.external_reference;
+
+    await processPaymentFailed({
+      paymentId,
+      clientId,
+      phone,
+      amount,
+      currency,
+      status: 'failed',
+      reason: payload.status_detail || 'Payment failed or rejected (DLQ Retry)',
+      rawPayload: payload,
+    });
+    return { success: true };
+  }
+
+  return { success: true };
+}
+
 

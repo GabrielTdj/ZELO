@@ -18,7 +18,7 @@ export default function BentoGridFeatures({ locale = 'pt-BR' }: BentoGridFeature
   const dict = getDictionary(locale);
 
   return (
-    <section id="recursos" className="relative z-10 py-24 bg-transparent border-t border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
+    <section id="como-resolve" className="relative z-10 py-24 bg-transparent border-t border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
       <div className="container max-w-7xl px-4 sm:px-6 mx-auto space-y-16">
         
         {/* Section Header (Epic.new Inspired) */}
@@ -50,15 +50,15 @@ export default function BentoGridFeatures({ locale = 'pt-BR' }: BentoGridFeature
                     <Brain className="w-6 h-6 text-emerald-500" />
                   </div>
                   <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    MEMÓRIA CONTEXTUAL
+                    {dict.bento.card1Badge}
                   </span>
                 </div>
                 
                 <h3 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-white">
-                  CRM Memory: Memória Contínua do Cliente
+                  {dict.bento.card1Title}
                 </h3>
                 <p className="text-sm text-zinc-400 leading-relaxed font-sans">
-                  O atendente inteligente guarda preferências passadas, orçamento consultado e objeções de cada lead para interações hyper-personalizadas — sem pedir as mesmas informações duas vezes.
+                  {dict.bento.card1Desc}
                 </p>
               </div>
 
@@ -84,15 +84,15 @@ export default function BentoGridFeatures({ locale = 'pt-BR' }: BentoGridFeature
                     <Calendar className="w-6 h-6 text-emerald-500" />
                   </div>
                   <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500 text-zinc-950">
-                    INTEGRAÇÃO NATIVA
+                    {dict.bento.card2Badge}
                   </span>
                 </div>
 
                 <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
-                  Meta Lead Ads + Google Calendar
+                  {dict.bento.card2Title}
                 </h3>
                 <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans">
-                  Assim que o comprador preenche o formulário no Instagram, a IA inicia a conversa em &lt;5s no WhatsApp e insere a reunião no seu calendário.
+                  {dict.bento.card2Desc}
                 </p>
               </div>
 
@@ -118,21 +118,21 @@ export default function BentoGridFeatures({ locale = 'pt-BR' }: BentoGridFeature
                     <TrendingUp className="w-6 h-6 text-emerald-500" />
                   </div>
                   <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">
-                    RESGATE AUTOMÁTICO
+                    {dict.bento.card3Badge}
                   </span>
                 </div>
 
                 <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
-                  Winback Autônomo 7 Dias
+                  {dict.bento.card3Title}
                 </h3>
                 <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans">
-                  Identifica contatos que deixaram de responder há 7 dias e envia mensagens contextuais no WhatsApp para retomar a negociação.
+                  {dict.bento.card3Desc}
                 </p>
               </div>
 
               <div className="mt-6 pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs font-mono">
                 <span className="text-zinc-500">Recuperação Média:</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">+28.5% Vendas</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold text-sm">{dict.bento.card3Metric}</span>
               </div>
             </div>
           </RevealOnScroll>
@@ -146,15 +146,15 @@ export default function BentoGridFeatures({ locale = 'pt-BR' }: BentoGridFeature
                     <Zap className="w-6 h-6 text-emerald-500" />
                   </div>
                   <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    SEGUNDA 08:00 AM
+                    {dict.bento.card4Badge}
                   </span>
                 </div>
 
                 <h3 className="text-2xl sm:text-3xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
-                  Relatório Semanal de Lucro no WhatsApp do Dono
+                  {dict.bento.card4Title}
                 </h3>
                 <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans">
-                  Toda segunda-feira de manhã o fundador recebe no seu WhatsApp o resumo de leads atendidos, reuniões confirmadas na semana e projeção de receita gerada.
+                  {dict.bento.card4Desc}
                 </p>
               </div>
 

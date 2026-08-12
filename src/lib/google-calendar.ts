@@ -9,6 +9,65 @@ export interface CalendarEventResponse {
   id: string;
   status: string;
   htmlLink?: string | null;
+  icsContent?: string;
+}
+
+/**
+ * Generates an iCal (.ics) string with METHOD:REQUEST for cross-platform calendar synchronization (iOS, Android, Outlook, Google).
+ */
+export function generateIcsContent(details: {
+  summary: string;
+  description: string;
+  startTime: Date;
+  endTime: Date;
+  organizerEmail?: string;
+  attendeeEmail?: string;
+  location?: string;
+  eventId?: string;
+}): string {
+  const formatDate = (date: Date) => {
+    const d = new Date(date);
+    return d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  };
+
+  const now = formatDate(new Date());
+  const start = formatDate(details.startTime);
+  const end = formatDate(details.endTime);
+  const uid = details.eventId ? `zelo-${details.eventId}@zelo.ai` : `zelo-${Date.now()}-${Math.random().toString(36).substring(2, 7)}@zelo.ai`;
+  const cleanSummary = details.summary.replace(/\n/g, ' ');
+  const cleanDescription = details.description.replace(/\r?\n/g, '\\n');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Zelo.AI//Calendar Sync//PT',
+    'CALSCALE:GREGORIAN',
+    'METHOD:REQUEST',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${now}`,
+    `DTSTART:${start}`,
+    `DTEND:${end}`,
+    `SUMMARY:${cleanSummary}`,
+    `DESCRIPTION:${cleanDescription}`,
+    'STATUS:CONFIRMED',
+    'SEQUENCE:0',
+  ];
+
+  if (details.organizerEmail) {
+    lines.push(`ORGANIZER;CN=Zelo.AI:mailto:${details.organizerEmail}`);
+  }
+  if (details.attendeeEmail) {
+    lines.push(`ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Lead:mailto:${details.attendeeEmail}`);
+  }
+  if (details.location) {
+    lines.push(`LOCATION:${details.location.replace(/\n/g, ' ')}`);
+  }
+
+  lines.push('END:VEVENT');
+  lines.push('END:VCALENDAR');
+
+  return lines.join('\r\n');
 }
 
 function getAuthClient() {
@@ -69,13 +128,22 @@ export async function createCalendarEvent(
     attendeeEmail?: string;
   }
 ): Promise<CalendarEventResponse> {
+  const icsContent = generateIcsContent({
+    summary: details.summary,
+    description: details.description,
+    startTime: details.startTime,
+    endTime: details.endTime,
+    attendeeEmail: details.attendeeEmail,
+  });
+
   const auth = getAuthClient();
   if (!auth) {
     // Return mock ID for testing if not configured
     return { 
       id: 'mock-google-event-id-' + Date.now(), 
       status: 'confirmed',
-      htmlLink: 'https://calendar.google.com'
+      htmlLink: 'https://calendar.google.com',
+      icsContent,
     };
   }
 
@@ -101,6 +169,7 @@ export async function createCalendarEvent(
       id: response.data.id || '',
       status: response.data.status || 'confirmed',
       htmlLink: response.data.htmlLink,
+      icsContent,
     };
   } catch (error) {
     console.error('Error creating calendar event:', error);

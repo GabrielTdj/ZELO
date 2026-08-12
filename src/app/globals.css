@@ -100,9 +100,15 @@ html, body {
   line-height: 1.5;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
-  scroll-behavior: smooth;
   transition: background-color 0.25s ease, color 0.25s ease;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 
 /* Typography Hierarchy with -0.035em tracking */
 h1, h2, h3, h4, h5, h6 {

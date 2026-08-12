@@ -32,6 +32,7 @@ export interface Client {
   locale: string;
   timezone: string;
   currency_symbol: string;
+  last_pacing_adjustment_at?: string | null;
   created_at: string;
 }
 
@@ -126,6 +127,20 @@ export interface UserProfile {
   created_at: string;
 }
 
+export type PacingChannel = 'meta_ads' | 'google_ads' | 'whatsapp' | 'instagram';
+
+export interface AdBudgetPacingHistory {
+  id: string;
+  client_id: string;
+  channel: PacingChannel;
+  previous_share: number;
+  new_share: number;
+  efficiency_score: number;
+  bayesian_factor: number;
+  pacing_applied: boolean;
+  created_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -163,6 +178,11 @@ export interface Database {
         Row: UserProfile;
         Insert: Omit<UserProfile, 'created_at'> & { created_at?: string };
         Update: Partial<Omit<UserProfile, 'id'>>;
+      };
+      ad_budget_pacing_history: {
+        Row: AdBudgetPacingHistory;
+        Insert: Omit<AdBudgetPacingHistory, 'created_at'> & { created_at?: string };
+        Update: Partial<Omit<AdBudgetPacingHistory, 'id'>>;
       };
     };
   };

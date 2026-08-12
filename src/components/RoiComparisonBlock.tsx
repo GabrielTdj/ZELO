@@ -5,6 +5,7 @@ import {
   XCircle, CheckCircle2, Clock, Zap, DollarSign, Calendar, 
   TrendingUp, Sparkles, ArrowRight, ShieldAlert, BarChart3
 } from 'lucide-react';
+import { SupportedLocale, formatCurrency } from '@/lib/i18n';
 
 interface RoiComparisonBlockProps {
   className?: string;
@@ -13,6 +14,7 @@ interface RoiComparisonBlockProps {
   ctaHref?: string;
   title?: string;
   subtitle?: string;
+  locale?: SupportedLocale;
 }
 
 export default function RoiComparisonBlock({
@@ -20,8 +22,9 @@ export default function RoiComparisonBlock({
   showCta = true,
   ctaText = 'Economizar 88% com Zelo Autopilot',
   ctaHref = '/checkout?plan=intermediate',
-  title = 'Tese Sequoia Capital: Services as Software',
-  subtitle = 'PMEs gastam R$ 2.500 a R$ 5.000/mês com serviços terceirizados lentos. Veja a comparação direta:'
+  title = 'Análise de Investimento: Services as Software',
+  subtitle = 'PMEs gastam R$ 2.500 a R$ 5.000/mês com serviços terceirizados lentos. Veja a comparação direta:',
+  locale = 'pt-BR'
 }: RoiComparisonBlockProps) {
   const traditionalCost = 3500;
   const zeloCost = 399;
@@ -62,8 +65,8 @@ export default function RoiComparisonBlock({
   const zeloSpecs = [
     {
       label: 'Custo Zelo Autopilot',
-      value: 'R$ 399/mês',
-      detail: `Economia de ~${savingsPercent}% (R$ ${annualSavings.toLocaleString('pt-BR')}/ano economizados)`,
+      value: formatCurrency(399, locale) + '/mês',
+      detail: `Economia de ~${savingsPercent}% (${formatCurrency(annualSavings, locale)}/ano economizados)`,
       icon: Zap,
       badge: `~${savingsPercent}% Economia`
     },
@@ -206,9 +209,9 @@ export default function RoiComparisonBlock({
 
           <div className="space-y-4 pt-4 border-t border-emerald-500/20">
             <div className="flex items-center justify-between text-xs font-mono text-emerald-300 px-1">
-              <span>Custo Anual Zelo: <strong className="text-white font-mono">R$ 4.788/ano</strong></span>
+              <span>Custo Anual Zelo: <strong className="text-white font-mono">{formatCurrency(4788, locale)}/ano</strong></span>
               <span className="text-emerald-400 font-bold bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/30">
-                Economia Liquida: R$ {annualSavings.toLocaleString('pt-BR')}/ano
+                Economia Líquida: {formatCurrency(annualSavings, locale)}/ano
               </span>
             </div>
 

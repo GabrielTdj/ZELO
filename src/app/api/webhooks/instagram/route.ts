@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
 import { runChatAgent } from '@/lib/ai-agent';
 import { validateMetaSignature, sanitizePromptInput } from '@/lib/security';
+import { normalizePhoneNumber } from '@/lib/phone-normalizer';
 import { sendInstagramMessage } from '@/lib/instagram-notifier';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { saveWebhookToDlq } from '@/lib/dlq';
@@ -18,7 +19,11 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get('hub.verify_token');
   const challenge = searchParams.get('hub.challenge');
 
-  const expectedToken = process.env.INSTAGRAM_VERIFY_TOKEN || process.env.META_VERIFY_TOKEN || 'zelo_meta_verify_token';
+  const expectedToken =
+    process.env.META_VERIFY_TOKEN ||
+    process.env.META_WEBHOOK_VERIFY_TOKEN ||
+    process.env.INSTAGRAM_VERIFY_TOKEN ||
+    'zelo_meta_verify_token';
 
   if (mode === 'subscribe' && token === expectedToken) {
     console.log('[Instagram Webhook] GET Verification successful.');
@@ -45,7 +50,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
   try {
     const rawBody = await request.text();
-    const signatureHeader = request.headers.get('x-hub-signature-256');
+    const signatureHeader = request.headers.get('x-hub-signature-256') || request.headers.get('x-hub-signature');
 
     // 1. Signature Validation (Security Guardian)
     if (!validateMetaSignature(rawBody, signatureHeader)) {
@@ -73,21 +78,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const entry = payload.entry?.[0];
     const messaging = entry?.messaging?.[0];
 
-    if (!messaging) {
-      return NextResponse.json({ message: 'Ignore: No messaging event envelope found.' }, { status: 200 });
-    }
-
-    // Ignore echoes (messages sent by the page/account itself)
-    if (messaging.message?.is_echo) {
-      return NextResponse.json({ message: 'Ignore: Echo message sent by page.' }, { status: 200 });
-    }
-
-    const senderId = messaging.sender?.id ? String(messaging.sender.id) : null;
-    const recipientId = messaging.recipient?.id ? String(messaging.recipient.id) : null;
+    const isEcho = Boolean(messaging.message?.is_echo);
+    const senderId = messaging.sender?.id ? sanitizePromptInput(String(messaging.sender.id)) : null;
+    const recipientId = messaging.recipient?.id ? sanitizePromptInput(String(messaging.recipient.id)) : null;
+    const targetUserId = isEcho ? recipientId : senderId;
     const rawMessageText = messaging.message?.text || '';
 
-    if (!senderId) {
-      return NextResponse.json({ error: 'Sender IGSID not found in payload.' }, { status: 400 });
+    // Optional phone normalization if phone metadata is present in payload
+    const rawPhone = messaging.sender?.phone_number || messaging.user_phone || messaging.phone || null;
+    const normalizedUserPhone = rawPhone ? normalizePhoneNumber(String(rawPhone)) : null;
+
+    if (!targetUserId) {
+      return NextResponse.json({ error: 'Target IGSID not found in payload.' }, { status: 400 });
     }
 
     if (!rawMessageText) {
@@ -144,7 +146,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       .from('chat_sessions')
       .select('*')
       .eq('client_id', client.id)
-      .eq('lead_phone', senderId)
+      .eq('lead_phone', targetUserId)
       .eq('channel', 'instagram')
       .single();
 
@@ -160,10 +162,15 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         .from('chat_sessions')
         .insert({
           client_id: client.id,
-          lead_phone: senderId,
+          lead_phone: targetUserId,
           channel: 'instagram',
           history: [],
-          state: { status: 'qualifying', leadPhone: senderId, channel: 'instagram' },
+          state: {
+            status: 'qualifying',
+            leadPhone: normalizedUserPhone || targetUserId,
+            channel: 'instagram',
+            ...(normalizedUserPhone ? { userPhone: normalizedUserPhone } : {}),
+          },
           utm_source: 'instagram_dm',
           utm_medium: 'social_direct',
           utm_campaign: 'instagram_inbound',
@@ -176,6 +183,96 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         return NextResponse.json({ error: 'Falha ao criar sessão de chat do Instagram.' }, { status: 500 });
       }
       session = newSession;
+    }
+
+    // 4.1 Handle Human Operator Response (isEcho = true) & Continuous Learning Loop
+    const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
+
+    if (isEcho) {
+      const history = session.history || [];
+      const isEscalated = session.state?.status === 'escalated';
+
+      if (isEscalated) {
+        const lastUserMsg = [...history].reverse().find((msg: any) => msg.role === 'user');
+
+        if (lastUserMsg && lastUserMsg.text) {
+          try {
+            const { extractFAQFromConversation } = await import('@/lib/ai-agent');
+            const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client.name);
+
+            if (faq) {
+              await supabaseAdmin.from('faq_base').insert({
+                client_id: client.id,
+                question: faq.question,
+                answer: faq.answer,
+              });
+              console.log(`[Instagram FAQ Loop] Extracted new FAQ pair: ${faq.question}`);
+            }
+          } catch (faqErr) {
+            console.error('[Instagram FAQ Loop] Error extracting FAQ pair:', faqErr);
+          }
+        }
+      }
+
+      const updatedHistory = [...history, { role: 'model', text: messageText }].slice(-20);
+      const newStatus = isTerminationCommand ? 'qualifying' : (isEscalated ? 'escalated' : (session.state?.status || 'qualifying'));
+      const updatedState = { ...session.state, status: newStatus };
+
+      await supabaseAdmin
+        .from('chat_sessions')
+        .update({
+          history: updatedHistory,
+          state: updatedState,
+          last_interaction_by: 'human_agent',
+          last_message_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', session.id);
+
+      return NextResponse.json(
+        { success: true, message: isTerminationCommand ? 'Un-escalated Instagram session via operator command.' : 'Processed Instagram operator echo.' },
+        { status: 200 }
+      );
+    }
+
+    // 4.2 Dynamic Pause & 15-Minute Auto-Resumption Check for Lead Messages
+    let isEscalated = session.state?.status === 'escalated';
+
+    if (isEscalated) {
+      if (isTerminationCommand) {
+        console.log(`[Dynamic Pause - IG] Lead sent termination phrase "${messageText}". Un-escalating session ${session.id}.`);
+        isEscalated = false;
+        session.state = { ...session.state, status: 'qualifying' };
+      } else {
+        const lastMsgTime = session.last_message_at ? new Date(session.last_message_at).getTime() : 0;
+        const elapsedMinutes = (Date.now() - lastMsgTime) / (1000 * 60);
+
+        if (elapsedMinutes >= 15) {
+          console.log(`[Dynamic Pause - IG] Inactivity threshold reached (${elapsedMinutes.toFixed(1)}m >= 15m). Auto-resuming AI for session ${session.id}.`);
+          isEscalated = false;
+          session.state = { ...session.state, status: 'qualifying' };
+        } else {
+          console.log(`[Dynamic Pause - IG] AI is paused for IG user ${targetUserId} due to ongoing human session.`);
+          const history = session.history || [];
+          const updatedHistory = [...history, { role: 'user', text: messageText }].slice(-20);
+
+          await supabaseAdmin
+            .from('chat_sessions')
+            .update({
+              history: updatedHistory,
+              last_interaction_by: 'user',
+              last_message_at: new Date().toISOString(),
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', session.id);
+
+          return NextResponse.json({
+            success: true,
+            message: 'Ignore: AI in dynamic pause mode during human interaction.',
+            status: 'escalated'
+          }, { status: 200 });
+        }
+      }
     }
 
     const wasFollowedUp = session.followup_status === 'sent' || (session.state as Record<string, unknown>)?.recovered_pending === true;
@@ -213,7 +310,9 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         })
         .eq('id', session.id);
 
-      await sendInstagramMessage(senderId, optOutReply);
+      if (targetUserId) {
+        await sendInstagramMessage(targetUserId, optOutReply);
+      }
 
       return NextResponse.json({
         success: true,
@@ -322,7 +421,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         void notifyAdmin({
           clientName: client.name,
           leadName: agentResult.newState.leadName || 'Lead Instagram',
-          leadPhone: senderId,
+          leadPhone: targetUserId || 'unknown',
           channel: 'instagram',
           reason: agentResult.newState.reason || messageText,
           triggerReason: 'escalated',
@@ -360,7 +459,9 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       .eq('id', session.id);
 
     // 11. Send Reply DM via Meta Graph API
-    await sendInstagramMessage(senderId, agentResult.reply);
+    if (targetUserId) {
+      await sendInstagramMessage(targetUserId, agentResult.reply);
+    }
 
     return NextResponse.json({
       success: true,

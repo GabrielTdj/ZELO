@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Menu, X, ShieldCheck, Sparkles, ArrowRight } from 'lucide-react';
+import { Menu, X, Sparkles, ArrowRight } from 'lucide-react';
 import ZeloLogo from '@/components/ZeloLogo';
 import ThemeToggle from '@/components/ThemeToggle';
-import { LanguageSelector } from '@/components/language-selector';
+import { LanguageSelector } from '@/components/LanguageSelector';
 import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
 export interface NavbarProps {
@@ -36,23 +36,22 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
         {/* Center: Desktop Links (Pill Style) */}
         <nav className="hidden lg:flex items-center gap-1 text-xs font-bold font-display tracking-tight text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
           <Link
-            href="#solucoes"
+            href="#como-funciona"
             className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
             {dict.nav.solutions}
           </Link>
           <Link
-            href="#recursos"
+            href="#como-resolve"
             className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
             {dict.nav.features}
           </Link>
           <Link
-            href="#moat"
-            className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
+            href="#comparativo"
+            className="hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>{dict.nav.lgpd}</span>
+            {dict.nav.comparison}
           </Link>
           <Link
             href="#precos"
@@ -117,25 +116,25 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
       {mobileMenuOpen && (
         <div className="lg:hidden mt-3 bg-white/95 dark:bg-zinc-950/95 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-2xl backdrop-blur-2xl flex flex-col gap-3 animate-fade-in">
           <Link
-            href="#solucoes"
+            href="#como-funciona"
             onClick={() => setMobileMenuOpen(false)}
             className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
           >
             {dict.nav.solutions}
           </Link>
           <Link
-            href="#recursos"
+            href="#como-resolve"
             onClick={() => setMobileMenuOpen(false)}
             className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
           >
             {dict.nav.features}
           </Link>
           <Link
-            href="#moat"
+            href="#comparativo"
             onClick={() => setMobileMenuOpen(false)}
-            className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900 flex items-center gap-2"
+            className="text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2 border-b border-zinc-100 dark:border-zinc-900"
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-500" /> {dict.nav.lgpd}
+            {dict.nav.comparison}
           </Link>
           <Link
             href="#precos"

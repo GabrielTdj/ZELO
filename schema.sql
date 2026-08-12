@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS clients (
     payment_gateway TEXT DEFAULT 'none' NOT NULL, -- mercadopago | asaas | none
     gateway_api_key TEXT,
     pix_expiration_minutes INTEGER DEFAULT 30 NOT NULL,
+    last_pacing_adjustment_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -95,6 +96,9 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     UNIQUE (client_id, lead_phone, channel)
 );
 
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_client_status ON chat_sessions(client_id, (state->>'status'));
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_last_message ON chat_sessions(client_id, last_message_at DESC);
+
 -- 6. FAQ BASE Table (Dynamic Knowledge Base from Human Answers)
 CREATE TABLE IF NOT EXISTS faq_base (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -108,14 +112,53 @@ CREATE TABLE IF NOT EXISTS faq_base (
 CREATE TABLE IF NOT EXISTS failed_webhooks_dlq (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
-    channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'instagram', 'meta_lead_ads')),
+    channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'instagram', 'meta_lead_ads', 'google_lead_ads', 'system')),
     payload JSONB NOT NULL,
     attempts INTEGER DEFAULT 1 NOT NULL,
     last_error TEXT,
-    status TEXT DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'retried', 'abandoned')),
+    diagnostic_tag TEXT,
+    stack_trace TEXT,
+    error_signature TEXT,
+    severity TEXT CHECK (severity IN ('P0', 'P1', 'P2')),
+    status TEXT DEFAULT 'pending' NOT NULL CHECK (status IN ('pending', 'retried', 'abandoned', 'failed_permanent')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+-- 12. SYSTEM INCIDENTS Table (SRE & Auto-Heal Incident Tracker)
+CREATE TABLE IF NOT EXISTS system_incidents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
+    severity TEXT NOT NULL CHECK (severity IN ('P0', 'P1', 'P2')),
+    component TEXT NOT NULL,
+    error_signature TEXT NOT NULL,
+    stack_trace TEXT,
+    root_cause TEXT NOT NULL,
+    suggested_fix TEXT NOT NULL,
+    auto_healed BOOLEAN DEFAULT false NOT NULL,
+    status TEXT DEFAULT 'open' NOT NULL CHECK (status IN ('open', 'investigating', 'resolved', 'auto_healed')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    resolved_at TIMESTAMP WITH TIME ZONE
+);
+
+-- 13. AD PERFORMANCE LEARNINGS Table (Growth Ads Agent Continuous Learning)
+CREATE TABLE IF NOT EXISTS ad_performance_learnings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
+    utm_source TEXT NOT NULL,
+    hook_type TEXT NOT NULL, -- e.g. 'roi_comparison', 'pain_point', 'urgency', 'de_clique_a_cliente'
+    headline_used TEXT NOT NULL,
+    description_used TEXT,
+    keywords TEXT[] DEFAULT '{}'::text[] NOT NULL,
+    hooks TEXT[] DEFAULT '{}'::text[] NOT NULL,
+    ctr_percent NUMERIC DEFAULT 0 NOT NULL,
+    cpl_amount NUMERIC DEFAULT 0 NOT NULL,
+    conversion_to_booking_rate NUMERIC DEFAULT 0 NOT NULL,
+    is_winning_variation BOOLEAN DEFAULT false NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ad_learnings_client_source ON ad_performance_learnings(client_id, utm_source);
 
 -- 9. PIX TRANSACTIONS Table
 CREATE TABLE IF NOT EXISTS pix_transactions (
@@ -177,7 +220,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
-CREATE OR REPLACE FUNCTION public.restrict_client_update()
+CREATE OR REPLACE FUNCTION private.restrict_client_update()
 RETURNS trigger AS $$
 BEGIN
   IF (OLD.active_tier IS DISTINCT FROM NEW.active_tier OR OLD.slug IS DISTINCT FROM NEW.slug) THEN
@@ -189,12 +232,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Revoke default public execution rights to prevent RPC access
-REVOKE EXECUTE ON FUNCTION public.restrict_client_update() FROM public;
+-- Revoke execution rights to prevent RPC API exposure
+REVOKE EXECUTE ON FUNCTION private.restrict_client_update() FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE TRIGGER trg_restrict_client_update
   BEFORE UPDATE ON public.clients
-  FOR EACH ROW EXECUTE FUNCTION public.restrict_client_update();
+  FOR EACH ROW EXECUTE FUNCTION private.restrict_client_update();
 
 -- Profiles Policies
 DROP POLICY IF EXISTS "Allow users to read their own profile" ON user_profiles;
@@ -239,12 +282,26 @@ DROP POLICY IF EXISTS "Allow owners all access to faq_base" ON faq_base;
 CREATE POLICY "Allow owners all access to faq_base" ON faq_base FOR ALL USING (client_id = private.get_user_client_id(auth.uid()));
 DROP POLICY IF EXISTS "Allow admins all access to faq_base" ON faq_base;
 CREATE POLICY "Allow admins all access to faq_base" ON faq_base FOR ALL USING (private.is_admin(auth.uid()));
+ALTER TABLE failed_webhooks_dlq ENABLE ROW LEVEL SECURITY;
+ALTER TABLE system_incidents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ad_performance_learnings ENABLE ROW LEVEL SECURITY;
+
+-- Ad Performance Learnings Policies
+DROP POLICY IF EXISTS "Allow clients access to their ad_performance_learnings" ON ad_performance_learnings;
+CREATE POLICY "Allow clients access to their ad_performance_learnings" ON ad_performance_learnings
+    FOR ALL USING (client_id IS NULL OR client_id = private.get_user_client_id(auth.uid()) OR private.is_admin(auth.uid()));
 
 -- Failed Webhooks DLQ Policies
 DROP POLICY IF EXISTS "Allow owners access to failed_webhooks_dlq" ON failed_webhooks_dlq;
 CREATE POLICY "Allow owners access to failed_webhooks_dlq" ON failed_webhooks_dlq FOR ALL USING (client_id IS NULL OR client_id = private.get_user_client_id(auth.uid()));
 DROP POLICY IF EXISTS "Allow admins all access to failed_webhooks_dlq" ON failed_webhooks_dlq;
 CREATE POLICY "Allow admins all access to failed_webhooks_dlq" ON failed_webhooks_dlq FOR ALL USING (private.is_admin(auth.uid()));
+
+-- System Incidents Policies
+DROP POLICY IF EXISTS "Allow owners access to system_incidents" ON system_incidents;
+CREATE POLICY "Allow owners access to system_incidents" ON system_incidents FOR ALL USING (client_id IS NULL OR client_id = private.get_user_client_id(auth.uid()));
+DROP POLICY IF EXISTS "Allow admins all access to system_incidents" ON system_incidents;
+CREATE POLICY "Allow admins all access to system_incidents" ON system_incidents FOR ALL USING (private.is_admin(auth.uid()));
 
 -- PIX Transactions Policies
 DROP POLICY IF EXISTS "Allow owners all access to pix_transactions" ON pix_transactions;
@@ -302,7 +359,7 @@ DROP POLICY IF EXISTS "Allow admins all access to broadcast_items" ON broadcast_
 CREATE POLICY "Allow admins all access to broadcast_items" ON broadcast_items FOR ALL USING (private.is_admin(auth.uid()));
 
 -- Trigger to automatically create a profile in public.user_profiles when a user signs up
-CREATE OR REPLACE FUNCTION public.handle_new_user()
+CREATE OR REPLACE FUNCTION private.handle_new_user()
 RETURNS trigger AS $$
 BEGIN
   INSERT INTO public.user_profiles (id, client_id, role)
@@ -311,11 +368,39 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Revoke default public execution rights to prevent RPC access
-REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM public;
+-- Revoke execution rights to prevent RPC API exposure
+REVOKE EXECUTE ON FUNCTION private.handle_new_user() FROM PUBLIC, anon, authenticated;
 
 -- Note: In Supabase, the auth.users table triggers must be created in pg_trigger, or handled carefully.
 -- This statement is kept for schema completeness.
 CREATE OR REPLACE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+  FOR EACH ROW EXECUTE FUNCTION private.handle_new_user();
+
+-- 11. AD BUDGET PACING HISTORY Table (Zelo Growth Engine)
+CREATE TABLE IF NOT EXISTS ad_budget_pacing_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('meta_ads', 'google_ads', 'whatsapp', 'instagram')),
+    previous_share NUMERIC NOT NULL,
+    new_share NUMERIC NOT NULL,
+    efficiency_score NUMERIC NOT NULL,
+    bayesian_factor NUMERIC NOT NULL,
+    pacing_applied BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pacing_history_client_created ON ad_budget_pacing_history(client_id, created_at);
+
+ALTER TABLE ad_budget_pacing_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow clients access to their ad_budget_pacing_history" ON ad_budget_pacing_history;
+CREATE POLICY "Allow clients access to their ad_budget_pacing_history" ON ad_budget_pacing_history
+    FOR ALL USING (client_id = private.get_user_client_id(auth.uid()));
+
+-- Performance Indices for Funnel Analytics & Broadcast Queries
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_client_status ON chat_sessions(client_id, (state->>'status'));
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_last_message ON chat_sessions(client_id, last_message_at DESC);
+
+
+

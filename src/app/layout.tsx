@@ -16,12 +16,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://zelo.ai"),
 
-  title: "ZELO.AI — Automação Inteligente para PMEs",
-  description: "Plataforma de automação com IA para pequenas e médias empresas. Agendamento via WhatsApp, geração de conteúdo visual e landing pages dinâmicas.",
+  title: "Zelo.AI — Atendimento Automático no WhatsApp para Empresas",
+  description: "Responda clientes no WhatsApp em menos de 10 segundos, 24h por dia. A IA qualifica leads e agenda reuniões automaticamente. Sem fidelidade.",
 
   openGraph: {
-    title: "ZELO.AI — Automação Inteligente para PMEs",
-    description: "Plataforma de automação com IA para pequenas e médias empresas. Agendamento via WhatsApp, geração de conteúdo visual e landing pages dinâmicas.",
+    title: "Zelo.AI — Atendimento Automático no WhatsApp para Empresas",
+    description: "Responda clientes no WhatsApp em menos de 10 segundos, 24h por dia. A IA qualifica leads e agenda reuniões automaticamente. Sem fidelidade.",
     url: "https://zelo.ai",
     siteName: "Zelo.AI",
     locale: "pt_BR",
@@ -31,15 +31,15 @@ export const metadata: Metadata = {
         url: "/og-image.png?v=1",
         width: 1200,
         height: 630,
-        alt: "ZELO.AI — Automação Comercial e Atendimento no WhatsApp para PMEs",
+        alt: "Zelo.AI — Atendimento Automático no WhatsApp para Empresas",
       },
     ],
   },
 
   twitter: {
     card: "summary_large_image",
-    title: "ZELO.AI — Automação Inteligente para PMEs",
-    description: "Plataforma de automação com IA para pequenas e médias empresas.",
+    title: "Zelo.AI — Atendimento Automático no WhatsApp para Empresas",
+    description: "Responda clientes no WhatsApp em menos de 10 segundos, 24h por dia. IA que qualifica e agenda reuniões.",
     images: ["/og-image.png?v=1"],
   },
 };

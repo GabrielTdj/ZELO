@@ -15,7 +15,8 @@
     "audit:visual": "node tests/visual-audit.js",
     "preflight": "tsx scripts/preflight-check.ts",
     "test:unit": "playwright test tests/unit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "benchmark": "tsx evals/qualifier-benchmark.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

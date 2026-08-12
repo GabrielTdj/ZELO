@@ -50,8 +50,8 @@ export async function POST(req: NextRequest) {
       }
 
       // Insert campaign items
-      const itemsToInsert = contacts.map((c: any) => {
-        const rawPhone = c.phone || c.telefone || c.whatsapp || '';
+      const itemsToInsert = contacts.map((c: Record<string, unknown>) => {
+        const rawPhone = String(c.phone || c.telefone || c.whatsapp || '');
         const phone = normalizePhoneNumber(rawPhone) || rawPhone;
         
         // Build variables JSON object from non-phone properties

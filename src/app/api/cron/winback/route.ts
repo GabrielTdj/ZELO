@@ -18,13 +18,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado. Cabeçalho Authorization inválido.' }, { status: 401 });
     }
 
-    // 1. Calculate 48-hour threshold for stagnant leads
-    const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+    // 1. Calculate 14-day threshold for stagnant leads without appointment
+    const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
 
-    // 2. Fetch all chat sessions with client relation
+    // 2. Fetch non-opted-out chat sessions with client relation
     const { data: sessions, error: sessionsErr } = await supabaseAdmin
       .from('chat_sessions')
-      .select('*, clients(*)');
+      .select('*, clients(*)')
+      .eq('opted_out', false);
 
     if (sessionsErr) {
       console.error('[Win-Back Cron] Error fetching chat sessions:', sessionsErr);
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ message: 'No chat sessions found for win-back.' }, { status: 200 });
     }
 
-    // 3. Fetch calendar events to identify no-shows or cancellations
+    // 3. Fetch calendar events to identify active bookings, no-shows or cancellations
     const { data: events } = await supabaseAdmin
       .from('calendar_events')
       .select('*');
@@ -46,22 +47,31 @@ export async function GET(request: NextRequest) {
       const client = session.clients;
       if (!client) continue;
 
+      // Strict LGPD Guard check
+      if (session.opted_out) continue;
+
       // Skip already processed sessions to enforce idempotency and avoid duplicate dispatches
       if (session.winback_status === 'winback_sent' || session.state?.status === 'winback_sent') {
         continue;
       }
 
-      // Check if session phone matches a calendar event with status no_show or cancelled
+      // Check if session phone matches calendar events for this client
       const sessionEvents = (events || []).filter(
         (e: any) => e.client_id === session.client_id && e.lead_phone === session.lead_phone
       );
 
+      // Exclude leads with an active scheduled appointment
+      const activeScheduled = sessionEvents.find((e: any) => e.status === 'scheduled');
+      if (activeScheduled) {
+        continue;
+      }
+
       const noShowEvent = sessionEvents.find((e: any) => e.status === 'no_show');
       const cancelledEvent = sessionEvents.find((e: any) => e.status === 'cancelled');
 
-      // Check if conversation is stagnant (>48h without response)
+      // Check if conversation is stagnant (>14 days without response)
       const lastMessageTime = new Date(session.last_message_at || session.updated_at || 0).toISOString();
-      const isStagnant = lastMessageTime < fortyEightHoursAgo && session.state?.status !== 'completed';
+      const isStagnant = lastMessageTime < fourteenDaysAgo && session.state?.status !== 'completed';
 
       let winbackReason = '';
       if (noShowEvent) {
@@ -69,7 +79,7 @@ export async function GET(request: NextRequest) {
       } else if (cancelledEvent) {
         winbackReason = 'cancelled';
       } else if (isStagnant) {
-        winbackReason = 'stagnant_48h';
+        winbackReason = 'stagnant_14d';
       } else {
         // Does not qualify for winback
         continue;
@@ -148,8 +158,9 @@ Retorne estritamente um JSON no formato:
         }
       }
 
-      // 5. Dispatch message via Evolution API
+      // 5. Dispatch message via Evolution API with broadcast pacing delay (AGENTS.md §3)
       console.log(`[Win-Back Cron] Sending WhatsApp message to ${session.lead_phone} (${winbackReason}): "${winbackMsg}"`);
+      await new Promise((res) => setTimeout(res, 2500));
       await sendWhatsAppText(session.lead_phone, winbackMsg);
 
       // Extract lost reason / objection metrics for Knowledge Lock-in reporting

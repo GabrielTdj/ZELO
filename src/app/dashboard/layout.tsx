@@ -6,8 +6,13 @@ import { supabase } from '@/lib/supabase';
 import { checkAuthSession } from '@/lib/auth';
 import Link from 'next/link';
 import { 
-  AlertTriangle,
-  ArrowLeft
+  Building2,
+  Sparkles,
+  Shield,
+  LogOut,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2
 } from 'lucide-react';
 
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
@@ -110,22 +115,105 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   if (clients.length === 0) {
     const isUserAdmin = userProfile?.role === 'admin';
     return (
-      <div className="min-h-screen bg-[var(--bg-primary)] flex flex-col items-center justify-center text-[var(--fg-primary)] p-6 transition-colors">
-        <AlertTriangle className="w-12 h-12 text-amber-500 mb-4" />
-        <h2 className="text-2xl font-bold mb-2 font-display text-[var(--fg-primary)]">
-          {isUserAdmin ? 'Nenhum Inquilino Encontrado' : 'Bem-vindo ao Zelo.AI!'}
-        </h2>
-        <p className="mb-6 max-w-sm text-center text-xs text-[var(--fg-secondary)] font-sans">
-          {isUserAdmin 
-            ? 'Por favor, acesse o portal administrativo para registrar seu primeiro cliente ou inquilino.' 
-            : 'Configure a sua empresa e ative o seu robô comercial de qualificação IA agora mesmo.'}
-        </p>
-        <Link 
-          href={isUserAdmin ? '/admin' : '/dashboard/onboarding'} 
-          className="btn btn-primary rounded-full px-6 py-3 text-xs font-bold font-display"
-        >
-          {isUserAdmin ? 'Ir para Admin Portal' : 'Iniciar Configuração da Empresa'}
-        </Link>
+      <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--fg-primary)] flex flex-col transition-colors duration-300">
+        {/* Top bar minimalista com marca */}
+        <header className="border-b border-zinc-200 dark:border-zinc-800/80 px-6 py-4 flex items-center justify-between bg-white/50 dark:bg-zinc-950/50 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-display font-extrabold text-zinc-950 text-sm shadow-sm">
+              Z
+            </div>
+            <span className="font-display font-bold text-base text-[var(--fg-primary)] tracking-tight">
+              Zelo.AI
+            </span>
+          </div>
+          <button 
+            onClick={handleSignOut} 
+            className="flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors px-3 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair</span>
+          </button>
+        </header>
+
+        {/* Central Card Hub */}
+        <main className="flex-grow flex items-center justify-center p-6">
+          <div className="w-full max-w-md p-8 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-xl backdrop-blur-xl space-y-6 text-center">
+            
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 flex items-center justify-center mx-auto shadow-sm">
+              {isUserAdmin ? <Shield className="w-7 h-7" /> : <Sparkles className="w-7 h-7" />}
+            </div>
+
+            <div className="space-y-2">
+              <h2 className="text-2xl font-extrabold font-display text-[var(--fg-primary)] tracking-tight">
+                {isUserAdmin ? 'Nenhuma Empresa Cadastrada' : 'Bem-vindo ao Zelo.AI!'}
+              </h2>
+              <p className="text-xs text-[var(--fg-secondary)] font-sans leading-relaxed">
+                {isUserAdmin 
+                  ? 'Você está autenticado como Administrador, mas ainda não há empresas registradas no ecossistema.' 
+                  : 'Sua conta foi criada com sucesso! Agora só falta cadastrar sua empresa para ativar seu robô comercial de qualificação por IA.'}
+              </p>
+            </div>
+
+            {!isUserAdmin && (
+              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/60 dark:border-zinc-800/60 text-left space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Qualificação de leads 24/7 no WhatsApp</span>
+                </div>
+                <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Agendamento e sincronização automática</span>
+                </div>
+                <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Dashboard executivo em tempo real</span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-2">
+              {isUserAdmin ? (
+                <>
+                  <Link 
+                    href="/dashboard/onboarding" 
+                    className="w-full btn btn-primary flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold text-xs font-display shadow-md transition-all hover:scale-[1.01]"
+                  >
+                    <Building2 className="w-4 h-4" />
+                    <span>Cadastrar Nova Empresa</span>
+                    <ArrowRight className="w-4 h-4 ml-auto" />
+                  </Link>
+                  <Link 
+                    href="/admin" 
+                    className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold text-xs font-display bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
+                  >
+                    <Shield className="w-4 h-4 text-emerald-500" />
+                    <span>Ir para o Portal de Governança Admin</span>
+                  </Link>
+                </>
+              ) : (
+                <Link 
+                  href="/dashboard/onboarding" 
+                  className="w-full btn btn-primary flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold text-xs font-display shadow-md transition-all hover:scale-[1.01]"
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>Iniciar Configuração da Empresa</span>
+                  <ArrowRight className="w-4 h-4 ml-auto" />
+                </Link>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/50">
+              <button 
+                onClick={handleSignOut} 
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Entrou na conta errada? Sair ou alternar de conta</span>
+              </button>
+            </div>
+
+          </div>
+        </main>
       </div>
     );
   }
@@ -183,7 +271,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         )}
         {children}
-        <ZeloCopilotWidget />
+        <ZeloCopilotWidget currentLocale={locale} />
       </div>
     </div>
   );

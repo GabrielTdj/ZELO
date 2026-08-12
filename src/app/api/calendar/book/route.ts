@@ -3,6 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { createCalendarEvent } from '@/lib/google-calendar';
 import { createRateLimiter, sanitizePromptInput } from '@/lib/security';
 
+export const dynamic = 'force-dynamic';
+
 const bookingLimiter = createRateLimiter(10, 60_000); // 10 requests per minute per IP
 
 export async function POST(request: NextRequest) {

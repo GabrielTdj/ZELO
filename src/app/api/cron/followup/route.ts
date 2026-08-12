@@ -14,9 +14,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado. Cabeçalho Authorization inválido.' }, { status: 401 });
     }
 
-    // 1. Fetch sessions where the last message was from the user, inactive for over 2 hours, and no follow-up sent yet
+    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
+    // 1. Auto-resume human escalated sessions idle for >15 minutes
+    const { data: escalatedSessions } = await supabaseAdmin
+      .from('chat_sessions')
+      .select('*, clients(*)')
+      .lt('last_message_at', fifteenMinutesAgo);
+
+    const autoResumed: any[] = [];
+    if (escalatedSessions && escalatedSessions.length > 0) {
+      for (const sess of escalatedSessions) {
+        if (sess.state?.status === 'escalated') {
+          console.log(`[Follow-up Cron] 15m threshold reached for escalated session ${sess.id}. Auto-resuming bot.`);
+          const updatedState = { ...sess.state, status: 'qualifying' };
+          await supabaseAdmin
+            .from('chat_sessions')
+            .update({
+              state: updatedState,
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', sess.id);
+
+          autoResumed.push({ sessionId: sess.id, phone: sess.lead_phone });
+        }
+      }
+    }
+
+    // 2. Fetch sessions where the last message was from the user, inactive for over 2 hours, and no follow-up sent yet
     const { data: sessions, error } = await supabaseAdmin
       .from('chat_sessions')
       .select('*, clients(*)')
@@ -122,6 +148,8 @@ Retorne estritamente um JSON no formato:
 
     return NextResponse.json({
       success: true,
+      autoResumedCount: autoResumed.length,
+      autoResumed,
       processedCount: processed.length,
       processed
     }, { status: 200 });

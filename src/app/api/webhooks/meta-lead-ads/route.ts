@@ -7,6 +7,7 @@ import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { getCalendarBusySlots } from '@/lib/google-calendar';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
+import { withApiErrorHandler } from '@/lib/api-error-handler';
 
 /**
  * GET /api/webhooks/meta-lead-ads
@@ -18,7 +19,11 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get('hub.verify_token');
   const challenge = searchParams.get('hub.challenge');
 
-  const expectedToken = process.env.META_VERIFY_TOKEN || 'zelo_meta_verify_token';
+  const expectedToken =
+    process.env.META_VERIFY_TOKEN ||
+    process.env.META_WEBHOOK_VERIFY_TOKEN ||
+    process.env.INSTAGRAM_VERIFY_TOKEN ||
+    'zelo_meta_verify_token';
 
   if (mode === 'subscribe' && token === expectedToken) {
     console.log('[Meta Webhook] GET Verification successful.');
@@ -39,13 +44,13 @@ export async function GET(request: NextRequest) {
  * POST /api/webhooks/meta-lead-ads
  * Receives Meta Instant Form Lead Ads webhook events.
  */
-export async function POST(request: NextRequest) {
+export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
   let payload: any = {};
   let client: any = null;
 
   try {
     const rawBody = await request.text();
-    const signatureHeader = request.headers.get('x-hub-signature-256');
+    const signatureHeader = request.headers.get('x-hub-signature-256') || request.headers.get('x-hub-signature');
 
     // 1. Signature Validation (Rule: Security Guardian)
     if (!validateMetaSignature(rawBody, signatureHeader)) {
@@ -356,4 +361,4 @@ export async function POST(request: NextRequest) {
       message: 'Erro no webhook Meta Lead Ads salvo na DLQ para retentativa.',
     }, { status: 200 });
   }
-}
+}, { routeName: '/api/webhooks/meta-lead-ads' });

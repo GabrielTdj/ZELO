@@ -246,7 +246,7 @@ export default function AdminPage() {
               Superadmin <span className="bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500 bg-clip-text text-transparent">Platform Center</span>
             </h1>
             <p className="text-xs text-[var(--fg-secondary)] max-w-2xl font-sans">
-              Painel central de governança multi-inquilino, atribuição de recursos, gestão de licenças e observabilidade do ecossistema Zelo.AI.
+              Painel central de governança multi-empresa, atribuição de recursos, gestão de licenças e observabilidade do ecossistema Zelo.AI.
             </p>
           </div>
 
@@ -264,7 +264,7 @@ export default function AdminPage() {
               className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap shadow-lg shadow-emerald-500/20"
             >
               <Plus className="w-4 h-4" />
-              <span>Criar Novo Inquilino</span>
+              <span>Criar Nova Empresa</span>
             </button>
           </div>
         </RevealOnScroll>
@@ -272,12 +272,12 @@ export default function AdminPage() {
         <RevealOnScroll className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bento-card space-y-2">
             <div className="flex items-center justify-between text-[var(--fg-secondary)]">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider">Inquilinos Totais</span>
+              <span className="text-xs font-mono font-bold uppercase tracking-wider">Empresas Totais</span>
               <Users className="w-4 h-4 text-emerald-500" />
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-extrabold font-display text-[var(--fg-primary)]">
-                <AnimatedCounter value={clients.length} />
+                <AnimatedCounter target={clients.length} />
               </span>
               <span className="text-[11px] font-mono text-emerald-500 font-bold bg-emerald-500/10 px-2 py-0.5 rounded">
                 Ativos
@@ -338,7 +338,7 @@ export default function AdminPage() {
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold font-display text-white">Cadastrar Novo Inquilino Zelo.AI</h3>
+                  <h3 className="text-lg font-bold font-display text-white">Cadastrar Nova Empresa Zelo.AI</h3>
                   <p className="text-xs text-zinc-400">Adicione uma nova empresa cliente com permissões e planos isolados</p>
                 </div>
               </div>
@@ -452,7 +452,7 @@ export default function AdminPage() {
                   disabled={submitting}
                   className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap"
                 >
-                  {submitting ? 'Salvando...' : 'Salvar e Cadastrar Inquilino'}
+                  {submitting ? 'Salvando...' : 'Salvar e Cadastrar Empresa'}
                 </button>
               </div>
             </form>
@@ -462,7 +462,7 @@ export default function AdminPage() {
         <RevealOnScroll className="space-y-6">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold font-display text-[var(--fg-primary)] flex items-center gap-2">
-              Inquilinos Registrados 
+              Empresas Registradas 
               <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                 {clients.length}
               </span>
@@ -474,9 +474,9 @@ export default function AdminPage() {
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500">
                 <Layers className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-bold font-display text-[var(--fg-primary)]">Nenhum inquilino cadastrado no banco de dados</h3>
+              <h3 className="text-lg font-bold font-display text-[var(--fg-primary)]">Nenhuma empresa cadastrada no banco de dados</h3>
               <p className="text-xs text-[var(--fg-secondary)] max-w-md font-sans">
-                Você pode semear um cliente fictício para testes imediatos ou cadastrar uma empresa real manualmente.
+                Você pode semear uma empresa fictícia para testes imediatos ou cadastrar uma empresa real manualmente.
               </p>
 
               <div className="flex items-center gap-3 pt-2">
@@ -493,7 +493,7 @@ export default function AdminPage() {
                   className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
-                  Criar Primeiro Inquilino
+                  Criar Primeira Empresa
                 </button>
               </div>
             </div>

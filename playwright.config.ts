@@ -44,6 +44,7 @@ export default defineConfig({
     timeout: 120000,
     env: {
       ...process.env,
+      NODE_OPTIONS: '--max-old-space-size=4096',
       NEXT_PUBLIC_SUPABASE_URL: process.env.REAL_DB ? process.env.NEXT_PUBLIC_SUPABASE_URL : 'https://placeholder-supabase-url.supabase.co',
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.REAL_DB ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY : 'placeholder-anon-key',
       SUPABASE_SERVICE_ROLE_KEY: process.env.REAL_DB ? process.env.SUPABASE_SERVICE_ROLE_KEY : 'placeholder-service-role-key',
