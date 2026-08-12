@@ -61,8 +61,8 @@ export default function ZeloLogo({
       {/* Impeccable Brand Typography */}
       {showText && (
         <span className={`font-display font-bold tracking-tight ${currentSize.text} whitespace-nowrap`}>
-          <span className="text-zinc-100">ZELO</span>
-          <span className="text-zinc-400 font-normal">.AI</span>
+          <span className="text-zinc-900 dark:text-zinc-100">ZELO</span>
+          <span className="text-emerald-500 font-extrabold">.AI</span>
         </span>
       )}
     </div>
