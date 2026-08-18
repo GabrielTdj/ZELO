@@ -72,7 +72,7 @@ test.describe('Self-Healing DLQ & Auto-Recovery Worker (/api/cron/dlq-retry)', (
         status: 'pending',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      });
+      } as any);
 
     const req = new NextRequest('http://127.0.0.1:3000/api/cron/dlq-retry', {
       method: 'POST',

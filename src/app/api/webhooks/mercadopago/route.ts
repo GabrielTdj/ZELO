@@ -4,8 +4,52 @@ import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { validateWebhookSecret } from '@/lib/security';
 import { processPaymentApproved, processPaymentFailed } from '@/lib/fiscal-subscription-agent';
 import { saveWebhookToDlq } from '@/lib/dlq';
+import { notifyAdmin } from '@/lib/admin-notifier';
+import { withApiErrorHandler } from '@/lib/api-error-handler';
 
-export async function POST(req: NextRequest) {
+export interface MercadoPagoWebhookPayload {
+  type?: string;
+  action?: string;
+  id?: string;
+  status?: string;
+  status_detail?: string;
+  transaction_amount?: number;
+  currency_code?: string;
+  currency_id?: string;
+  external_reference?: string;
+  data?: {
+    id?: string;
+    status?: string;
+    transaction_amount?: number;
+    currency_id?: string;
+    metadata?: {
+      tier?: string;
+    };
+  };
+  metadata?: {
+    tier?: string;
+    phone?: string;
+    client_id?: string;
+    email?: string;
+    name?: string;
+    tax_id?: string;
+  };
+  payer?: {
+    email?: string;
+    first_name?: string;
+    last_name?: string;
+    phone?: {
+      number?: string;
+    };
+    identification?: {
+      number?: string;
+    };
+  };
+  [key: string]: unknown;
+}
+
+export const POST = withApiErrorHandler(async function POST(req: NextRequest) {
+  let body: MercadoPagoWebhookPayload = {};
   try {
     const secretToValidate = process.env.MERCADOPAGO_WEBHOOK_SECRET;
 
@@ -14,7 +58,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized webhook call' }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    body = (await req.json().catch(() => ({}))) as MercadoPagoWebhookPayload;
     const { searchParams } = new URL(req.url);
 
     // Mercado Pago IPN sends type/action in payload or query params
@@ -122,9 +166,18 @@ export async function POST(req: NextRequest) {
     console.error('[Mercado Pago Webhook] Internal Error:', error);
 
     await saveWebhookToDlq({
-      channel: 'whatsapp',
-      payload: { error: error instanceof Error ? error.message : String(error) },
+      channel: 'mercadopago',
+      payload: body,
       error,
+    });
+
+    void notifyAdmin({
+      clientName: 'Mercado Pago',
+      leadName: 'Transação Mercado Pago',
+      leadPhone: '+5511999999999',
+      channel: 'mercadopago',
+      reason: `Falha no webhook Mercado Pago: ${error instanceof Error ? error.message : String(error)}`,
+      triggerReason: 'escalated',
     });
 
     return NextResponse.json(
@@ -132,5 +185,5 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
-}
+}, { channel: 'mercadopago', routeName: '/api/webhooks/mercadopago' });
 

@@ -43,6 +43,14 @@ test.describe('Cross-Feature Integration Flow', () => {
     expect(['completed', 'confirming']).toContain(body.status);
     expect(body.reply).toMatch(/agendei|confirmado|book|cita|horário|perfeito/i);
 
+    // If status is confirming, provide lead email to finalize booking
+    if (body.status === 'confirming') {
+      res = await request.post('/api/whatsapp/simulate', {
+        data: { clientId, leadPhone, messageText: 'roberta.ramos@email.com' }
+      });
+      body = await res.json();
+      expect(body.status).toBe('completed');
+    }
 
     // 6. Assert booking is stored in calendar_events table in mock DB
     const dbRes = await request.get('/api/mock-db?table=calendar_events');
@@ -93,7 +101,10 @@ test.describe('Cross-Feature Integration Flow', () => {
     };
 
     const webhookRes = await request.post(`/api/whatsapp/webhook?slug=${slug}`, {
-      data: payload
+      data: payload,
+      headers: {
+        'x-evolution-secret': process.env.EVOLUTION_WEBHOOK_SECRET || 'zelo_evolution_secret_123'
+      }
     });
     expect(webhookRes.status()).toBe(200);
 
@@ -204,7 +215,10 @@ test.describe('Cross-Feature Integration Flow', () => {
     });
 
     // 2. Trigger report cron
-    const res = await request.get('/api/cron/report');
+    const cronSecret = process.env.CRON_SECRET || 'zelo_cron_secret_valida_123';
+    const res = await request.get('/api/cron/report', {
+      headers: { 'Authorization': `Bearer ${cronSecret}` }
+    });
     expect(res.status()).toBe(200);
 
     const body = await res.json();

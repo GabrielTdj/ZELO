@@ -86,7 +86,7 @@ export async function processCampaignDispatch(params: {
         if (!success) {
           sendError = 'Falha no envio pela Evolution API (Servidor indisponível ou rejeitado).';
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         sendError = err instanceof Error ? err.message : String(err);
       }
     }

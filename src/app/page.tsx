@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
   CheckCircle2, ShieldCheck, Zap, 
-  ArrowRight
+  ArrowRight, Users, Smartphone, Globe, BarChart3, Plus
 } from 'lucide-react';
 import Navbar from '@/components/navbar';
 import RevealOnScroll from '@/components/RevealOnScroll';
@@ -18,6 +18,8 @@ import ProblemAgitationSection from '@/components/ProblemAgitationSection';
 import TestimonialsSection from '@/components/TestimonialsSection';
 import FaqSection from '@/components/FaqSection';
 import FinalCtaSection from '@/components/FinalCtaSection';
+import JsonLd from '@/components/JsonLd';
+import { generateFaqSchema } from '@/lib/seo';
 
 export default function ExecutiveHomePage() {
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
@@ -33,16 +35,28 @@ export default function ExecutiveHomePage() {
 
   const dict = getDictionary(locale);
 
+  const homeFaqs = [
+    { question: dict.faq?.q1 || 'É difícil de configurar?', answer: dict.faq?.a1 || 'Não. Você escaneia o QR Code do WhatsApp e em menos de 5 minutos já está funcionando.' },
+    { question: dict.faq?.q2 || 'Meus clientes vão perceber que é um robô?', answer: dict.faq?.a2 || 'A IA do Zelo conversa de forma natural, no tom de voz da sua marca.' },
+    { question: dict.faq?.q3 || 'Funciona para o meu tipo de negócio?', answer: dict.faq?.a3 || 'Sim. O Zelo funciona para qualquer negócio de serviço que receba clientes pelo WhatsApp.' },
+    { question: dict.faq?.q4 || 'Posso continuar atendendo manualmente?', answer: dict.faq?.a4 || 'Sim. O Zelo opera em modo híbrido e pausa automaticamente quando você assume.' },
+    { question: dict.faq?.q5 || 'E se eu quiser cancelar?', answer: dict.faq?.a5 || 'Sem fidelidade e sem multa. Você cancela quando quiser direto no painel.' },
+    { question: dict.faq?.q6 || 'A IA vai substituir minha equipe?', answer: dict.faq?.a6 || 'Não. O Zelo cuida do trabalho repetitivo para liberar sua equipe.' },
+  ];
+
   return (
-    <div className="min-h-screen relative overflow-hidden flex flex-col bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-emerald-500/30 selection:text-white transition-colors duration-300 pb-16 md:pb-0">
+    <div className="min-h-screen relative overflow-hidden flex flex-col bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100 font-sans selection:bg-emerald-500/30 selection:text-white transition-colors duration-300 pb-28 md:pb-0">
       {/* Spatial Canvas Grid Background */}
       <ZeloThemeBackground />
+      <JsonLd data={generateFaqSchema(homeFaqs)} />
 
       {/* 1. Navbar — Floating Pill Navigation Dock */}
       <Navbar currentLocale={locale} onChangeLocale={setLocale} />
 
-      {/* 2. Hero — Outcome-driven headline, CTA, product visual */}
-      <HomeHero locale={locale} />
+      {/* Main Content Landmark */}
+      <main id="main-content" className="flex-1 flex flex-col">
+        {/* 2. Hero — Outcome-driven headline, CTA, product visual */}
+        <HomeHero locale={locale} />
 
       {/* 3. Problema — Agitate the pain (PAS Framework) */}
       <ProblemAgitationSection locale={locale} />
@@ -150,7 +164,7 @@ export default function ExecutiveHomePage() {
             <div className="bento-card space-y-6 flex flex-col justify-between hover:border-emerald-500 transition-colors shadow-sm">
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">Negócios Locais &amp; Autônomos</span>
+                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">{dict.planFeatures?.basic?.audienceBadge || 'Negócios Locais'}</span>
                   <h3 className="text-2xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">{dict.plans.basicTitle}</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.plans.basicDesc}</p>
                 </div>
@@ -163,23 +177,23 @@ export default function ExecutiveHomePage() {
                 <ul className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Atendente no WhatsApp + Instagram</strong> (resposta em &lt;10s)</span>
+                    <span>{dict.planFeatures?.basic?.f1}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Responde dúvidas sobre serviços e preços 24/7</span>
+                    <span>{dict.planFeatures?.basic?.f2}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Agendamento automático</strong> no Google Calendar</span>
+                    <span>{dict.planFeatures?.basic?.f3}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Filtra compradores reais de curiosos</span>
+                    <span>{dict.planFeatures?.basic?.f4}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>300 atendimentos</strong>/mês</span>
+                    <span>{dict.planFeatures?.basic?.f5}</span>
                   </li>
                 </ul>
               </div>
@@ -193,48 +207,50 @@ export default function ExecutiveHomePage() {
             </div>
 
             {/* Plan Crescimento (Recomendado) */}
-            <div className="bento-card border-2 border-emerald-500 bg-zinc-900 text-white space-y-6 flex flex-col justify-between relative shadow-xl hover:border-emerald-400 transition-colors">
+            <div className="bento-card border-2 border-emerald-500 space-y-6 flex flex-col justify-between relative shadow-xl hover:border-emerald-400 transition-colors">
               <div className="absolute -top-3.5 right-6 px-3.5 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-500 text-zinc-950 uppercase tracking-widest shadow-md">
                 {dict.plans.recommended}
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-mono text-emerald-400 font-bold uppercase">Empresas em Expansão</span>
-                  <h3 className="text-2xl font-bold font-display text-white tracking-tight">{dict.plans.intermediateTitle}</h3>
-                  <p className="text-xs text-zinc-400">{dict.plans.intermediateDesc}</p>
+                  <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold uppercase">{dict.planFeatures?.intermediate?.audienceBadge || 'Empresas em Expansão'}</span>
+                  <h3 className="text-2xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">{dict.plans.intermediateTitle}</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.plans.intermediateDesc}</p>
                 </div>
 
                 <div className="pt-2">
-                  <span className="text-4xl font-black font-mono text-emerald-400">{dict.plans.intermediatePrice}</span>
-                  <span className="text-xs text-zinc-400">{dict.plans.perMonth}</span>
+                  <span className="text-4xl font-black font-mono text-emerald-600 dark:text-emerald-400">{dict.plans.intermediatePrice}</span>
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">{dict.plans.perMonth}</span>
                 </div>
 
-                <ul className="space-y-3 pt-4 border-t border-zinc-800 text-xs text-zinc-300 font-sans">
+                <ul className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Tudo do Plano Essencial</strong></span>
+                    <span><strong>{dict.planFeatures?.intermediate?.f1}</strong></span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Captura instantânea de leads Meta Ads em &lt;5s</span>
+                    <span>{dict.planFeatures?.intermediate?.f2}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Criador de Posts &amp; Carrosséis</strong> em 1 clique</span>
+                    <span>{dict.planFeatures?.intermediate?.f3}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Gerador de textos para anúncios com IA</span>
+                    <span>{dict.planFeatures?.intermediate?.f4}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Painel de ROI real</strong> por anúncio</span>
+                    <span>{dict.planFeatures?.intermediate?.f5}</span>
                   </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>1.500 atendimentos</strong>/mês</span>
-                  </li>
+                  {dict.planFeatures?.intermediate?.f6 && (
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <span>{dict.planFeatures?.intermediate?.f6}</span>
+                    </li>
+                  )}
                 </ul>
               </div>
 
@@ -250,7 +266,7 @@ export default function ExecutiveHomePage() {
             <div className="bento-card space-y-6 flex flex-col justify-between hover:border-emerald-500 transition-colors shadow-sm">
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">Empresas Alto Ticket &amp; Clínicas</span>
+                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">{dict.planFeatures?.premium?.audienceBadge || 'Alto Ticket'}</span>
                   <h3 className="text-2xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">{dict.plans.premiumTitle}</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.plans.premiumDesc}</p>
                 </div>
@@ -263,23 +279,23 @@ export default function ExecutiveHomePage() {
                 <ul className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Tudo do Plano Crescimento</strong></span>
+                    <span><strong>{dict.planFeatures?.premium?.f1}</strong></span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Página de Vendas Exclusiva</strong> (/lp/sua-empresa)</span>
+                    <span>{dict.planFeatures?.premium?.f2}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>IA treinada com o <strong>tom de voz exato</strong> da empresa</span>
+                    <span>{dict.planFeatures?.premium?.f3}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Gerente dedicado + Suporte prioritário SLA 1h</span>
+                    <span>{dict.planFeatures?.premium?.f4}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span><strong>Atendimentos ilimitados</strong> (até 10.000 msgs/mês)</span>
+                    <span>{dict.planFeatures?.premium?.f5}</span>
                   </li>
                 </ul>
               </div>
@@ -296,7 +312,7 @@ export default function ExecutiveHomePage() {
             <div className="bento-card space-y-6 flex flex-col justify-between hover:border-emerald-500 transition-colors shadow-sm">
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">Agências &amp; Gestores de Tráfego</span>
+                  <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">{dict.planFeatures?.growth?.audienceBadge || 'Agências'}</span>
                   <h3 className="text-2xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">{dict.plans.growthTitle}</h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.plans.growthDesc}</p>
                 </div>
@@ -309,19 +325,23 @@ export default function ExecutiveHomePage() {
                 <ul className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Gerador de anúncios e textos persuasivos (Meta/Google)</span>
+                    <span>{dict.planFeatures?.growth?.f1}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Relatório de vendas e ROI por anúncio</span>
+                    <span>{dict.planFeatures?.growth?.f2}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Estúdio de carrosséis para redes sociais</span>
+                    <span>{dict.planFeatures?.growth?.f3}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>Conecta com seu site ou landing page</span>
+                    <span>{dict.planFeatures?.growth?.f4}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <span>{dict.planFeatures?.growth?.f5}</span>
                   </li>
                 </ul>
               </div>
@@ -335,23 +355,161 @@ export default function ExecutiveHomePage() {
             </div>
           </div>
 
+          {/* Add-ons & Módulos Extras */}
+          {dict.addons && (
+            <RevealOnScroll direction="up">
+              <div className="space-y-8 pt-6 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="text-center max-w-2xl mx-auto space-y-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-mono font-bold tracking-tight">
+                    <Plus className="w-3 h-3 text-emerald-500" />
+                    <span>{dict.addons.badge}</span>
+                  </div>
+                  <h3 className="text-2xl sm:text-3xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
+                    {dict.addons.title}
+                  </h3>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 font-sans">
+                    {dict.addons.subtitle}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Addon 1: Extra User */}
+                  <div className="bento-card bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 p-5 rounded-2xl flex flex-col justify-between hover:border-emerald-500/50 hover:shadow-md transition-all group">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold font-display text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 transition-colors">
+                          {dict.addons.extraUserTitle}
+                        </h4>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed font-sans">
+                          {dict.addons.extraUserDesc}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-4 mt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400">
+                        {dict.addons.extraUserPrice}
+                      </span>
+                      <Link
+                        href="/checkout?addon=extra_user"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors py-1.5 px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/10 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/30"
+                      >
+                        <span>{dict.addons.addCta}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Addon 2: Extra WhatsApp */}
+                  <div className="bento-card bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 p-5 rounded-2xl flex flex-col justify-between hover:border-emerald-500/50 hover:shadow-md transition-all group">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <Smartphone className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold font-display text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 transition-colors">
+                          {dict.addons.extraWhatsappTitle}
+                        </h4>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed font-sans">
+                          {dict.addons.extraWhatsappDesc}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-4 mt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400">
+                        {dict.addons.extraWhatsappPrice}
+                      </span>
+                      <Link
+                        href="/checkout?addon=extra_whatsapp"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors py-1.5 px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/10 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/30"
+                      >
+                        <span>{dict.addons.addCta}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Addon 3: Landing Page */}
+                  <div className="bento-card bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 p-5 rounded-2xl flex flex-col justify-between hover:border-emerald-500/50 hover:shadow-md transition-all group">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <Globe className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold font-display text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 transition-colors">
+                          {dict.addons.lpAddonTitle}
+                        </h4>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed font-sans">
+                          {dict.addons.lpAddonDesc}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-4 mt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400">
+                        {dict.addons.lpAddonPrice}
+                      </span>
+                      <Link
+                        href="/checkout?addon=lp_addon"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors py-1.5 px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/10 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/30"
+                      >
+                        <span>{dict.addons.addCta}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Addon 4: Traffic & Attribution */}
+                  <div className="bento-card bg-zinc-50/70 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 p-5 rounded-2xl flex flex-col justify-between hover:border-emerald-500/50 hover:shadow-md transition-all group">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <BarChart3 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold font-display text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 transition-colors">
+                          {dict.addons.trafficAddonTitle}
+                        </h4>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed font-sans">
+                          {dict.addons.trafficAddonDesc}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-4 mt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400">
+                        {dict.addons.trafficAddonPrice}
+                      </span>
+                      <Link
+                        href="/checkout?addon=traffic_addon"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors py-1.5 px-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-emerald-500/10 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-500/30"
+                      >
+                        <span>{dict.addons.addCta}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </RevealOnScroll>
+          )}
+
           {/* LGPD Trust Badge — integrado na seção de preços */}
           <RevealOnScroll direction="up">
-            <div className="bento-card bg-zinc-900 text-white border-zinc-800 flex flex-col md:flex-row items-center justify-between gap-6 hover:border-emerald-500 transition-colors shadow-lg">
+            <div className="bento-card flex flex-col md:flex-row items-center justify-between gap-6 hover:border-emerald-500 transition-colors shadow-lg">
               <div className="flex items-start gap-5">
-                <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 shrink-0">
+                <div className="p-4 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 shrink-0">
                   <ShieldCheck className="w-8 h-8 text-emerald-500" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-2xl font-bold font-display text-white tracking-tight">
+                  <h3 className="text-2xl font-bold font-display text-zinc-900 dark:text-zinc-100 tracking-tight">
                     {dict.plans.lgpdTitle}
                   </h3>
-                  <p className="text-sm text-zinc-400 leading-relaxed font-sans max-w-2xl">
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed font-sans max-w-2xl">
                     {dict.plans.lgpdDesc}
                   </p>
                 </div>
               </div>
-              <span className="px-5 py-2.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-400 font-extrabold shrink-0">
+              <span className="px-5 py-2.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/20 text-xs font-mono text-emerald-600 dark:text-emerald-400 font-extrabold shrink-0">
                 {dict.plans.lgpdBadge}
               </span>
             </div>
@@ -364,19 +522,24 @@ export default function ExecutiveHomePage() {
 
       {/* 11. CTA Final — Última oportunidade de conversão */}
       <FinalCtaSection locale={locale} />
+      </main>
 
       {/* Barra Flutuante Mobile (Sticky Mobile CTA Bar) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 p-3 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 shadow-2xl flex items-center justify-between gap-3">
-        <div className="flex flex-col pl-2">
-          <span className="text-[10px] font-mono text-zinc-400 uppercase">{dict.plans.badge}</span>
-          <span className="text-xs font-bold font-mono text-emerald-400">{dict.plans.basicTitle} {dict.plans.basicPrice}{dict.plans.perMonth}</span>
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 p-3.5 px-4 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 shadow-2xl flex items-center justify-between gap-3">
+        <div className="flex flex-col pl-1 min-w-0">
+          <span className="text-[10px] font-mono font-semibold text-zinc-400 uppercase tracking-wider truncate">
+            {locale === 'pt-BR' ? 'SEM FIDELIDADE' : locale === 'en-US' ? 'NO CONTRACT' : 'SIN PERMANENCIA'}
+          </span>
+          <span className="text-xs sm:text-sm font-bold font-mono text-emerald-400">
+            {dict.plans.basicPrice}{dict.plans.perMonth}
+          </span>
         </div>
         <Link
           href="/login?signup=true"
-          className="py-2.5 px-5 rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-600 font-display text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap"
+          className="py-2.5 px-5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-display text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap transition-all active:scale-[0.98]"
         >
           <span>{dict.nav.signup}</span>
-          <ArrowRight className="w-3.5 h-3.5 text-zinc-950" />
+          <ArrowRight className="w-3.5 h-3.5 text-white" />
         </Link>
       </div>
 

@@ -1,3 +1,5 @@
+import { BrandIdentity } from '@/types/brand';
+
 export type ActiveTier = 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
 
 export interface Client {
@@ -5,7 +7,7 @@ export interface Client {
   name: string;
   slug: string;
   logo_url?: string | null;
-  brand_identity?: Record<string, any>;
+  brand_identity?: BrandIdentity | Record<string, unknown>;
   brand_description?: string;
   feedback_rules?: string[];
   active_tier: ActiveTier | string;

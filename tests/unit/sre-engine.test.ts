@@ -78,7 +78,7 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
 
     expect(dlqData).toBeDefined();
     if (dlqData && dlqData.length > 0) {
-      expect(dlqData[0].diagnostic_tag).toBeDefined();
+      expect((dlqData[0] as any).diagnostic_tag).toBeDefined();
     }
   });
 
@@ -98,7 +98,7 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
       suggested_fix: 'Restart Evolution API container or verify network routing',
       auto_healed: false,
       status: 'resolved',
-    });
+    } as any);
 
     // Seed a matching DLQ record
     await supabaseAdmin.from('failed_webhooks_dlq').insert({
@@ -108,7 +108,7 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
       attempts: 1,
       last_error: errorMsg,
       status: 'pending',
-    });
+    } as any);
 
     const res = await runSreInspection();
     expect(res.autoHealedCount).toBeGreaterThanOrEqual(1);

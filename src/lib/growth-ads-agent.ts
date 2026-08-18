@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import { sanitizePromptInput } from '@/lib/security';
 import { callOpenRouterOrGemini, cleanAndParseJson } from '@/lib/ai-agent';
+import { ChatSession, CalendarEvent, AdPerformanceLearning, ChatSessionState } from '@/types/database.types';
 
 export interface FunnelConversionRates {
   impressions_to_clicks: number;
@@ -216,11 +217,11 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
   const safeClientId = sanitizePromptInput(clientId);
 
   // 1. Fetch Client profile
-  const { data: client } = await supabaseAdmin
+  const { data: client } = (await supabaseAdmin
     .from('clients')
     .select('*')
     .eq('id', safeClientId)
-    .single();
+    .single()) as any;
 
   const clientName = client?.name || 'Cliente Zelo.AI';
 
@@ -246,7 +247,7 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
   // Extract accumulated validated hooks and keywords
   const validatedHooks = Array.from(
     new Set(
-      (priorLearnings || []).flatMap((l: any) => l.hooks || [l.hook_type || 'de_clique_a_cliente']).concat([
+      ((priorLearnings || []) as AdPerformanceLearning[]).flatMap((l: AdPerformanceLearning) => l.hooks || [l.hook_type || 'de_clique_a_cliente']).concat([
         'De Clique a Cliente no Calendário',
         'Economize R$ 3.100/mês comparado a Agências',
         'Qualificação em < 5 segundos no WhatsApp',
@@ -257,30 +258,31 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
 
   const validatedKeywords = Array.from(
     new Set(
-      (priorLearnings || []).flatMap((l: any) => l.keywords || []).concat([
+      ((priorLearnings || []) as AdPerformanceLearning[]).flatMap((l: AdPerformanceLearning) => l.keywords || []).concat([
         'agendamento', 'automação', 'roi', 'meta_ads', 'google_ads', 'whatsapp', 'calendário'
       ])
     )
   );
 
   // 4. Calculate Stage Statistics
-  const allSessions = sessions || [];
-  const allEvents = events || [];
+  const allSessions = (sessions || []) as ChatSession[];
+  const allEvents = (events || []) as CalendarEvent[];
 
   const capturedLeadsCount = allSessions.length;
   
   // Count qualified leads (status in 'qualified', 'scheduled', or state.status === 'qualified' | 'scheduled')
-  const qualifiedLeadsCount = allSessions.filter((s: any) => {
-    const status = s.state?.status || s.status;
-    return status === 'qualified' || status === 'scheduled';
+  const qualifiedLeadsCount = allSessions.filter((s: ChatSession) => {
+    const state = (s.state as unknown as ChatSessionState) || {};
+    const status = state.status;
+    return status === 'scheduling' || status === 'confirming' || status === 'completed';
   }).length;
 
   // Count scheduled bookings linked to lead phone numbers in sessions
-  const scheduledBookingsCount = allEvents.filter((ev: any) => ev.status === 'scheduled').length;
+  const scheduledBookingsCount = allEvents.filter((ev: CalendarEvent) => ev.status === 'scheduled').length;
 
   // Clicks & Impressions estimations (based on UTM sessions and standard baseline)
   const totalUtmClicks = Math.max(
-    allSessions.filter((s: any) => s.utm_source || s.fbclid || s.gclid).length,
+    allSessions.filter((s: ChatSession) => s.utm_source || s.fbclid || s.gclid).length,
     capturedLeadsCount
   );
   const estimatedClicks = totalUtmClicks > 0 ? totalUtmClicks : Math.max(capturedLeadsCount * 2, 50);
@@ -336,7 +338,7 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
   // 6. Calculate Top Performing UTMs
   const utmMap: Record<string, { source: string; medium: string; campaign: string; captured: number; booked: number }> = {};
 
-  allSessions.forEach((sess: any) => {
+  allSessions.forEach((sess: ChatSession) => {
     const src = sess.utm_source || 'meta_lead_ads';
     const med = sess.utm_medium || 'cpc';
     const camp = sess.utm_campaign || 'desempenho_geral';
@@ -347,7 +349,7 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
     }
     utmMap[key].captured += 1;
 
-    const isBooked = allEvents.some((ev: any) => ev.lead_phone === sess.lead_phone);
+    const isBooked = allEvents.some((ev: CalendarEvent) => ev.lead_phone === sess.lead_phone);
     if (isBooked) {
       utmMap[key].booked += 1;
     }
@@ -415,7 +417,7 @@ Retorne ESTRITAMENTE um JSON com esta estrutura:
       preferNativeGemini: true,
     });
     if (rawAiResponse) {
-      const parsed = cleanAndParseJson(rawAiResponse);
+      const parsed = cleanAndParseJson<any>(rawAiResponse);
       if (parsed?.headlines?.length >= 3 && parsed?.descriptions?.length >= 2) {
         generatedHeadlines = parsed.headlines.slice(0, 3);
         generatedDescriptions = parsed.descriptions.slice(0, 2);
@@ -449,8 +451,8 @@ Retorne ESTRITAMENTE um JSON com esta estrutura:
     },
     headlines: generatedHeadlines,
     descriptions: generatedDescriptions,
-    hooks_used: Array.from(validatedHooks.slice(0, 4), (h: any) => String(h)),
-    keywords_used: Array.from(validatedKeywords.slice(0, 5), (k: any) => String(k))
+    hooks_used: Array.from(validatedHooks.slice(0, 4), (h: string) => String(h)),
+    keywords_used: Array.from(validatedKeywords.slice(0, 5), (k: string) => String(k))
   };
 
   // 8. Continuous Learning Loop: Register top performing winning copy in `ad_performance_learnings`
@@ -470,9 +472,11 @@ Retorne ESTRITAMENTE um JSON com esta estrutura:
         cpl_amount: Math.round((250 / Math.max(scheduledBookingsCount, 1)) * 10) / 10,
         conversion_to_booking_rate: bookingRate,
         is_winning_variation: true
-      });
+      } as any);
 
-    if (!insertErr) {
+    if (insertErr) {
+      console.warn('Could not insert ad performance learning record:', insertErr);
+    } else {
       learningRegistered = true;
     }
   } catch (err) {
@@ -481,27 +485,36 @@ Retorne ESTRITAMENTE um JSON com esta estrutura:
 
   // 9. Dynamic Risk-Adjusted Budget Allocation Algorithm (Floor & Ceiling + 15% Pacing Limit)
   // 9. Bayesian Regularization & Dynamic Risk-Adjusted Budget Allocation (Floor, Ceiling, 15% Pacing Limit & 48h Lock)
-  const lastPacingAdjustmentAt: string | null = client?.last_pacing_adjustment_at || null;
-  const ltvValue: number = client?.financial_params?.ticket_medio ? Number(client.financial_params.ticket_medio) * 2.5 : 250;
+  const lastPacingAdjustmentAt: string | null = (client as any)?.last_pacing_adjustment_at || null;
+  const ltvValue: number = (client as any)?.financial_params?.ticket_medio ? Number((client as any).financial_params.ticket_medio) * 2.5 : 250;
 
   const channelConfigs = [
     {
       id: 'meta_lead_ads',
       name: 'Meta Lead Ads (Instagram & Facebook)',
       currentShare: 55.0,
-      matches: (s: any) => !s.utm_source || s.utm_source.includes('meta') || s.utm_source.includes('facebook') || Boolean(s.fbclid)
+      matches: (s: ChatSession) => {
+        const src = (s.utm_source || '').toLowerCase();
+        return !s.utm_source || src.includes('meta') || src.includes('facebook') || Boolean(s.fbclid);
+      }
     },
     {
       id: 'google_ads',
       name: 'Google Search Ads',
       currentShare: 35.0,
-      matches: (s: any) => (Boolean(s.utm_source) && (s.utm_source.includes('google') || s.utm_source.includes('search'))) || Boolean(s.gclid)
+      matches: (s: ChatSession) => {
+        const src = (s.utm_source || '').toLowerCase();
+        return (Boolean(s.utm_source) && (src.includes('google') || src.includes('search'))) || Boolean(s.gclid);
+      }
     },
     {
       id: 'instagram_dm',
       name: 'Instagram Direct Automation',
       currentShare: 10.0,
-      matches: (s: any) => s.channel === 'instagram' || (Boolean(s.utm_source) && s.utm_source.includes('instagram'))
+      matches: (s: ChatSession) => {
+        const src = (s.utm_source || '').toLowerCase();
+        return s.channel === 'instagram' || (Boolean(s.utm_source) && src.includes('instagram'));
+      }
     }
   ];
 
@@ -509,12 +522,13 @@ Retorne ESTRITAMENTE um JSON com esta estrutura:
   const bayesianScores = channelConfigs.map((cfg) => {
     const channelSessions = allSessions.filter(cfg.matches);
     const leadsCount = channelSessions.length;
-    const qualifiedCount = channelSessions.filter((s: any) => {
-      const status = s.state?.status || s.status;
-      return status === 'qualified' || status === 'scheduled';
+    const qualifiedCount = channelSessions.filter((s: ChatSession) => {
+      const state = (s.state as unknown as ChatSessionState) || {};
+      const status = state.status;
+      return status === 'scheduling' || status === 'confirming' || status === 'completed';
     }).length;
-    const bookedCount = allEvents.filter((ev: any) =>
-      channelSessions.some((s: any) => s.lead_phone === ev.lead_phone)
+    const bookedCount = allEvents.filter((ev: CalendarEvent) =>
+      channelSessions.some((s: ChatSession) => s.lead_phone === ev.lead_phone)
     ).length;
 
     const qualRate = leadsCount > 0 ? (qualifiedCount / leadsCount) * 100 : 0;

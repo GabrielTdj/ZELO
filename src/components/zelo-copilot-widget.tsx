@@ -222,7 +222,7 @@ export function ZeloCopilotWidget({ currentLocale }: ZeloCopilotWidgetProps) {
               type="submit"
               disabled={loading || !input.trim()}
               className="p-2 rounded-xl bg-gradient-to-r from-emerald-500 to-violet-600 text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity shadow-md shadow-emerald-500/10"
-              title="Enviar mensagem"
+              title={dict.chat?.send || 'Enviar'}
             >
               <Send className="w-3.5 h-3.5" />
             </button>

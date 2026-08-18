@@ -167,9 +167,9 @@ export async function runSreInspection(): Promise<{
     const pendingDlq: DlqRecord[] = dlqEntries || [];
 
     // 2. Fetch existing known solutions from system_incidents
-    const { data: existingIncidents } = await supabaseAdmin
+    const { data: existingIncidents } = (await supabaseAdmin
       .from('system_incidents')
-      .select('*');
+      .select('*')) as any;
 
     const knownIncidentsMap = new Map<string, SystemIncident>();
     if (existingIncidents) {
@@ -212,7 +212,7 @@ export async function runSreInspection(): Promise<{
             severity,
             status: 'retried',
             updated_at: new Date().toISOString(),
-          })
+          } as any)
           .eq('id', record.id);
 
         // Record auto-healed incident in continuous learning loop table
@@ -227,7 +227,7 @@ export async function runSreInspection(): Promise<{
           auto_healed: true,
           status: 'auto_healed',
           resolved_at: new Date().toISOString(),
-        });
+        } as any);
 
         diagnostics.push(
           generateDiagnosticReport(
@@ -267,7 +267,7 @@ export async function runSreInspection(): Promise<{
             error_signature: signature,
             severity,
             updated_at: new Date().toISOString(),
-          })
+          } as any)
           .eq('id', record.id);
 
         // Register incident in system_incidents
@@ -281,7 +281,7 @@ export async function runSreInspection(): Promise<{
           suggested_fix: suggestedFix,
           auto_healed: false,
           status: 'open',
-        });
+        } as any);
 
         // Trigger immediate admin notification for P0 and P1
         if (severity === 'P0' || severity === 'P1') {

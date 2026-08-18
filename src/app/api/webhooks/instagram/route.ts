@@ -9,6 +9,10 @@ import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
 
+import { InstagramWebhookPayload } from '@/types/webhooks';
+import { Client } from '@/types/database.types';
+import { BrandIdentity } from '@/types/brand';
+
 /**
  * GET /api/webhooks/instagram
  * Meta Webhook Verification Endpoint for Instagram Messaging (hub.challenge)
@@ -45,8 +49,8 @@ export async function GET(request: NextRequest) {
  * Receives Instagram DM messaging webhook events from Meta API.
  */
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
-  let payload: any = {};
-  let client: any = null;
+  let payload: InstagramWebhookPayload = {};
+  let client: Partial<Client> | null = null;
 
   try {
     const rawBody = await request.text();
@@ -76,7 +80,11 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     // 2. Extract Event & Messaging Data
     const entry = payload.entry?.[0];
-    const messaging = entry?.messaging?.[0];
+    const messaging = entry?.messaging?.[0] as Record<string, any> | undefined;
+
+    if (!messaging) {
+      return NextResponse.json({ message: 'Ignore: No messaging payload found.' }, { status: 200 });
+    }
 
     const isEcho = Boolean(messaging.message?.is_echo);
     const senderId = messaging.sender?.id ? sanitizePromptInput(String(messaging.sender.id)) : null;
@@ -85,7 +93,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const rawMessageText = messaging.message?.text || '';
 
     // Optional phone normalization if phone metadata is present in payload
-    const rawPhone = messaging.sender?.phone_number || messaging.user_phone || messaging.phone || null;
+    const rawPhone = (messaging.sender as any)?.phone_number || (messaging as any).user_phone || (messaging as any).phone || null;
     const normalizedUserPhone = rawPhone ? normalizePhoneNumber(String(rawPhone)) : null;
 
     if (!targetUserId) {
@@ -97,6 +105,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     const messageText = sanitizePromptInput(rawMessageText);
+    const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
 
     // 3. Resolve Client (via query ?slug=..., recipient ID matching, or fallback)
     const { searchParams } = new URL(request.url);
@@ -119,10 +128,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone');
 
       if (allClients && allClients.length > 0) {
-        client = allClients.find((c: any) => 
-          c.brand_identity?.instagram_page_id === recipientId || 
-          c.brand_identity?.meta_page_id === recipientId
-        ) || null;
+        client = (allClients as Client[]).find((c: Client) => {
+          const brand = c.brand_identity as { instagram_page_id?: string; meta_page_id?: string } | null;
+          return brand?.instagram_page_id === recipientId || brand?.meta_page_id === recipientId;
+        }) || null;
       }
     }
 
@@ -141,8 +150,8 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
 
-    // 4. Fetch or Create Chat Session (channel: 'instagram')
-    const { data: sessionData, error: sessionErr } = await supabaseAdmin
+    // 4. Check or Create Chat Session
+    const { data: existingSession } = await supabaseAdmin
       .from('chat_sessions')
       .select('*')
       .eq('client_id', client.id)
@@ -150,12 +159,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       .eq('channel', 'instagram')
       .single();
 
-    if (sessionErr && sessionErr.code !== 'PGRST116') {
-      console.error('[Instagram Webhook] Error fetching session:', sessionErr);
-      return NextResponse.json({ error: 'Erro de banco de dados ao buscar sessão.' }, { status: 500 });
-    }
-
-    let session = sessionData;
+    let session = existingSession;
 
     if (!session) {
       const { data: newSession, error: createErr } = await supabaseAdmin
@@ -167,40 +171,37 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
           history: [],
           state: {
             status: 'qualifying',
-            leadPhone: normalizedUserPhone || targetUserId,
+            leadPhone: targetUserId,
             channel: 'instagram',
-            ...(normalizedUserPhone ? { userPhone: normalizedUserPhone } : {}),
           },
-          utm_source: 'instagram_dm',
-          utm_medium: 'social_direct',
-          utm_campaign: 'instagram_inbound',
+          utm_source: 'instagram_direct',
+          utm_medium: 'dm',
         })
         .select()
         .single();
 
       if (createErr || !newSession) {
-        console.error('[Instagram Webhook] Error creating session:', createErr);
-        return NextResponse.json({ error: 'Falha ao criar sessão de chat do Instagram.' }, { status: 500 });
+        console.error('[Instagram Webhook] Error creating chat session:', createErr);
+        return NextResponse.json({ error: 'Erro ao criar sessão de chat.' }, { status: 500 });
       }
       session = newSession;
     }
 
-    // 4.1 Handle Human Operator Response (isEcho = true) & Continuous Learning Loop
-    const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
-
+    // 5. Active Learning Loop for FAQ Extraction
+    // If human agent replied (isEcho = true) and previous status was 'escalated'
     if (isEcho) {
-      const history = session.history || [];
+      const history = (session.history as Array<{ role: string; text?: string }>) || [];
       const isEscalated = session.state?.status === 'escalated';
 
       if (isEscalated) {
-        const lastUserMsg = [...history].reverse().find((msg: any) => msg.role === 'user');
+        const lastUserMsg = [...history].reverse().find((msg: { role: string; text?: string }) => msg.role === 'user');
 
         if (lastUserMsg && lastUserMsg.text) {
           try {
             const { extractFAQFromConversation } = await import('@/lib/ai-agent');
-            const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client.name);
+            const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client?.name || 'Zelo Client');
 
-            if (faq) {
+            if (faq && client?.id) {
               await supabaseAdmin.from('faq_base').insert({
                 client_id: client.id,
                 question: faq.question,
@@ -369,7 +370,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const chatState = session.state || { status: 'qualifying', leadPhone: senderId, channel: 'instagram' };
 
     const agentResult = await runChatAgent(
-      client,
+      client as any,
       history,
       chatState,
       messageText,
@@ -426,8 +427,8 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
           reason: agentResult.newState.reason || messageText,
           triggerReason: 'escalated',
           sessionId: session.id,
-          ownerPhone: (client.brand_identity as any)?.owner_phone,
-          adminWebhookUrl: (client.brand_identity as any)?.admin_webhook_url,
+          ownerPhone: (client.brand_identity as BrandIdentity)?.owner_phone,
+          adminWebhookUrl: (client.brand_identity as BrandIdentity)?.admin_webhook_url,
         });
       }
     }
@@ -458,9 +459,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
-    // 11. Send Reply DM via Meta Graph API
+    // 11. Send Reply DM via Meta Graph API (with Quick Replies support)
     if (targetUserId) {
-      await sendInstagramMessage(targetUserId, agentResult.reply);
+      const pageToken = (client?.brand_identity as any)?.instagram_access_token || (client?.brand_identity as any)?.instagram_page_token;
+      await sendInstagramMessage(targetUserId, agentResult.reply, pageToken, agentResult.quickReplies);
     }
 
     return NextResponse.json({
@@ -468,6 +470,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       reply: agentResult.reply,
       status: agentResult.newState.status,
       action: agentResult.action,
+      quickReplies: agentResult.quickReplies,
     }, { status: 200 });
 
   } catch (error) {

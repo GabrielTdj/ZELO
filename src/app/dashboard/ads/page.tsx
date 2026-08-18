@@ -13,6 +13,7 @@ import PacingStatusCard, { PacingAdjustmentLog } from '@/components/ads/PacingSt
 import FunnelEfficiencyChart from '@/components/ads/FunnelEfficiencyChart';
 
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
+import { ChatSession, CalendarEvent } from '@/types/database.types';
 
 interface AdVariation {
   id: string;
@@ -115,9 +116,9 @@ function AdsPageContent() {
 
       const campaignMap: Record<string, { totalLeads: number; confirmedBookings: number; source: string; campaign: string }> = {};
 
-      (sessions || []).forEach((sess: any) => {
-        const src = (sess as any).utm_source || 'Orgânico / Direto';
-        const camp = (sess as any).utm_campaign || 'N/A';
+      ((sessions || []) as ChatSession[]).forEach((sess: ChatSession) => {
+        const src = sess.utm_source || 'Orgânico / Direto';
+        const camp = sess.utm_campaign || 'N/A';
         const key = `${src}_${camp}`;
 
         if (!campaignMap[key]) {
@@ -125,7 +126,7 @@ function AdsPageContent() {
         }
         campaignMap[key].totalLeads += 1;
 
-        const isBooked = (events || []).some((ev: any) => ev.lead_phone === sess.lead_phone);
+        const isBooked = ((events || []) as CalendarEvent[]).some((ev: CalendarEvent) => ev.lead_phone === sess.lead_phone);
         if (isBooked) {
           campaignMap[key].confirmedBookings += 1;
         }
@@ -270,47 +271,50 @@ function AdsPageContent() {
   const permissions = getPlanPermissions(client);
 
   return (
-    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-white">
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <h1 className="text-3xl font-extrabold font-outfit text-white flex items-center gap-2">
+          <h1 className="text-3xl font-extrabold font-outfit text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
             Dashboard de Ads & Atribuição de ROI
             {permissions.canGenerateAds ? (
-              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                 Meta & Google Ads Active
               </span>
             ) : (
-              <span className="text-xs font-mono font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                <Lock className="w-3 h-3 text-amber-400" /> [Upgrade Requerido]
+              <span className="text-xs font-mono font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                <Lock className="w-3 h-3 text-amber-500" /> [Upgrade Requerido]
               </span>
             )}
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">Gerador de copies de alta conversão e rastreamento de atribuição UTM</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Gerador de copies de alta conversão e rastreamento de atribuição UTM</p>
         </div>
 
         {/* Tab Selector */}
-        <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-900 border border-white/10">
+        <div className="flex items-center gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-slate-900 border border-zinc-200 dark:border-white/10">
           <button
             onClick={() => setActiveTab('generator')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
-              activeTab === 'generator' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            data-testid="tab-generator"
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
+              activeTab === 'generator' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
             Gerador de Ads
           </button>
           <button
             onClick={() => setActiveTab('utm')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
-              activeTab === 'utm' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            data-testid="tab-utm"
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
+              activeTab === 'utm' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
             Links UTM
           </button>
           <button
             onClick={() => setActiveTab('roi')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all ${
-              activeTab === 'roi' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+            data-testid="tab-roi"
+            className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
+              activeTab === 'roi' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
             Atribuição ROI
@@ -320,16 +324,16 @@ function AdsPageContent() {
 
       {/* Teaser UX Lock Overlay Banner when ads feature is locked */}
       {!permissions.canGenerateAds && (
-        <div className="glass-card-luxury p-8 rounded-3xl space-y-4 border border-amber-500/40 relative overflow-hidden">
+        <div className="p-8 rounded-3xl space-y-4 border border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10 relative overflow-hidden shadow-sm">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="space-y-2 text-center sm:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                 <Lock className="w-3.5 h-3.5" /> RECURSO DISPONÍVEL NO INTERMEDIATE, PREMIUM OU GROWTH MEDIA
               </div>
-              <h3 className="text-xl font-extrabold font-outfit text-white">
+              <h3 className="text-xl font-extrabold font-outfit text-zinc-900 dark:text-white">
                 Crie Anúncios Patrocinados & Copies com IA para a {client.name}
               </h3>
-              <p className="text-xs text-zinc-300 max-w-xl">
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
                 Gere copies persuasivas para Meta e Google Ads em segundos, rastreie o ROI de cada centavo investido com UTM `fbclid` e `gclid`.
               </p>
             </div>
@@ -361,9 +365,9 @@ function AdsPageContent() {
       {/* Tab: Generator */}
       {activeTab === 'generator' && (
         <div className="space-y-6">
-          <form onSubmit={handleGenerateAds} className="glass-card-luxury p-6 rounded-2xl space-y-4">
-            <h3 className="text-base font-bold font-outfit text-white flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-amber-400" /> Objetivo da Campanha
+          <form onSubmit={handleGenerateAds} className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
+            <h3 className="text-base font-bold font-outfit text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-amber-500" /> Objetivo da Campanha
             </h3>
             <div className="flex flex-col sm:flex-row gap-3">
               <input
@@ -372,7 +376,7 @@ function AdsPageContent() {
                 value={campaignObjective}
                 onChange={(e) => setCampaignObjective(e.target.value)}
                 placeholder="Ex: Agendamentos de Consultas via WhatsApp"
-                className="flex-1 px-4 py-3 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none focus:border-amber-500"
+                className="flex-1 px-4 py-3 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-xs focus:outline-none focus:border-amber-500"
               />
               <button
                 type="submit"
@@ -388,65 +392,65 @@ function AdsPageContent() {
           {variations.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-4 space-y-3">
-                <h4 className="text-xs font-mono font-bold text-zinc-400 uppercase">Ângulos de Anúncio ({variations.length})</h4>
+                <h4 className="text-xs font-mono font-bold text-zinc-700 dark:text-zinc-400 uppercase">Ângulos de Anúncio ({variations.length})</h4>
                 {variations.map((v) => (
                   <button
                     key={v.id}
                     onClick={() => handleSelectVariation(v)}
                     className={`w-full p-4 rounded-xl border text-left transition-all ${
                       selectedVariation?.id === v.id
-                        ? 'bg-amber-500/10 border-amber-500/50 text-white shadow-lg shadow-amber-500/10'
-                        : 'bg-slate-900/40 border-white/5 text-zinc-400 hover:bg-slate-900'
+                        ? 'bg-amber-500/10 border-amber-500/50 text-zinc-900 dark:text-white shadow-sm'
+                        : 'bg-zinc-50 dark:bg-slate-900/40 border-zinc-200 dark:border-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-slate-900'
                     }`}
                   >
-                    <span className="text-xs font-bold font-outfit text-white block mb-1">{v.angle}</span>
-                    <p className="text-[11px] font-mono text-zinc-400 line-clamp-2">{v.metaCopy.hook}</p>
+                    <span className="text-xs font-bold font-outfit text-zinc-900 dark:text-white block mb-1">{v.angle}</span>
+                    <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 line-clamp-2">{v.metaCopy.hook}</p>
                   </button>
                 ))}
               </div>
 
               {selectedVariation && (
-                <div className="lg:col-span-8 glass-card-luxury p-6 rounded-2xl space-y-6">
+                <div className="lg:col-span-8 p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
                   {/* Platform Sub-Tabs Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
-                    <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-950 border border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-white/10">
+                    <div className="flex items-center gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-slate-950 border border-zinc-200 dark:border-white/10">
                       <button
                         type="button"
                         onClick={() => setPlatformTab('google')}
                         className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
                           platformTab === 'google'
-                            ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-md'
-                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                            ? 'bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400 border border-blue-500/30 shadow-sm'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
-                        <Search className="w-3.5 h-3.5 text-blue-400" /> Google Search Ads
+                        <Search className="w-3.5 h-3.5 text-blue-500" /> Google Search Ads
                       </button>
                       <button
                         type="button"
                         onClick={() => setPlatformTab('meta')}
                         className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
                           platformTab === 'meta'
-                            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30 shadow-md'
-                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                            ? 'bg-purple-500/15 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 border border-purple-500/30 shadow-sm'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
-                        <Megaphone className="w-3.5 h-3.5 text-purple-400" /> Meta Ads (Instagram/FB)
+                        <Megaphone className="w-3.5 h-3.5 text-purple-500" /> Meta Ads (Instagram/FB)
                       </button>
                       <button
                         type="button"
                         onClick={() => setPlatformTab('visual')}
                         className={`px-3.5 py-2 rounded-lg text-xs font-bold font-outfit transition-all flex items-center gap-2 cursor-pointer ${
                           platformTab === 'visual'
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-md'
-                            : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                            ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                         }`}
                       >
-                        <ImageIcon className="w-3.5 h-3.5 text-amber-400" /> Banners Criativos
+                        <ImageIcon className="w-3.5 h-3.5 text-amber-500" /> Banners Criativos
                       </button>
                     </div>
 
-                    <span className="text-[11px] font-mono text-zinc-400">
-                      Ângulo: <strong className="text-white">{selectedVariation.angle}</strong>
+                    <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                      Ângulo: <strong className="text-zinc-900 dark:text-white">{selectedVariation.angle}</strong>
                     </span>
                   </div>
 
@@ -722,17 +726,17 @@ function AdsPageContent() {
 
       {/* Tab: UTM Generator */}
       {activeTab === 'utm' && (
-        <div className="glass-card-luxury p-6 md:p-8 rounded-2xl space-y-6">
+        <div className="p-6 md:p-8 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h3 className="text-lg font-bold font-outfit text-white flex items-center gap-2">
-              <Target className="w-5 h-5 text-amber-400" /> Gerador de Links Rastreados UTM
+            <h3 className="text-lg font-bold font-outfit text-zinc-900 dark:text-white flex items-center gap-2">
+              <Target className="w-5 h-5 text-amber-500" /> Gerador de Links Rastreados UTM
             </h3>
             {client.external_lp_url && (
               <a
                 href={client.external_lp_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold hover:bg-amber-500/20 transition-all shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-mono font-bold hover:bg-amber-500/20 transition-all shrink-0"
               >
                 <span>LP Externa: {client.external_lp_url}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -741,12 +745,12 @@ function AdsPageContent() {
           </div>
 
           {/* Destination Selector */}
-          <div className="flex items-center gap-3 p-1 rounded-xl bg-slate-900 border border-white/10 w-fit">
+          <div className="flex items-center gap-3 p-1 rounded-xl bg-zinc-100 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 w-fit">
             <button
               type="button"
               onClick={() => setUtmDestination('lp')}
               className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
-                utmDestination === 'lp' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-zinc-400'
+                utmDestination === 'lp' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               Landing Page
@@ -755,7 +759,7 @@ function AdsPageContent() {
               type="button"
               onClick={() => setUtmDestination('wame')}
               className={`px-4 py-2 rounded-lg text-xs font-bold font-outfit transition-all cursor-pointer ${
-                utmDestination === 'wame' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'text-zinc-400'
+                utmDestination === 'wame' ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border border-emerald-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
               }`}
             >
               WhatsApp Direto (wa.me)
@@ -764,47 +768,47 @@ function AdsPageContent() {
 
           {utmDestination === 'wame' && (
             <div>
-              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Mensagem Inicial WhatsApp</label>
+              <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Mensagem Inicial WhatsApp</label>
               <input
                 type="text"
                 value={customMsg}
                 onChange={(e) => setCustomMsg(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs focus:outline-none focus:border-amber-500"
               />
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Origem (utm_source)</label>
+              <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Origem (utm_source)</label>
               <input
                 type="text"
                 value={utmSource}
                 onChange={(e) => setUtmSource(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs focus:outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Mídia (utm_medium)</label>
+              <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Mídia (utm_medium)</label>
               <input
                 type="text"
                 value={utmMedium}
                 onChange={(e) => setUtmMedium(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs focus:outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label className="text-[11px] font-mono text-zinc-400 uppercase block mb-1.5">Campanha (utm_campaign)</label>
+              <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Campanha (utm_campaign)</label>
               <input
                 type="text"
                 value={utmCampaign}
                 onChange={(e) => setUtmCampaign(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:outline-none"
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs focus:outline-none focus:border-amber-500"
               />
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-900 border border-white/10 flex items-center justify-between gap-4 font-mono text-xs text-amber-300">
+          <div className="p-4 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-4 font-mono text-xs text-amber-800 dark:text-amber-300 shadow-sm">
             <span className="truncate">{generatedUtmUrl}</span>
             <button
               onClick={() => copyToClipboard(generatedUtmUrl, 'utm')}
@@ -819,15 +823,15 @@ function AdsPageContent() {
 
       {/* Tab: ROI Attribution */}
       {activeTab === 'roi' && (
-        <div className="glass-card-luxury p-6 rounded-2xl space-y-6">
-          <h3 className="text-lg font-bold font-outfit text-white flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-emerald-400" /> Tabela de Performance por Origem de Tráfego
+        <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
+          <h3 className="text-lg font-bold font-outfit text-zinc-900 dark:text-white flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-emerald-500" /> Tabela de Performance por Origem de Tráfego
           </h3>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left font-sans text-xs">
               <thead>
-                <tr className="border-b border-white/10 font-mono text-zinc-400 uppercase text-[10px]">
+                <tr className="border-b border-zinc-200 dark:border-white/10 font-mono text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">
                   <th className="py-3 px-4">Origem</th>
                   <th className="py-3 px-4">Campanha</th>
                   <th className="py-3 px-4 text-center">Leads</th>
@@ -836,22 +840,22 @@ function AdsPageContent() {
                   <th className="py-3 px-4 text-right">Receita Estimada</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
                 {stats.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-zinc-500 font-mono">
+                    <td colSpan={6} className="py-8 text-center text-zinc-500 dark:text-zinc-400 font-mono">
                       Nenhum dado de conversão registrado ainda.
                     </td>
                   </tr>
                 ) : (
                   stats.map((s, idx) => (
-                    <tr key={idx} className="hover:bg-white/5 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-white">{s.source}</td>
-                      <td className="py-3.5 px-4 font-mono text-zinc-400">{s.campaign}</td>
-                      <td className="py-3.5 px-4 text-center font-mono text-zinc-300">{s.totalLeads}</td>
-                      <td className="py-3.5 px-4 text-center font-mono text-emerald-400 font-bold">{s.confirmedBookings}</td>
-                      <td className="py-3.5 px-4 text-center font-mono text-amber-400">{s.conversionRate}%</td>
-                      <td className="py-3.5 px-4 text-right font-mono font-extrabold text-emerald-400">
+                    <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors">
+                      <td className="py-3.5 px-4 font-bold text-zinc-900 dark:text-white">{s.source}</td>
+                      <td className="py-3.5 px-4 font-mono text-zinc-600 dark:text-zinc-400">{s.campaign}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-zinc-700 dark:text-zinc-300">{s.totalLeads}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-emerald-700 dark:text-emerald-400 font-bold">{s.confirmedBookings}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-amber-700 dark:text-amber-400">{s.conversionRate}%</td>
+                      <td className="py-3.5 px-4 text-right font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
                         R$ {s.estimatedRevenue.toLocaleString()}
                       </td>
                     </tr>

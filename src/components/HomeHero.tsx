@@ -4,10 +4,10 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Sparkles, Zap, Star } from 'lucide-react';
 import NeuralBrainVisualizer from '@/components/NeuralBrainVisualizer';
-import { getDictionary } from '@/lib/i18n';
+import { getDictionary, SupportedLocale } from '@/lib/i18n';
 
 interface HomeHeroProps {
-  locale?: string;
+  locale?: SupportedLocale;
 }
 
 export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
@@ -40,9 +40,9 @@ export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
             </div>
             
             {/* Direct Impact Headline */}
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black font-display tracking-[-0.04em] leading-[1.03] text-zinc-900 dark:text-zinc-50">
+            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black font-display tracking-[-0.025em] leading-[1.12] sm:leading-[1.05] text-zinc-900 dark:text-zinc-50">
               {dict.hero.titleLine1}{' '}
-              <span className="text-emerald-600 dark:text-emerald-500 underline decoration-emerald-500/30 underline-offset-8">
+              <span className="text-emerald-600 dark:text-emerald-400 underline decoration-emerald-500/30 underline-offset-4 sm:underline-offset-8">
                 {dict.hero.titleGradient}
               </span>
               {dict.hero.titleLine2}
@@ -70,7 +70,7 @@ export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
                 className="btn btn-primary text-xs font-extrabold uppercase tracking-wider py-4 px-8 rounded-full shadow-xl flex items-center justify-center gap-2 hover:scale-105 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>{dict.hero.ctaPrimary}</span>
-                <ArrowRight className="w-4 h-4 text-zinc-950" />
+                <ArrowRight className="w-4 h-4 text-white" />
               </Link>
 
               <Link
@@ -91,7 +91,7 @@ export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
                 <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-mono font-bold text-xs flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
                   MC
                 </div>
-                <div className="w-8 h-8 rounded-full bg-purple-600 text-white font-mono font-bold text-xs flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
+                <div className="w-8 h-8 rounded-full bg-teal-700 text-white font-mono font-bold text-xs flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
                   AL
                 </div>
                 <div className="w-8 h-8 rounded-full bg-amber-500 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
@@ -117,7 +117,7 @@ export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
           {/* Right Column: Interactive Zelo Robot Simulator (5 cols) */}
           <div className="lg:col-span-5 relative">
             <div className="relative z-10">
-              <NeuralBrainVisualizer />
+              <NeuralBrainVisualizer locale={locale} />
             </div>
           </div>
 

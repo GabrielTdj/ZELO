@@ -109,8 +109,8 @@ test.describe('Mercado Pago Webhook & Fiscal Notification Integration Test Suite
 
     expect(resultDomestic.success).toBe(true);
     expect(resultDomestic.payloadSnapshot).toBeDefined();
-    expect(resultDomestic.payloadSnapshot?.tipo).toBe('NFS-e');
-    expect(resultDomestic.payloadSnapshot?.cliente?.nome).toBe('Clínica Dermatológica Silva');
+    expect((resultDomestic.payloadSnapshot as any)?.tipo).toBe('NFS-e');
+    expect(((resultDomestic.payloadSnapshot as any)?.cliente as any)?.nome).toBe('Clínica Dermatológica Silva');
 
     // LatAm Export (International)
     const resultLatAm = await emitFiscalInvoiceNotification({
@@ -126,8 +126,8 @@ test.describe('Mercado Pago Webhook & Fiscal Notification Integration Test Suite
 
     expect(resultLatAm.success).toBe(true);
     expect(resultLatAm.payloadSnapshot).toBeDefined();
-    expect(resultLatAm.payloadSnapshot?.tipo).toBe('ExportacaoServico');
-    expect(resultLatAm.payloadSnapshot?.servico?.moeda).toBe('USD');
+    expect((resultLatAm.payloadSnapshot as any)?.tipo).toBe('ExportacaoServico');
+    expect(((resultLatAm.payloadSnapshot as any)?.servico as any)?.moeda).toBe('USD');
   });
 
   test('4. Endpoint Route Webhook: Deve retornar status 200 com evento payment.approved e dados do upgrade', async () => {

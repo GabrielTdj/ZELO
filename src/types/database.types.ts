@@ -3,6 +3,8 @@
  * Strictly aligned with schema.sql
  */
 
+import { BrandIdentity, FinancialParams } from './brand';
+
 export type Json =
   | string
   | number
@@ -11,27 +13,47 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export type ClientTier = 'basic' | 'intermediate' | 'premium';
+export type ClientTier = 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
 export type InstagramPostStatus = 'draft' | 'manual_review' | 'approved' | 'scheduled' | 'posted';
 export type InstagramPostType = 'carousel' | 'video_script';
-export type CalendarEventStatus = 'scheduled' | 'cancelled';
+export type CalendarEventStatus = 'scheduled' | 'cancelled' | 'no_show';
 export type ScoreLabel = 'frio' | 'morno' | 'quente';
 export type UserRole = 'user' | 'admin';
+export type PacingChannel = 'meta_ads' | 'google_ads' | 'whatsapp' | 'instagram';
+export type DLQChannel = 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'cron_growth_ads_pacing' | 'system' | string;
+export type DLQSeverity = 'P0' | 'P1' | 'P2';
+export type DLQStatus = 'pending' | 'retried' | 'abandoned' | 'failed_permanent';
+export type IncidentSeverity = 'P0' | 'P1' | 'P2';
+export type IncidentStatus = 'open' | 'investigating' | 'resolved' | 'auto_healed';
+export type PixPaymentStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+export type BroadcastCampaignStatus = 'draft' | 'scheduled' | 'processing' | 'completed' | 'failed' | 'paused';
+export type BroadcastItemStatus = 'pending' | 'sent' | 'failed';
+export type ChatChannel = 'whatsapp' | 'instagram';
+export type LostCategory = 'preco' | 'horario' | 'localizacao' | 'concorrente' | 'outro';
 
 export interface Client {
   id: string;
   name: string;
   slug: string;
   logo_url: string | null;
-  brand_identity: Json | null;
+  brand_identity: BrandIdentity | Json | null;
+  brand_description?: string | null;
   active_tier: ClientTier;
   has_lp_addon: boolean;
   has_traffic_addon: boolean;
+  external_lp_url?: string | null;
+  has_whatsapp_bot?: boolean;
+  google_calendar_id?: string | null;
   feedback_rules: string[] | null;
-  financial_params: Json | null;
+  financial_params: FinancialParams | Json | null;
   locale: string;
   timezone: string;
   currency_symbol: string;
+  currency_code?: string;
+  weekly_report_enabled?: boolean;
+  payment_gateway?: string;
+  gateway_api_key?: string | null;
+  pix_expiration_minutes?: number;
   last_pacing_adjustment_at?: string | null;
   created_at: string;
 }
@@ -40,7 +62,7 @@ export interface CalendarEvent {
   id: string;
   client_id: string;
   lead_name: string;
-  lead_phone: string;
+  lead_phone: string | null;
   start_time: string;
   end_time: string;
   google_event_id: string | null;
@@ -54,32 +76,35 @@ export interface CalendarEvent {
 export interface InstagramPost {
   id: string;
   client_id: string;
-  type: InstagramPostType;
+  type?: InstagramPostType;
+  post_type?: InstagramPostType;
   content_draft: Json;
   review_score: number | null;
+  review_feedback?: string | null;
   status: InstagramPostStatus;
-  scheduled_for: string | null;
+  scheduled_for?: string | null;
+  scheduled_at?: string | null;
   created_at: string;
 }
 
 export interface LandingPage {
   id: string;
   client_id: string;
-  slug: string;
+  slug?: string;
   headline: string;
   subheadline: string | null;
   sections: Json;
   cta_destination: string;
   is_published: boolean;
-  created_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
-
-export type LostCategory = 'preco' | 'horario' | 'localizacao' | 'concorrente' | 'outro';
 
 export interface ChatSessionState {
   status: 'qualifying' | 'scheduling' | 'confirming' | 'completed' | 'escalated' | 'opted_out' | 'winback_sent';
   leadName?: string;
   leadPhone?: string;
+  channel?: ChatChannel;
   reason?: string;
   selectedSlot?: string;
   attendeeEmail?: string;
@@ -89,15 +114,17 @@ export interface ChatSessionState {
   [key: string]: Json | undefined;
 }
 
-export type ChatChannel = 'whatsapp' | 'instagram';
-
 export interface ChatSession {
   id: string;
   client_id: string;
   lead_phone: string;
   channel: ChatChannel;
   history: Json;
-  state: Json;
+  state: Json | ChatSessionState;
+  last_interaction_by?: string;
+  last_message_at?: string;
+  followup_count?: number;
+  followup_status?: string;
   score_label?: ScoreLabel | null;
   lead_profile_summary?: Json | null;
   utm_source: string | null;
@@ -106,7 +133,8 @@ export interface ChatSession {
   fbclid: string | null;
   gclid: string | null;
   opted_out: boolean;
-  created_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface FAQBase {
@@ -127,8 +155,6 @@ export interface UserProfile {
   created_at: string;
 }
 
-export type PacingChannel = 'meta_ads' | 'google_ads' | 'whatsapp' | 'instagram';
-
 export interface AdBudgetPacingHistory {
   id: string;
   client_id: string;
@@ -141,37 +167,125 @@ export interface AdBudgetPacingHistory {
   created_at: string;
 }
 
+export interface FailedWebhookDLQ {
+  id: string;
+  client_id: string | null;
+  channel: DLQChannel;
+  payload: Json;
+  attempts: number;
+  last_error: string | null;
+  diagnostic_tag: string | null;
+  stack_trace: string | null;
+  error_signature: string | null;
+  severity: DLQSeverity | null;
+  status: DLQStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SystemIncident {
+  id: string;
+  client_id: string | null;
+  severity: IncidentSeverity;
+  component: string;
+  error_signature: string;
+  stack_trace: string | null;
+  root_cause: string;
+  suggested_fix: string;
+  auto_healed: boolean;
+  status: IncidentStatus;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface AdPerformanceLearning {
+  id: string;
+  client_id: string | null;
+  utm_source: string;
+  hook_type: string;
+  headline_used: string;
+  description_used: string | null;
+  keywords: string[];
+  hooks: string[];
+  ctr_percent: number;
+  cpl_amount: number;
+  conversion_to_booking_rate: number;
+  is_winning_variation: boolean;
+  created_at: string;
+}
+
+export interface PixTransaction {
+  id: string;
+  client_id: string;
+  lead_phone: string;
+  payment_id: string;
+  gateway: string;
+  amount: number;
+  description: string | null;
+  status: PixPaymentStatus;
+  pix_copia_e_cola: string;
+  qr_code_base64: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BroadcastCampaign {
+  id: string;
+  client_id: string;
+  name: string;
+  status: BroadcastCampaignStatus;
+  template_text: string;
+  scheduled_at: string | null;
+  total_contacts: number;
+  sent_count: number;
+  failed_count: number;
+  delay_seconds: number;
+  created_at: string;
+}
+
+export interface BroadcastItem {
+  id: string;
+  campaign_id: string;
+  phone_number: string;
+  variables_json: Json;
+  status: BroadcastItemStatus;
+  error_message: string | null;
+  sent_at: string | null;
+  created_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
       clients: {
         Row: Client;
-        Insert: Omit<Client, 'created_at'> & { created_at?: string };
+        Insert: Omit<Client, 'id' | 'created_at'> & { id?: string; created_at?: string };
         Update: Partial<Omit<Client, 'id'>>;
       };
       calendar_events: {
         Row: CalendarEvent;
-        Insert: Omit<CalendarEvent, 'created_at'> & { created_at?: string };
+        Insert: Omit<CalendarEvent, 'id' | 'created_at'> & { id?: string; created_at?: string };
         Update: Partial<Omit<CalendarEvent, 'id'>>;
       };
       instagram_posts: {
         Row: InstagramPost;
-        Insert: Omit<InstagramPost, 'created_at'> & { created_at?: string };
+        Insert: Omit<InstagramPost, 'id' | 'created_at'> & { id?: string; created_at?: string };
         Update: Partial<Omit<InstagramPost, 'id'>>;
       };
       landing_pages: {
         Row: LandingPage;
-        Insert: Omit<LandingPage, 'created_at'> & { created_at?: string };
+        Insert: Omit<LandingPage, 'id'> & { id?: string };
         Update: Partial<Omit<LandingPage, 'id'>>;
       };
       chat_sessions: {
         Row: ChatSession;
-        Insert: Omit<ChatSession, 'created_at'> & { created_at?: string };
+        Insert: Omit<ChatSession, 'id'> & { id?: string };
         Update: Partial<Omit<ChatSession, 'id'>>;
       };
       faq_base: {
         Row: FAQBase;
-        Insert: Omit<FAQBase, 'created_at'> & { created_at?: string };
+        Insert: Omit<FAQBase, 'id' | 'created_at'> & { id?: string; created_at?: string };
         Update: Partial<Omit<FAQBase, 'id'>>;
       };
       user_profiles: {
@@ -181,9 +295,66 @@ export interface Database {
       };
       ad_budget_pacing_history: {
         Row: AdBudgetPacingHistory;
-        Insert: Omit<AdBudgetPacingHistory, 'created_at'> & { created_at?: string };
+        Insert: Omit<AdBudgetPacingHistory, 'id' | 'created_at'> & { id?: string; created_at?: string };
         Update: Partial<Omit<AdBudgetPacingHistory, 'id'>>;
       };
+      webhook_dlq: {
+        Row: FailedWebhookDLQ;
+        Insert: Omit<FailedWebhookDLQ, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<FailedWebhookDLQ, 'id'>>;
+      };
+      failed_webhooks_dlq: {
+        Row: FailedWebhookDLQ;
+        Insert: Omit<FailedWebhookDLQ, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<FailedWebhookDLQ, 'id'>>;
+      };
+      sre_incidents: {
+        Row: SystemIncident;
+        Insert: Omit<SystemIncident, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<SystemIncident, 'id'>>;
+      };
+      system_incidents: {
+        Row: SystemIncident;
+        Insert: Omit<SystemIncident, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<SystemIncident, 'id'>>;
+      };
+      financial_audits: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      ad_performance_learnings: {
+        Row: AdPerformanceLearning;
+        Insert: Omit<AdPerformanceLearning, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<AdPerformanceLearning, 'id'>>;
+      };
+      pix_transactions: {
+        Row: PixTransaction;
+        Insert: Omit<PixTransaction, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<PixTransaction, 'id'>>;
+      };
+      broadcast_campaigns: {
+        Row: BroadcastCampaign;
+        Insert: Omit<BroadcastCampaign, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<BroadcastCampaign, 'id'>>;
+      };
+      broadcast_items: {
+        Row: BroadcastItem;
+        Insert: Omit<BroadcastItem, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<BroadcastItem, 'id'>>;
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
     };
   };
 }

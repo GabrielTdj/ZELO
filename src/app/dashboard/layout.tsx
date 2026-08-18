@@ -119,7 +119,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         {/* Top bar minimalista com marca */}
         <header className="border-b border-zinc-200 dark:border-zinc-800/80 px-6 py-4 flex items-center justify-between bg-white/50 dark:bg-zinc-950/50 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-display font-extrabold text-zinc-950 text-sm shadow-sm">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-display font-extrabold text-white text-sm shadow-sm">
               Z
             </div>
             <span className="font-display font-bold text-base text-[var(--fg-primary)] tracking-tight">
@@ -244,7 +244,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       />
 
       {/* Main Content Pane */}
-      <div className="flex-grow flex flex-col min-w-0 bg-[var(--bg-primary)] transition-colors">
+      <main id="main-content" className="flex-grow flex flex-col min-w-0 bg-[var(--bg-primary)] transition-colors">
         {pathname !== '/dashboard' && (
           <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs font-mono border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-10">
             <div className="flex items-center gap-2 flex-wrap">
@@ -272,7 +272,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )}
         {children}
         <ZeloCopilotWidget currentLocale={locale} />
-      </div>
+      </main>
     </div>
   );
 }

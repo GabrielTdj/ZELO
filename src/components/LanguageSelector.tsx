@@ -99,17 +99,24 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
 export interface LanguageSelectorProps {
   currentLocale?: SupportedLocale;
   onChangeLocale?: (locale: SupportedLocale) => void;
+  onLocaleChange?: (locale: SupportedLocale) => void;
   className?: string;
 }
 
 export function LanguageSelector({
   currentLocale = 'pt-BR',
   onChangeLocale,
+  onLocaleChange,
   className = '',
 }: LanguageSelectorProps) {
   const [selected, setSelected] = useState<SupportedLocale>(currentLocale);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const notifyChange = (locale: SupportedLocale) => {
+    if (onChangeLocale) onChangeLocale(locale);
+    if (onLocaleChange) onLocaleChange(locale);
+  };
 
   // Microtask-delayed mount sync for React 19 safety
   useEffect(() => {
@@ -118,8 +125,8 @@ export function LanguageSelector({
     if (stored && LANGUAGE_OPTIONS.some((l) => l.code === stored)) {
       Promise.resolve().then(() => {
         setSelected(stored);
-        if (onChangeLocale && stored !== currentLocale) {
-          onChangeLocale(stored);
+        if (stored !== currentLocale) {
+          notifyChange(stored);
         }
       });
     }
@@ -149,9 +156,7 @@ export function LanguageSelector({
     if (typeof window !== 'undefined') {
       localStorage.setItem('zelo_locale', code);
     }
-    if (onChangeLocale) {
-      onChangeLocale(code);
-    }
+    notifyChange(code);
   };
 
   const activeLang =
@@ -165,20 +170,21 @@ export function LanguageSelector({
     >
       <button
         type="button"
+        data-testid="language-selector-btn"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-2 px-3 py-2 min-h-[36px] rounded-xl text-xs font-bold tracking-wide text-slate-800 dark:text-zinc-200 bg-white/80 dark:bg-zinc-900/80 border border-slate-300 dark:border-white/10 shadow-sm hover:border-emerald-500/50 transition-all shrink-0 whitespace-nowrap interactive-element cursor-pointer"
+        className="h-9 inline-flex items-center gap-1.5 px-3 rounded-full text-xs font-semibold tracking-wide text-zinc-800 dark:text-zinc-200 bg-white/90 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-sm hover:border-emerald-500/50 hover:bg-zinc-100 dark:hover:bg-zinc-850 transition-all shrink-0 whitespace-nowrap cursor-pointer hover:scale-105"
         style={{ whiteSpace: 'nowrap' }}
         aria-expanded={isOpen}
         aria-label="Selecionar Idioma"
       >
-        <ActiveFlag />
+        <ActiveFlag className="w-4 h-3 rounded-[2px] shrink-0 shadow-[0_0_1px_rgba(0,0,0,0.4)]" />
 
-        <span className="font-mono text-slate-900 dark:text-white font-extrabold text-[11px] shrink-0">
+        <span className="font-mono text-zinc-900 dark:text-white font-extrabold text-[11px] shrink-0">
           {activeLang.sigla}
         </span>
 
         <svg
-          className={`w-3 h-3 text-slate-400 transition-transform duration-200 shrink-0 ${
+          className={`w-3 h-3 text-zinc-400 transition-transform duration-200 shrink-0 ${
             isOpen ? 'rotate-180' : ''
           }`}
           fill="none"
@@ -192,7 +198,7 @@ export function LanguageSelector({
 
       {isOpen && (
         <div
-          className="absolute right-0 mt-2 w-52 rounded-2xl shadow-xl bg-white/95 dark:bg-zinc-900/95 border border-slate-200 dark:border-white/10 z-50 overflow-hidden py-1 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+          className="absolute right-0 top-full mt-2 w-52 rounded-2xl shadow-2xl bg-white/98 dark:bg-zinc-900/98 border border-zinc-200 dark:border-zinc-800 z-50 overflow-hidden py-1.5 backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150"
           style={{ whiteSpace: 'nowrap' }}
         >
           {LANGUAGE_OPTIONS.map((lang) => {
@@ -202,19 +208,20 @@ export function LanguageSelector({
               <button
                 key={lang.code}
                 type="button"
+                data-testid={`lang-option-${lang.code}`}
                 onClick={() => handleSelect(lang.code)}
-                className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between transition-colors whitespace-nowrap shrink-0 ${
+                className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isCurrent
-                    ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-bold'
-                    : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold'
+                    : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80'
                 }`}
               >
                 <span className="flex items-center gap-2.5 shrink-0">
-                  <FlagComp />
-                  <span className="font-mono text-[10px] font-extrabold px-1 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700">
+                  <FlagComp className="w-4 h-3 rounded-[2px] shrink-0 shadow-[0_0_1px_rgba(0,0,0,0.4)]" />
+                  <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
                     {lang.sigla}
                   </span>
-                  <span>{lang.label}</span>
+                  <span className="font-sans font-medium">{lang.label}</span>
                 </span>
                 {isCurrent && (
                   <span className="text-emerald-500 font-extrabold shrink-0">✓</span>

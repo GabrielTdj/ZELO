@@ -315,4 +315,43 @@ test.describe('AI Agent Regression & Evaluation Test Suite (runChatAgent)', () =
       expect(['qualifying', 'scheduling', 'confirming', 'completed', 'escalated', 'opted_out']).toContain(evalSchema.status);
     });
   });
+
+  test.describe('Quick Replies & Multi-Channel Interactive Buttons', () => {
+    test('should generate quickReplies array when offering appointment slots or choices', async () => {
+      const result = await runChatAgent(
+        mockClient,
+        [{ role: 'user', text: 'Quero agendar uma consulta de clareamento' }],
+        { status: 'scheduling', leadName: 'Ana' },
+        'Quais horários vocês têm disponíveis?',
+        mockBusySlots,
+        mockFaqs
+      );
+
+      expect(result.reply).toBeDefined();
+      if (result.quickReplies) {
+        expect(Array.isArray(result.quickReplies)).toBe(true);
+        expect(result.quickReplies.length).toBeLessThanOrEqual(3);
+        result.quickReplies.forEach((qr) => {
+          expect(typeof qr).toBe('string');
+          expect(qr.length).toBeLessThanOrEqual(20);
+        });
+      }
+    });
+
+    test('sendInstagramMessage should format quick_replies properly in simulation mode', async () => {
+      const { sendInstagramMessage } = await import('../../src/lib/instagram-notifier');
+      const res = await sendInstagramMessage('IG_USER_123', 'Escolha seu horário:', undefined, ['10:00', '14:00', '16:00']);
+
+      expect(res.success).toBe(true);
+      expect(res.simulated).toBe(true);
+      expect(res.data?.quickReplies).toEqual(['10:00', '14:00', '16:00']);
+    });
+
+    test('sendWhatsAppButtons should format buttons properly in simulation mode and fallback cleanly', async () => {
+      const { sendWhatsAppButtons } = await import('../../src/lib/whatsapp-notifier');
+      const res = await sendWhatsAppButtons('5511999999999', 'Escolha uma opção:', ['10:00', '14:00', '16:00']);
+
+      expect(res).toBe(true);
+    });
+  });
 });

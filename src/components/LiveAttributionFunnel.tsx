@@ -10,36 +10,37 @@ interface LiveAttributionFunnelProps {
 
 export default function LiveAttributionFunnel({ locale = 'pt-BR' }: LiveAttributionFunnelProps) {
   const dict = getDictionary(locale);
+  const fn = dict.funnel;
 
   const stages = [
     {
-      label: dict.dashboard?.campaigns || 'Visitantes / Anúncios',
-      count: '1.420 Cliques',
+      label: fn.stage1Label,
+      count: fn.stage1Count,
       conv: '100%',
       icon: Target,
-      badge: 'Meta & Google Ads'
+      badge: fn.stage1Badge,
     },
     {
-      label: dict.dashboard?.recentAttendances || 'Atendidos no WhatsApp',
-      count: '1.180 Atendidos',
+      label: fn.stage2Label,
+      count: fn.stage2Count,
       conv: '83.1%',
       icon: MessageCircle,
-      badge: 'Resposta em 5s'
+      badge: fn.stage2Badge,
     },
     {
-      label: dict.dashboard?.completedAppointments || 'Reuniões Agendadas',
-      count: '412 Agendamentos',
+      label: fn.stage3Label,
+      count: fn.stage3Count,
       conv: '34.9%',
       icon: CalendarCheck,
-      badge: 'Google Calendar Sync'
+      badge: fn.stage3Badge,
     },
     {
-      label: dict.dashboard?.revenueEstimated || 'Vendas Realizadas',
-      count: 'R$ 384.000',
+      label: fn.stage4Label,
+      count: fn.stage4Count,
       conv: '24.2%',
       icon: TrendingUp,
-      badge: 'Retorno 12.4x ROI'
-    }
+      badge: fn.stage4Badge,
+    },
   ];
 
   return (
@@ -47,13 +48,13 @@ export default function LiveAttributionFunnel({ locale = 'pt-BR' }: LiveAttribut
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
           <h3 className="text-xl font-bold font-display text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            {dict.dashboard?.crm || 'Funil Comercial de Alta Conversão ao Vivo'}
+            {fn.title}
           </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">{dict.dashboard?.analytics || 'Rastreamento do primeiro clique no anúncio até o dinheiro no seu caixa'}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">{fn.subtitle}</p>
         </div>
         <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-950 px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold">
           <TrendingUp className="w-4 h-4 text-emerald-500" />
-          <span>ROAS Comercial: +840%</span>
+          <span>{fn.roasBadge}</span>
         </div>
       </div>
 

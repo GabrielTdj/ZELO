@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Ação inválida.' }, { status: 400 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Erro na rota /api/broadcast/dispatch:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Erro interno no servidor de disparos.' },
@@ -212,7 +212,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ campaigns: campaigns || [] });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Erro interno.' }, { status: 500 });
   }
 }

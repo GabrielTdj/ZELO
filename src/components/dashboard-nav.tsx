@@ -234,7 +234,7 @@ export function DashboardNav({
         <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3 mt-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 overflow-hidden">
-              <div className="w-7 h-7 rounded-md bg-emerald-500 text-zinc-950 font-bold font-mono text-xs flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-md bg-emerald-500 text-white font-bold font-mono text-xs flex items-center justify-center shrink-0">
                 {userInitial}
               </div>
               <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400 truncate">
@@ -244,6 +244,7 @@ export function DashboardNav({
 
             <button
               onClick={onSignOut}
+              data-testid="sidebar-logout-btn"
               className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
               title="Sair"
             >

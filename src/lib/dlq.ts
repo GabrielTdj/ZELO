@@ -6,12 +6,13 @@ import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { sendInstagramMessage } from '@/lib/instagram-notifier';
 import { sanitizePromptInput, redactCredentials } from '@/lib/security';
 import { processPaymentApproved, processPaymentFailed } from '@/lib/fiscal-subscription-agent';
+import { Client, Json } from '@/types/database.types';
 
 export interface DlqRecord {
   id: string;
   client_id?: string | null;
   channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'cron_growth_ads_pacing' | string;
-  payload: any;
+  payload: Json | Record<string, unknown>;
   attempts: number;
   last_error?: string | null;
   diagnostic_tag?: string | null;
@@ -29,8 +30,8 @@ export interface DlqRecord {
 export async function saveWebhookToDlq(params: {
   clientId?: string | null;
   channel: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'cron_growth_ads_pacing' | string;
-  payload: any;
-  error: any;
+  payload: unknown;
+  error: unknown;
 }): Promise<void> {
   const rawErrorMessage = params.error instanceof Error ? params.error.message : String(params.error || 'Unknown webhook processing error');
   const errorMessage = redactCredentials(rawErrorMessage);
@@ -83,7 +84,7 @@ export async function processDlqItem(item: DlqRecord): Promise<{ success: boolea
       default:
         return { success: false, error: `Canal de webhook desconhecido: ${item.channel}` };
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     const msg = redactCredentials(err instanceof Error ? err.message : String(err));
     console.error(`[DLQ Retry Engine] Failed to process item ${item.id} for channel ${item.channel}:`, msg);
     return { success: false, error: msg };
@@ -95,13 +96,14 @@ export async function processDlqItem(item: DlqRecord): Promise<{ success: boolea
 // WhatsApp Retry Implementation
 // -----------------------------------------------------------------------------
 async function retryWhatsAppWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
-  const payload = item.payload;
-  const data = payload?.data;
+  const payload = (item.payload || {}) as Record<string, unknown>;
+  const data = payload.data as Record<string, unknown> | undefined;
   if (!data) {
     return { success: true }; // Nothing to retry if payload lacks data envelope
   }
 
-  const remoteJid = data.key?.remoteJid || '';
+  const key = data.key as { remoteJid?: string } | undefined;
+  const remoteJid = key?.remoteJid || '';
   const rawLeadPhone = remoteJid.replace('@s.whatsapp.net', '');
   const leadPhone = normalizePhoneNumber(rawLeadPhone);
 
@@ -109,9 +111,10 @@ async function retryWhatsAppWebhook(item: DlqRecord): Promise<{ success: boolean
     return { success: false, error: 'Could not resolve lead phone from WhatsApp payload.' };
   }
 
-  const messageText = data.message?.conversation || 
-                      data.message?.extendedTextMessage?.text || 
-                      data.message?.imageMessage?.caption || 
+  const message = data.message as { conversation?: string; extendedTextMessage?: { text?: string }; imageMessage?: { caption?: string } } | undefined;
+  const messageText = message?.conversation || 
+                      message?.extendedTextMessage?.text || 
+                      message?.imageMessage?.caption || 
                       '';
 
   if (!messageText) {
@@ -119,21 +122,21 @@ async function retryWhatsAppWebhook(item: DlqRecord): Promise<{ success: boolean
   }
 
   // Resolve client
-  let client: any = null;
+  let client: Client | null = null;
   if (item.client_id) {
     const { data: found } = await supabaseAdmin
       .from('clients')
-      .select('id, name, brand_description, brand_identity, google_calendar_id, locale')
+      .select('*')
       .eq('id', item.client_id)
       .single();
     client = found;
   }
 
-  const clientSlug = payload._clientSlug;
+  const clientSlug = typeof payload._clientSlug === 'string' ? payload._clientSlug : undefined;
   if (!client && clientSlug) {
     const { data: found } = await supabaseAdmin
       .from('clients')
-      .select('id, name, brand_description, brand_identity, google_calendar_id, locale')
+      .select('*')
       .eq('slug', clientSlug)
       .single();
     client = found;
@@ -254,7 +257,7 @@ async function retryWhatsAppWebhook(item: DlqRecord): Promise<{ success: boolean
 // Instagram Retry Implementation
 // -----------------------------------------------------------------------------
 async function retryInstagramWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
-  const payload = item.payload;
+  const payload = (item.payload as Record<string, any>) || {};
   const entry = payload?.entry?.[0];
   const messaging = entry?.messaging?.[0];
 
@@ -273,7 +276,7 @@ async function retryInstagramWebhook(item: DlqRecord): Promise<{ success: boolea
   const messageText = sanitizePromptInput(rawMessageText);
 
   // Resolve client
-  let client: any = null;
+  let client: Client | null = null;
   if (item.client_id) {
     const { data: found } = await supabaseAdmin
       .from('clients')
@@ -289,10 +292,10 @@ async function retryInstagramWebhook(item: DlqRecord): Promise<{ success: boolea
       .select('id, name, brand_description, brand_identity, google_calendar_id, locale');
 
     if (allClients && allClients.length > 0) {
-      client = allClients.find((c: any) => 
-        c.brand_identity?.instagram_page_id === recipientId || 
-        c.brand_identity?.meta_page_id === recipientId
-      ) || null;
+      client = (allClients as Client[]).find((c: Client) => {
+        const brand = c.brand_identity as { instagram_page_id?: string; meta_page_id?: string } | null;
+        return brand?.instagram_page_id === recipientId || brand?.meta_page_id === recipientId;
+      }) || null;
     }
   }
 
@@ -387,7 +390,7 @@ async function retryInstagramWebhook(item: DlqRecord): Promise<{ success: boolea
 // Meta Lead Ads Retry Implementation
 // -----------------------------------------------------------------------------
 async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
-  const payload = item.payload;
+  const payload = (item.payload as Record<string, any>) || {};
   const changeValue = payload?.entry?.[0]?.changes?.[0]?.value || payload?.value || payload;
   const pageId = changeValue?.page_id ? String(changeValue.page_id) : null;
 
@@ -420,7 +423,7 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
     return { success: false, error: 'Could not resolve valid lead phone number for Meta Lead Ads retry.' };
   }
 
-  let client: any = null;
+  let client: Client | null = null;
   if (item.client_id) {
     const { data: found } = await supabaseAdmin
       .from('clients')
@@ -436,7 +439,7 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
       .select('id, name, brand_description, brand_identity, google_calendar_id, locale');
 
     if (allClients && allClients.length > 0) {
-      client = allClients.find((c: any) => c.brand_identity?.meta_page_id === pageId) || null;
+      client = (allClients as Client[]).find((c: Client) => (c.brand_identity as { meta_page_id?: string } | null)?.meta_page_id === pageId) || null;
     }
   }
 
@@ -454,13 +457,13 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
   }
 
   // Fetch session
-  const { data: session } = await supabaseAdmin
+  const { data: session } = (await supabaseAdmin
     .from('chat_sessions')
     .select('*')
-    .eq('client_id', client.id)
+    .eq('client_id', (client as any).id)
     .eq('lead_phone', leadPhone)
     .eq('channel', 'whatsapp')
-    .maybeSingle();
+    .maybeSingle()) as any;
 
   if (session?.opted_out) {
     console.log(`[DLQ Retry Meta] Lead ${leadPhone} has opted out. Skipping retry.`);
@@ -468,17 +471,17 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
   }
 
   let busySlots: { start: string; end: string }[] = [];
-  if (client.google_calendar_id) {
+  if ((client as any).google_calendar_id) {
     const timeMin = new Date();
     const timeMax = new Date();
     timeMax.setDate(timeMax.getDate() + 3);
-    busySlots = await getCalendarBusySlots(client.google_calendar_id, timeMin, timeMax);
+    busySlots = await getCalendarBusySlots((client as any).google_calendar_id, timeMin, timeMax);
   }
 
-  const { data: faqs } = await supabaseAdmin
+  const { data: faqs } = (await supabaseAdmin
     .from('faq_base')
     .select('question, answer')
-    .eq('client_id', client.id);
+    .eq('client_id', (client as any).id)) as any;
 
   const faqList = faqs || [];
   const history = session?.history || [];
@@ -510,11 +513,11 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
         last_interaction_by: 'model',
         last_message_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-      })
+      } as any)
       .eq('id', session.id);
   } else {
     await supabaseAdmin.from('chat_sessions').insert({
-      client_id: client.id,
+      client_id: (client as any).id,
       lead_phone: leadPhone,
       channel: 'whatsapp',
       history: updatedHistory,
@@ -522,7 +525,7 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
       last_interaction_by: 'model',
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
-    });
+    } as any);
   }
 
   await sendWhatsAppText(leadPhone, agentResult.reply);
@@ -533,7 +536,7 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
 // Google Lead Ads Retry Implementation
 // -----------------------------------------------------------------------------
 async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
-  const payload = item.payload || {};
+  const payload = (item.payload as Record<string, any>) || {};
   const userColumnData = Array.isArray(payload.user_column_data) ? payload.user_column_data : [];
 
   let rawLeadName: string | null = payload.full_name || payload.lead_name || payload.name || null;
@@ -563,7 +566,7 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
     return { success: false, error: 'Could not resolve valid lead phone number for Google Lead Ads retry.' };
   }
 
-  let client: any = null;
+  let client: Client | null = null;
   if (item.client_id) {
     const { data: found } = await supabaseAdmin
       .from('clients')
@@ -586,13 +589,13 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
     return { success: false, error: 'Client not found for Google Lead Ads retry.' };
   }
 
-  const { data: session } = await supabaseAdmin
+  const { data: session } = (await supabaseAdmin
     .from('chat_sessions')
     .select('*')
-    .eq('client_id', client.id)
+    .eq('client_id', (client as any).id)
     .eq('lead_phone', leadPhone)
     .eq('channel', 'whatsapp')
-    .maybeSingle();
+    .maybeSingle()) as any;
 
   if (session?.opted_out) {
     console.log(`[DLQ Retry Google] Lead ${leadPhone} has opted out. Skipping retry.`);
@@ -600,17 +603,17 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
   }
 
   let busySlots: { start: string; end: string }[] = [];
-  if (client.google_calendar_id) {
+  if ((client as any).google_calendar_id) {
     const timeMin = new Date();
     const timeMax = new Date();
     timeMax.setDate(timeMax.getDate() + 3);
-    busySlots = await getCalendarBusySlots(client.google_calendar_id, timeMin, timeMax);
+    busySlots = await getCalendarBusySlots((client as any).google_calendar_id, timeMin, timeMax);
   }
 
-  const { data: faqs } = await supabaseAdmin
+  const { data: faqs } = (await supabaseAdmin
     .from('faq_base')
     .select('question, answer')
-    .eq('client_id', client.id);
+    .eq('client_id', (client as any).id)) as any;
 
   const faqList = faqs || [];
   const history = session?.history || [];
@@ -642,11 +645,11 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
         last_interaction_by: 'model',
         last_message_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-      })
+      } as any)
       .eq('id', session.id);
   } else {
     await supabaseAdmin.from('chat_sessions').insert({
-      client_id: client.id,
+      client_id: (client as any).id,
       lead_phone: leadPhone,
       channel: 'whatsapp',
       history: updatedHistory,
@@ -654,7 +657,7 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
       last_interaction_by: 'model',
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
-    });
+    } as any);
   }
 
   await sendWhatsAppText(leadPhone, agentResult.reply);
@@ -665,7 +668,7 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
 // Mercado Pago Retry Implementation
 // -----------------------------------------------------------------------------
 async function retryMercadoPagoWebhook(item: DlqRecord): Promise<{ success: boolean; error?: string }> {
-  const payload = item.payload || {};
+  const payload = (item.payload as Record<string, any>) || {};
   const type = String(payload.type || payload.action || '');
   const paymentId = String(payload.data?.id || payload.id || '');
   const status = String(payload.status || payload.data?.status || '');

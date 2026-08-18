@@ -53,13 +53,13 @@ export function sanitizeText(text: string): string {
 /**
  * Recursively sanitizes objects, arrays, and primitives for Sentry extras/context/breadcrumbs.
  */
-export function sanitizeData(data: any, depth = 0): any {
+export function sanitizeData<T>(data: T, depth = 0): T {
   if (depth > 8 || data === null || data === undefined) {
     return data;
   }
 
   if (typeof data === 'string') {
-    return sanitizeText(data);
+    return sanitizeText(data) as unknown as T;
   }
 
   if (typeof data === 'number' || typeof data === 'boolean') {
@@ -67,12 +67,12 @@ export function sanitizeData(data: any, depth = 0): any {
   }
 
   if (Array.isArray(data)) {
-    return data.map((item) => sanitizeData(item, depth + 1));
+    return data.map((item) => sanitizeData(item, depth + 1)) as unknown as T;
   }
 
   if (typeof data === 'object') {
-    const scrubbed: Record<string, any> = {};
-    for (const key of Object.keys(data)) {
+    const scrubbed: Record<string, unknown> = {};
+    for (const key of Object.keys(data as Record<string, unknown>)) {
       const lowerKey = key.toLowerCase();
 
       // Obfuscate explicit PII / secret keys
@@ -101,10 +101,10 @@ export function sanitizeData(data: any, depth = 0): any {
       ) {
         scrubbed[key] = '[ANONYMIZED_MSG]';
       } else {
-        scrubbed[key] = sanitizeData(data[key], depth + 1);
+        scrubbed[key] = sanitizeData((data as Record<string, unknown>)[key], depth + 1);
       }
     }
-    return scrubbed;
+    return scrubbed as unknown as T;
   }
 
   return data;

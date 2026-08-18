@@ -20,10 +20,10 @@ interface RoiComparisonBlockProps {
 export default function RoiComparisonBlock({
   className = '',
   showCta = true,
-  ctaText = 'Economizar 88% com Zelo Autopilot',
+  ctaText = 'Economizar 88% com Zelo.AI',
   ctaHref = '/checkout?plan=intermediate',
-  title = 'Análise de Investimento: Services as Software',
-  subtitle = 'PMEs gastam R$ 2.500 a R$ 5.000/mês com serviços terceirizados lentos. Veja a comparação direta:',
+  title = 'Comparativo de Economia & Eficiência',
+  subtitle = 'Empresas gastam R$ 2.500 a R$ 5.000/mês com atendimentos manuais lentos. Veja a comparação direta:',
   locale = 'pt-BR'
 }: RoiComparisonBlockProps) {
   const traditionalCost = 3500;
@@ -35,28 +35,28 @@ export default function RoiComparisonBlock({
     {
       label: 'Custo Mensal Estimado',
       value: 'R$ 3.500+/mês',
-      detail: 'Mensalidade da agência + salário SDR + comissões',
+      detail: 'Mensalidade de agência + equipe de atendimento',
       icon: DollarSign,
       negative: true
     },
     {
       label: 'Tempo Médio de Resposta',
       value: '2h a 6h',
-      detail: 'Leads qualificados esfriam enquanto aguardam retorno',
+      detail: 'Clientes interessados esfriam enquanto aguardam retorno',
       icon: Clock,
       negative: true
     },
     {
       label: 'Garantia de Preenchimento',
       value: '0% de Garantia',
-      detail: 'Faltas e no-shows sem acompanhamento automático',
+      detail: 'Faltas e desmarcações sem acompanhamento automático',
       icon: ShieldAlert,
       negative: true
     },
     {
-      label: 'Inteligência de Dados & ROI',
-      value: 'Relatórios Manuais Fim de Mês',
-      detail: 'Planilhas estáticas sem atribuição em tempo real',
+      label: 'Relatórios de Vendas',
+      value: 'Planilhas Manuais',
+      detail: 'Controle manual sem saber de qual anúncio veio o cliente',
       icon: XCircle,
       negative: true
     }
@@ -64,7 +64,7 @@ export default function RoiComparisonBlock({
 
   const zeloSpecs = [
     {
-      label: 'Custo Zelo Autopilot',
+      label: 'Plano Zelo.AI',
       value: formatCurrency(399, locale) + '/mês',
       detail: `Economia de ~${savingsPercent}% (${formatCurrency(annualSavings, locale)}/ano economizados)`,
       icon: Zap,
@@ -73,20 +73,20 @@ export default function RoiComparisonBlock({
     {
       label: 'Tempo de Resposta Instantâneo',
       value: '< 10 segundos (24/7)',
-      detail: 'Atendimento imediato no pico de interesse do lead',
+      detail: 'Atendimento imediato no momento de maior interesse do cliente',
       icon: Clock,
       badge: '720x Mais Rápido'
     },
     {
-      label: 'Agendamento Executivo Direct-to-Calendar',
-      value: 'Google Calendar 100% Sync',
+      label: 'Agendamento Direto na Agenda Google',
+      value: 'Google Calendar 100% Sincronizado',
       detail: 'Convites .ics automáticos e confirmação no WhatsApp',
       icon: Calendar,
-      badge: 'Zero No-Show'
+      badge: 'Anti-Faltas'
     },
     {
-      label: 'Atribuição de Lucro & Métricas',
-      value: 'Atribuição de ROI 1:1 Ao Vivo',
+      label: 'Rastreamento de Vendas por Anúncio',
+      value: 'Retorno por Anúncio em Tempo Real',
       detail: 'Painel em tempo real conectando anúncios a vendas reais',
       icon: BarChart3,
       badge: 'Transparência Total'
@@ -218,7 +218,7 @@ export default function RoiComparisonBlock({
             {showCta && (
               <a
                 href={ctaHref}
-                className="w-full py-3.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-bold font-syne text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer"
+                className="w-full py-3.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold font-syne text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg cursor-pointer"
               >
                 <span>{ctaText}</span>
                 <ArrowRight className="w-4 h-4" />

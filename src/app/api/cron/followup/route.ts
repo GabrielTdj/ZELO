@@ -5,7 +5,7 @@ import { validateCronSecret, sanitizePromptInput } from '@/lib/security';
 import { extractLostReason } from '@/lib/ai-agent';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
-const genAI = new GoogleGenerativeAI(apiKey);
+const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       .select('*, clients(*)')
       .lt('last_message_at', fifteenMinutesAgo);
 
-    const autoResumed: any[] = [];
+    const autoResumed: Array<{ sessionId: string; phone: string }> = [];
     if (escalatedSessions && escalatedSessions.length > 0) {
       for (const sess of escalatedSessions) {
         if (sess.state?.status === 'escalated') {
@@ -56,7 +56,14 @@ export async function GET(request: NextRequest) {
     }
 
     if (!sessions || sessions.length === 0) {
-      return NextResponse.json({ message: 'No inactive sessions found for follow-up.' }, { status: 200 });
+      return NextResponse.json({
+        success: true,
+        autoResumedCount: autoResumed.length,
+        autoResumed,
+        processedCount: 0,
+        processed: [],
+        message: 'No inactive sessions found for follow-up.'
+      }, { status: 200 });
     }
 
     const processed = [];
@@ -70,8 +77,7 @@ export async function GET(request: NextRequest) {
       const safeHistoryStr = sanitizePromptInput(rawHistoryStr);
 
       let followUpMsg = '';
-      if (!apiKey) {
-        console.warn('Warning: GEMINI_API_KEY is not set. Generating mock follow-up message.');
+      if (!apiKey || process.env.REAL_AI !== 'true' || apiKey.includes('placeholder')) {
         followUpMsg = 'Olá! Percebi que nossa conversa parou por aqui. Ficou alguma dúvida sobre os horários ou tratamentos?';
       } else {
         const model = genAI.getGenerativeModel({

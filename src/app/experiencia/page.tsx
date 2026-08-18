@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
   ArrowLeft, 
@@ -12,9 +12,23 @@ import RevealOnScroll from '@/components/RevealOnScroll';
 import ZeloThemeBackground from '@/components/ZeloThemeBackground';
 import NeuralBrainVisualizer from '@/components/NeuralBrainVisualizer';
 import ThemeToggle from '@/components/ThemeToggle';
+import LanguageSelector from '@/components/LanguageSelector';
+import { getDictionary, SupportedLocale, formatCurrency } from '@/lib/i18n';
 
 export default function ExperiencePage() {
+  const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
   const [speedMultiplier, setSpeedMultiplier] = useState<number>(1);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('zelo_locale') as SupportedLocale;
+    if (saved && ['pt-BR', 'en-US', 'es-ES', 'es-MX', 'es-CO', 'es-AR'].includes(saved)) {
+      Promise.resolve().then(() => {
+        setLocale(saved);
+      });
+    }
+  }, []);
+
+  const dict = getDictionary(locale);
 
   const leadsCount = 100 * speedMultiplier;
   const timeSaved = Math.round((leadsCount * 15) / 60);
@@ -29,49 +43,50 @@ export default function ExperiencePage() {
         <div className="floating-dock-pill py-2.5 px-6 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2 text-xs font-extrabold font-display hover:text-emerald-500 transition-colors cursor-pointer min-h-[44px]">
             <ArrowLeft className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Voltar para o Início</span>
+            <span>{dict.comparison?.traditionalWay ? (locale.startsWith('es') ? 'Volver al Inicio' : locale.startsWith('en') ? 'Back to Home' : 'Voltar para o Início') : 'Voltar para o Início'}</span>
           </Link>
           <div className="flex items-center gap-3">
+            <LanguageSelector currentLocale={locale} onLocaleChange={setLocale} />
             <ThemeToggle />
             <Link href="/login" className="hidden sm:inline-flex text-xs font-bold font-display px-3.5 py-1.5 rounded-full border border-[var(--border-color)] text-[var(--fg-primary)] hover:border-emerald-500 transition-colors">
-              Entrar
+              {dict.nav.login}
             </Link>
             <Link href="/login?signup=true" className="btn btn-primary text-xs font-extrabold uppercase py-2 px-5 rounded-full shadow-sm flex items-center gap-1.5">
-              <span>Criar Conta</span>
-              <ArrowRight className="w-3.5 h-3.5 text-zinc-950" />
+              <span>{dict.nav.signup}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-white" />
             </Link>
           </div>
         </div>
       </header>
 
       {/* Main Experience Showcase */}
-      <section className="relative z-10 pt-32 pb-20 px-4">
+      <main id="main-content" className="relative z-10 pt-32 pb-20 px-4">
         <div className="container max-w-5xl mx-auto space-y-12 text-center">
           <RevealOnScroll direction="up">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold">
               <Sparkles className="w-3.5 h-3.5 animate-pulse text-emerald-500" />
-              <span>DEMONSTRAÇÃO AO VIVO DO CÉREBRO IA</span>
+              <span>{dict.visualizer?.headerBadge ? `${dict.visualizer.headerBadge} • ${dict.visualizer.headerTitle}` : 'DEMONSTRAÇÃO AO VIVO'}</span>
             </div>
           </RevealOnScroll>
 
           <RevealOnScroll direction="up" delay={100}>
             <h1 className="text-4xl sm:text-6xl font-black font-display text-[var(--fg-primary)] tracking-[-0.035em] leading-tight">
-              Sinta a Precisão da <br />
-              <span className="text-emerald-500">Qualificação em Tempo Real</span>
+              {dict.hero.titleLine1} <br />
+              <span className="text-emerald-500">{dict.hero.titleGradient}</span>
             </h1>
           </RevealOnScroll>
 
           {/* Embedded Brain Telemetry */}
-          <NeuralBrainVisualizer />
+          <NeuralBrainVisualizer locale={locale} />
 
           {/* Interactive Flow Rate Controller */}
           <RevealOnScroll direction="up" delay={300}>
             <div className="bento-card max-w-2xl mx-auto space-y-6 text-left shadow-xl">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold uppercase flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-emerald-500" /> SIMULADOR DE ESCALA
+                  <Zap className="w-4 h-4 text-emerald-500" /> {dict.calculator?.badge || 'SIMULADOR DE ESCALA'}
                 </span>
-                <span className="text-xs font-mono text-[var(--fg-secondary)] font-bold">Multiplicador: {speedMultiplier}x</span>
+                <span className="text-xs font-mono text-[var(--fg-secondary)] font-bold">Speed: {speedMultiplier}x</span>
               </div>
 
               <input
@@ -81,27 +96,31 @@ export default function ExperiencePage() {
                 step="1"
                 value={speedMultiplier}
                 onChange={(e) => setSpeedMultiplier(Number(e.target.value))}
-                className="w-full"
+                aria-label="Ajustar velocidade de simulação"
+                aria-valuemin={1}
+                aria-valuemax={5}
+                aria-valuenow={speedMultiplier}
+                className="w-full cursor-pointer accent-emerald-500"
               />
 
               <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[var(--border-color)] text-center font-mono">
                 <div>
-                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">Leads Processados</span>
+                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">{dict.hero.metricsLeads}</span>
                   <p className="text-2xl font-bold text-[var(--fg-primary)]" suppressHydrationWarning>{leadsCount}</p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">Horas Poupadas</span>
+                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">{dict.hero.metricsHours}</span>
                   <p className="text-2xl font-bold text-emerald-500" suppressHydrationWarning>{timeSaved}h</p>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">Economia Estimada</span>
-                  <p className="text-2xl font-bold text-emerald-500" suppressHydrationWarning>R$ {economy.toLocaleString('pt-BR')}</p>
+                  <span className="text-[10px] text-[var(--fg-secondary)] uppercase block font-bold">{dict.calculator.moneySaved}</span>
+                  <p className="text-2xl font-bold text-emerald-500" suppressHydrationWarning>{formatCurrency(economy, locale)}</p>
                 </div>
               </div>
             </div>
           </RevealOnScroll>
         </div>
-      </section>
+      </main>
     </div>
   );
 }

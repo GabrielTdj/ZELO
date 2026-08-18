@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
     const replyText = result.response?.text() || 'Desculpe, não consegui processar sua resposta no momento. Tente novamente em instantes.';
 
     return NextResponse.json({ reply: replyText }, { status: 200 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Zelo Copilot Chat API Error]:', err);
     return NextResponse.json(
       { error: 'Ocorreu um erro ao comunicar com o assistente Zelo Copilot.' },

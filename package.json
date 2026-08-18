@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev -H 127.0.0.1 -p 3005",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -15,7 +15,7 @@
     "audit:visual": "node tests/visual-audit.js",
     "preflight": "tsx scripts/preflight-check.ts",
     "test:unit": "playwright test tests/unit",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test tests/e2e",
     "benchmark": "tsx evals/qualifier-benchmark.ts"
   },
   "dependencies": {

@@ -4,12 +4,17 @@ import { sanitizeData, sanitizeText } from './sentry-scrubber';
 
 export interface ApiErrorHandlerOptions {
   routeName?: string;
-  channel?: 'whatsapp' | 'instagram' | 'unknown';
+  channel?: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'asaas' | 'unknown' | string;
 }
+
+export type RouteContext = {
+  params?: Promise<Record<string, string | string[]>> | Record<string, string | string[]>;
+  [key: string]: unknown;
+};
 
 export type ApiRouteHandler = (
   req: NextRequest,
-  context?: any
+  context?: RouteContext
 ) => Promise<NextResponse | Response>;
 
 /**
@@ -20,14 +25,14 @@ export function withApiErrorHandler(
   handler: ApiRouteHandler,
   options: ApiErrorHandlerOptions = {}
 ): ApiRouteHandler {
-  return async (req: NextRequest, context?: any): Promise<NextResponse | Response> => {
+  return async (req: NextRequest, context?: RouteContext): Promise<NextResponse | Response> => {
     try {
       return await handler(req, context);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // 1. Determine Route & Channel
       const route = options.routeName || req.nextUrl?.pathname || 'unknown_api_route';
       
-      let channel: 'whatsapp' | 'instagram' | 'unknown' = options.channel || 'unknown';
+      let channel: string = options.channel || 'unknown';
       if (channel === 'unknown') {
         if (route.includes('whatsapp')) {
           channel = 'whatsapp';
@@ -61,10 +66,11 @@ export function withApiErrorHandler(
             scope.setExtra('sanitized_route', route);
             scope.setExtra('sanitized_method', req.method || 'GET');
 
-            const sanitizedErrMessage = sanitizeText(error?.message || String(error));
+            const errObj = error instanceof Error ? error : (typeof error === 'object' && error !== null ? (error as { message?: string; stack?: string }) : null);
+            const sanitizedErrMessage = sanitizeText(errObj?.message || String(error));
             const sanitizedErr = error instanceof Error ? new Error(sanitizedErrMessage) : error;
-            if (error?.stack && sanitizedErr instanceof Error) {
-              sanitizedErr.stack = sanitizeText(error.stack);
+            if (errObj?.stack && sanitizedErr instanceof Error) {
+              sanitizedErr.stack = sanitizeText(errObj.stack);
             }
 
             Sentry.captureException(sanitizedErr);
@@ -75,7 +81,8 @@ export function withApiErrorHandler(
       });
 
       // 4. Server log (sanitized)
-      console.error(`[API ERROR] ${route} [${channel}]:`, sanitizeText(error?.message || String(error)));
+      const errMessage = error instanceof Error ? error.message : (typeof error === 'object' && error !== null && 'message' in error ? String((error as { message: unknown }).message) : String(error));
+      console.error(`[API ERROR] ${route} [${channel}]:`, sanitizeText(errMessage));
 
       // 5. Clean 500 JSON response
       return NextResponse.json(

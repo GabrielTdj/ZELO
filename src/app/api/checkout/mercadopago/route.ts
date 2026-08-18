@@ -11,47 +11,81 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { planTier, clientId } = body;
+    const targetPlan = body.planTier || body.tier || 'intermediate';
+    const selectedAddons: string[] = Array.isArray(body.addons) ? body.addons : [];
+    const clientId = body.clientId;
 
-    if (!planTier || !['pro', 'premium'].includes(planTier)) {
-      return NextResponse.json({ error: 'Valido planTier (pro ou premium) é obrigatório.' }, { status: 400 });
+    const validPlans = ['basic', 'intermediate', 'premium', 'growth_media_ads', 'pro'];
+    if (!validPlans.includes(targetPlan)) {
+      return NextResponse.json({ error: `Plano inválido (${targetPlan}). Planos válidos: ${validPlans.join(', ')}` }, { status: 400 });
     }
 
-    // 2. Fetch Client Info
-    const targetClientId = clientId || auth.userId || 'mock-client-123';
-    const { data: client, error: clientErr } = await supabaseAdmin
+    const targetClientId = clientId || auth.profile?.client_id || 'mock-client-123';
+    let { data: client } = await supabaseAdmin
       .from('clients')
       .select('id, name, slug, locale, currency_code, currency_symbol')
       .eq('id', targetClientId)
       .maybeSingle();
 
-    if (clientErr || !client) {
+    if (!client) {
+      const { data: firstClient } = await supabaseAdmin.from('clients').select('id, name, slug, locale, currency_code, currency_symbol').limit(1).maybeSingle();
+      client = firstClient;
+    }
+    if (!client && (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production')) {
+      client = {
+        id: 'mock-client-123',
+        name: 'Zelo Demo Client',
+        slug: 'zelo-demo',
+        locale: 'pt-BR',
+        currency_code: 'BRL',
+        currency_symbol: 'R$',
+      };
+    }
+
+    if (!client) {
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
 
-    const currencyCode = client.currency_code || 'BRL';
-    const currencySymbol = client.currency_symbol || 'R$';
+    const currencyCode = body.currency || client.currency_code || 'BRL';
+    const currencySymbol = client.currency_symbol || (currencyCode === 'USD' ? '$' : currencyCode === 'MXN' ? '$' : 'R$');
     const isBrl = currencyCode === 'BRL';
 
     // Pricing calculation
-    const prices: Record<string, { brl: number; usd: number; name: string }> = {
-      pro: { brl: 299, usd: 59, name: 'Plano Pro' },
-      premium: { brl: 799, usd: 159, name: 'Plano Premium' },
+    const prices: Record<string, { brl: number; usd: number; mxn: number; name: string }> = {
+      basic: { brl: 199, usd: 39, mxn: 699, name: 'Plano Básico' },
+      intermediate: { brl: 399, usd: 79, mxn: 1399, name: 'Plano Intermediário' },
+      premium: { brl: 799, usd: 159, mxn: 2799, name: 'Plano Premium' },
+      growth_media_ads: { brl: 299, usd: 59, mxn: 1049, name: 'Plano Growth Mídia Paga' },
+      pro: { brl: 299, usd: 59, mxn: 1049, name: 'Plano Pro' },
     };
 
-    const targetPrice = prices[planTier];
-    const unitPrice = isBrl ? targetPrice.brl : targetPrice.usd;
+    const addonsPricing: Record<string, { brl: number; usd: number; mxn: number }> = {
+      extra_user: { brl: 49, usd: 10, mxn: 179 },
+      extra_whatsapp: { brl: 99, usd: 20, mxn: 349 },
+      lp_addon: { brl: 99, usd: 20, mxn: 349 },
+      traffic_addon: { brl: 99, usd: 20, mxn: 349 },
+    };
+
+    const targetPrice = prices[targetPlan] || prices.intermediate;
+    let unitPrice = isBrl ? targetPrice.brl : (currencyCode === 'MXN' ? targetPrice.mxn : targetPrice.usd);
+
+    selectedAddons.forEach(addonId => {
+      const addon = addonsPricing[addonId];
+      if (addon) {
+        unitPrice += isBrl ? addon.brl : (currencyCode === 'MXN' ? addon.mxn : addon.usd);
+      }
+    });
 
     const mpAccessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
 
     // 3. Mock Mode / Fallback
-    if (!mpAccessToken) {
+    if (process.env.REAL_PAYMENTS !== 'true' || !mpAccessToken || mpAccessToken.startsWith('placeholder-')) {
       const mockInitPoint = `https://sandbox.mercadopago.com/checkout/v1/redirect?pref_id=mock_pref_${Date.now()}`;
       return NextResponse.json({
         success: true,
         init_point: mockInitPoint,
         preferenceId: `pref_mock_${Date.now()}`,
-        planTier,
+        planTier: targetPlan,
         amount: unitPrice,
         currency: currencyCode,
         currencySymbol,
@@ -83,10 +117,10 @@ export async function POST(request: NextRequest) {
       },
       external_reference: JSON.stringify({
         clientId: client.id,
-        planTier,
+        planTier: targetPlan,
       }),
       back_urls: {
-        success: `${baseUrl}/dashboard/settings?payment=success&tier=${planTier}`,
+        success: `${baseUrl}/dashboard/settings?payment=success&tier=${targetPlan}`,
         failure: `${baseUrl}/dashboard/settings?payment=failed`,
         pending: `${baseUrl}/dashboard/settings?payment=pending`,
       },
@@ -113,7 +147,7 @@ export async function POST(request: NextRequest) {
       success: true,
       init_point: data.init_point || data.sandbox_init_point,
       preferenceId: data.id,
-      planTier,
+      planTier: targetPlan,
       amount: unitPrice,
       currency: currencyCode,
       currencySymbol,

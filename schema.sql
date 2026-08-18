@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS faq_base (
 CREATE TABLE IF NOT EXISTS failed_webhooks_dlq (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
-    channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'instagram', 'meta_lead_ads', 'google_lead_ads', 'system')),
+    channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'instagram', 'meta_lead_ads', 'google_lead_ads', 'mercadopago', 'cron_growth_ads_pacing', 'system')),
     payload JSONB NOT NULL,
     attempts INTEGER DEFAULT 1 NOT NULL,
     last_error TEXT,

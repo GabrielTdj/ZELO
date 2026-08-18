@@ -34,12 +34,20 @@ export async function GET(req: NextRequest) {
     // Perform AI churn risk evaluation
     const churnAnalysis = await analyzeChurnAndRetentionRisk(clientId);
 
+interface FinancialAuditRow {
+  event_type?: string;
+  tax_status?: string;
+  amount?: number | string;
+  dunning_stage?: number;
+  [key: string]: unknown;
+}
+
     // Compute metrics
-    const totalAudits = audits || [];
-    const successfulPayments = totalAudits.filter((a: any) => a.event_type === 'payment_success');
-    const failedPayments = totalAudits.filter((a: any) => a.event_type === 'payment_failed');
-    const latAmExemptInvoices = totalAudits.filter((a: any) => a.tax_status === 'exempt');
-    const totalRevenueBrl = successfulPayments.reduce((acc: number, curr: any) => acc + (Number(curr.amount) || 0), 0);
+    const totalAudits = (audits || []) as FinancialAuditRow[];
+    const successfulPayments = totalAudits.filter((a: FinancialAuditRow) => a.event_type === 'payment_success');
+    const failedPayments = totalAudits.filter((a: FinancialAuditRow) => a.event_type === 'payment_failed');
+    const latAmExemptInvoices = totalAudits.filter((a: FinancialAuditRow) => a.tax_status === 'exempt');
+    const totalRevenueBrl = successfulPayments.reduce((acc: number, curr: FinancialAuditRow) => acc + (Number(curr.amount) || 0), 0);
 
     return NextResponse.json({
       success: true,

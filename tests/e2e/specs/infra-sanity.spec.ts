@@ -7,11 +7,11 @@ test.describe('Infrastructure Sanity', () => {
     const loginPage = new LoginPage(page);
     await loginPage.goto();
 
-    await expect(loginPage.header).toHaveText('ZELO.AI');
+    await expect(loginPage.header).toContainText(/Bem-vindo|Welcome|Bienvenido|Zelo/i);
     await expect(loginPage.emailInput).toBeVisible();
     await expect(loginPage.passwordInput).toBeVisible();
     await expect(loginPage.submitButton).toBeVisible();
-    await expect(loginPage.submitButton).toContainText('Acessar Conta');
+    await expect(loginPage.submitButton).toContainText(/Entrar|Sign In|Iniciar/i);
   });
 
   test('Should display an error message on invalid login credentials', async ({ page }) => {

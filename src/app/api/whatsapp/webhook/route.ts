@@ -7,6 +7,10 @@ import { validateWebhookSecret, isSafeUrl } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
+import { sendWhatsAppButtons } from '@/lib/whatsapp-notifier';
+import { EvolutionMessagePayload } from '@/types/webhooks';
+import { Client } from '@/types/database.types';
+import { BrandIdentity } from '@/types/brand';
 
 // Webhook endpoint: /api/whatsapp/webhook?slug=client-slug
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
@@ -22,7 +26,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     return NextResponse.json({ error: 'Client slug query parameter is required.' }, { status: 400 });
   }
 
-  let payload: any = null;
+  let payload: any = {};
   let client: any = null;
 
   try {
@@ -31,7 +35,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     // 1. Parse Evolution API structure
     // Standard Evolution API text message structure
-    const data = payload.data;
+    const data = payload?.data;
     if (!data) {
       return NextResponse.json({ message: 'Ignore: No data envelope found.' }, { status: 200 });
     }
@@ -52,11 +56,16 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       return NextResponse.json({ error: 'Could not resolve lead phone.' }, { status: 400 });
     }
 
-    // Extract text content
+    // Extract text content (supporting regular text, extended text, images, and interactive button/list responses)
     let messageText = data.message?.conversation || 
-                        data.message?.extendedTextMessage?.text || 
-                        data.message?.imageMessage?.caption || 
-                        '';
+                      data.message?.extendedTextMessage?.text || 
+                      data.message?.buttonsResponseMessage?.selectedDisplayText ||
+                      data.message?.buttonsResponseMessage?.selectedButtonId ||
+                      data.message?.templateButtonReplyMessage?.selectedDisplayText ||
+                      data.message?.listResponseMessage?.title ||
+                      data.message?.listResponseMessage?.singleSelectReply?.selectedRowId ||
+                      data.message?.imageMessage?.caption || 
+                      '';
 
     if (!messageText) {
       return NextResponse.json({ message: 'Ignore: Empty message content.' }, { status: 200 });
@@ -75,9 +84,12 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     client = fetchedClient;
+    if (!client) {
+      return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
+    }
 
     // 2.5 Check if sender is the Client Owner (Zero-UI Admin Flow)
-    const brandIdentity = client.brand_identity as any;
+    const brandIdentity = client.brand_identity as BrandIdentity | null;
     const rawOwnerPhone = brandIdentity?.owner_phone;
     const ownerPhone = rawOwnerPhone ? normalizePhoneNumber(rawOwnerPhone) : null;
     
@@ -145,7 +157,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         try {
           const { editPostWithInstruction } = await import('@/lib/ai-agent');
           const currentDraft = latestPost.content_draft || {};
-          const updatedDraft = await editPostWithInstruction(currentDraft, messageText, client.name, (client as any).locale);
+          const updatedDraft = await editPostWithInstruction(currentDraft, messageText, client.name, client.locale);
 
           // Pre-render new slides
           const { renderSlidesToPngBase64 } = await import('@/lib/renderer');
@@ -542,7 +554,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const chatState = session.state || { status: 'qualifying', leadPhone };
 
     const agentResult = await runChatAgent(
-      client,
+      client as any,
       history,
       chatState,
       messageText,
@@ -672,12 +684,15 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
-    // 7. Reply back via Evolution API
-    const evoUrl = process.env.EVOLUTION_API_URL;
-    const evoKey = process.env.EVOLUTION_API_KEY;
-    const instanceName = payload.instance || 'default';
+    // 7. Reply back via Evolution API (Interactive Buttons or Text)
+    if (agentResult.quickReplies && agentResult.quickReplies.length > 0) {
+      await sendWhatsAppButtons(leadPhone, agentResult.reply, agentResult.quickReplies, client.name);
+    } else {
+      const evoUrl = process.env.EVOLUTION_API_URL;
+      const evoKey = process.env.EVOLUTION_API_KEY;
+      const instanceName = payload.instance || 'default';
 
-    if (!isMockMode && evoUrl && evoKey) {
+      if (!isMockMode && evoUrl && evoKey) {
         const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
         const urlCheck = isSafeUrl(sendUrl);
         if (!urlCheck.safe) {
@@ -714,6 +729,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       } else {
         console.log(`[WhatsApp Simulation] Reply to ${leadPhone}: "${agentResult.reply}"`);
       }
+    }
 
     let icsContent: string | undefined;
     if ((agentResult.action === 'create_booking' || agentResult.action === 'reschedule_booking') && agentResult.booking) {

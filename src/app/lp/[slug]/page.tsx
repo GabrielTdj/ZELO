@@ -39,6 +39,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return {
       title: `${title} | ${clientData.name}`,
       description,
+      alternates: {
+        canonical: `https://zelo.ai/lp/${slug}`,
+      },
       openGraph: {
         title: `${title} | ${clientData.name}`,
         description,
@@ -66,6 +69,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return {
       title: 'Zelo.AI - Automação & Agendamento',
       description: 'Plataforma de inteligência e automação para agendamentos.',
+      alternates: {
+        canonical: `https://zelo.ai/lp/${slug}`,
+      },
     };
   }
 }

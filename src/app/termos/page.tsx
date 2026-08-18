@@ -27,7 +27,7 @@ export default function TermsOfServicePage() {
         </div>
       </header>
 
-      <main className="relative z-10 pt-32 pb-20 px-4">
+      <main id="main-content" className="relative z-10 pt-32 pb-20 px-4">
         <div className="max-w-4xl mx-auto space-y-8">
           <div className="space-y-3 text-center sm:text-left">
             <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 uppercase tracking-widest font-bold">

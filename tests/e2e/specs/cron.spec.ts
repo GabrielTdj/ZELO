@@ -1,8 +1,13 @@
 import { test, expect } from '@playwright/test';
 
+const cronSecret = process.env.CRON_SECRET || 'placeholder-cron-secret';
+const authHeaders = {
+  'Authorization': `Bearer ${cronSecret}`
+};
+
 test.describe('Automated Cron Jobs', () => {
   test('Test 8.1: Run followup cron and verify 200 status', async ({ request }) => {
-    const res = await request.get('/api/cron/followup');
+    const res = await request.get('/api/cron/followup', { headers: authHeaders });
     expect(res.status()).toBe(200);
   });
 
@@ -28,7 +33,7 @@ test.describe('Automated Cron Jobs', () => {
       data: { table: 'chat_sessions', data: sessions }
     });
 
-    const res = await request.get('/api/cron/followup');
+    const res = await request.get('/api/cron/followup', { headers: authHeaders });
     expect(res.status()).toBe(200);
 
     const body = await res.json();
@@ -52,12 +57,12 @@ test.describe('Automated Cron Jobs', () => {
   });
 
   test('Test 8.4: Run report cron and verify 200 status', async ({ request }) => {
-    const res = await request.get('/api/cron/report');
+    const res = await request.get('/api/cron/report', { headers: authHeaders });
     expect(res.status()).toBe(200);
   });
 
   test('Test 8.5: Verify report cron returns compiled ROI analysis and metrics count', async ({ request }) => {
-    const res = await request.get('/api/cron/report');
+    const res = await request.get('/api/cron/report', { headers: authHeaders });
     expect(res.status()).toBe(200);
 
     const body = await res.json();
@@ -81,14 +86,14 @@ test.describe('Automated Cron Jobs', () => {
   });
 
   test('Test 8.6: Run winback cron and verify 200 status', async ({ request }) => {
-    const res = await request.get('/api/cron/winback');
+    const res = await request.get('/api/cron/winback', { headers: authHeaders });
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(typeof body.processedCount).toBe('number');
   });
 
-  test('Test 8.7: Verify winback cron processes no_show and >48h stagnant sessions', async ({ request }) => {
+  test('Test 8.7: Verify winback cron processes no_show and >14d stagnant sessions', async ({ request }) => {
     const testSessions = [
       {
         id: 'mock-winback-session-789',
@@ -101,8 +106,8 @@ test.describe('Automated Cron Jobs', () => {
         state: { status: 'qualifying', leadName: 'Luciana Mello' },
         winback_status: 'none',
         last_interaction_by: 'model',
-        last_message_at: new Date(Date.now() - 50 * 3600000).toISOString(),
-        updated_at: new Date(Date.now() - 50 * 3600000).toISOString()
+        last_message_at: new Date(Date.now() - 15 * 24 * 3600000).toISOString(),
+        updated_at: new Date(Date.now() - 15 * 24 * 3600000).toISOString()
       }
     ];
 
@@ -110,7 +115,7 @@ test.describe('Automated Cron Jobs', () => {
       data: { table: 'chat_sessions', data: testSessions }
     });
 
-    const res = await request.get('/api/cron/winback');
+    const res = await request.get('/api/cron/winback', { headers: authHeaders });
     expect(res.status()).toBe(200);
 
     const body = await res.json();
@@ -125,7 +130,7 @@ test.describe('Automated Cron Jobs', () => {
 
   test('Test 8.8: Verify winback cron updates winback_status to winback_sent and prevents duplicate dispatches', async ({ request }) => {
     // Second run should process 0 sessions because winback_status is now winback_sent
-    const res = await request.get('/api/cron/winback');
+    const res = await request.get('/api/cron/winback', { headers: authHeaders });
     expect(res.status()).toBe(200);
 
     const body = await res.json();

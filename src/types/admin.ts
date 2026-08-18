@@ -8,7 +8,7 @@ export interface ServiceHealth {
   status: HealthStatus;
   latencyMs?: number;
   message?: string;
-  detail?: Record<string, any>;
+  detail?: Record<string, unknown>;
 }
 
 export interface PreflightStatusResponse {

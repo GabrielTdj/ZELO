@@ -1,12 +1,18 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { Database } from '@/types/database.types';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-supabase-url.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
 export const isMockMode = process.env.REAL_DB !== 'true';
 
+declare global {
+  // eslint-disable-next-line no-var
+  var _zelo_mock_db: Record<string, Array<Record<string, unknown>>> | undefined;
+}
+
 // Default static data for the tables to fall back on when local storage is empty
-export function getStaticDefaultData(tableName: string): any[] {
+export function getStaticDefaultData(tableName: string): Array<Record<string, unknown>> {
   switch (tableName) {
     case 'clients':
       return [
@@ -392,50 +398,56 @@ class MockQueryBuilder {
   private tableName: string;
   private isCountQuery: boolean = false;
   private isSingleQuery: boolean = false;
-  private filters: Array<{ type: 'eq' | 'gte' | 'lte' | 'lt' | 'gt'; col: string; val: any }> = [];
+  private filters: Array<{ type: 'eq' | 'gte' | 'lte' | 'lt' | 'gt'; col: string; val: unknown }> = [];
   private orderCol: string | null = null;
   private orderAsc: boolean = true;
   private limitCount: number | null = null;
-  private updateData: any = null;
-  private insertData: any = null;
+  private updateData: Record<string, unknown> | null = null;
+  private insertData: Record<string, unknown> | Array<Record<string, unknown>> | null = null;
+  private isDelete: boolean = false;
 
   constructor(tableName: string) {
     this.tableName = tableName;
   }
 
-  select(columns?: string, options?: any) {
+  delete() {
+    this.isDelete = true;
+    return this;
+  }
+
+  select(_columns?: string, options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }) {
     if (options?.count) {
       this.isCountQuery = true;
     }
     return this;
   }
 
-  eq(column: string, value: any) {
+  eq(column: string, value: unknown) {
     this.filters.push({ type: 'eq', col: column, val: value });
     return this;
   }
 
-  gte(column: string, value: any) {
+  gte(column: string, value: unknown) {
     this.filters.push({ type: 'gte', col: column, val: value });
     return this;
   }
 
-  lte(column: string, value: any) {
+  lte(column: string, value: unknown) {
     this.filters.push({ type: 'lte', col: column, val: value });
     return this;
   }
 
-  lt(column: string, value: any) {
+  lt(column: string, value: unknown) {
     this.filters.push({ type: 'lt', col: column, val: value });
     return this;
   }
 
-  gt(column: string, value: any) {
+  gt(column: string, value: unknown) {
     this.filters.push({ type: 'gt', col: column, val: value });
     return this;
   }
 
-  order(column: string, options?: any) {
+  order(column: string, options?: { ascending?: boolean }) {
     this.orderCol = column;
     this.orderAsc = options?.ascending ?? true;
     return this;
@@ -456,31 +468,30 @@ class MockQueryBuilder {
     return this;
   }
 
-  update(values: any) {
+  update(values: Record<string, unknown>) {
     this.updateData = values;
     return this;
   }
 
-  insert(values: any) {
+  insert(values: Record<string, unknown> | Array<Record<string, unknown>>) {
     this.insertData = values;
     return this;
   }
 
-  upsert(values: any) {
+  upsert(values: Record<string, unknown> | Array<Record<string, unknown>>) {
     this.insertData = values;
     return this;
   }
 
-  private getStoreData(): any[] {
+  private getStoreData(): Array<Record<string, unknown>> {
     if (typeof window === 'undefined') {
-      const g = global as any;
-      if (!g._zelo_mock_db) {
-        g._zelo_mock_db = {};
+      if (!globalThis._zelo_mock_db) {
+        globalThis._zelo_mock_db = {};
       }
-      if (!g._zelo_mock_db[this.tableName]) {
-        g._zelo_mock_db[this.tableName] = getStaticDefaultData(this.tableName);
+      if (!globalThis._zelo_mock_db[this.tableName]) {
+        globalThis._zelo_mock_db[this.tableName] = getStaticDefaultData(this.tableName);
       }
-      return g._zelo_mock_db[this.tableName];
+      return globalThis._zelo_mock_db[this.tableName];
     }
     const key = `zelo_mock_db_${this.tableName}`;
     const stored = localStorage.getItem(key);
@@ -494,27 +505,29 @@ class MockQueryBuilder {
     const defaults = getStaticDefaultData(this.tableName);
     try {
       localStorage.setItem(key, JSON.stringify(defaults));
-    } catch (e) {}
+    } catch {}
     return defaults;
   }
 
-  private saveStoreData(data: any[]) {
+  private saveStoreData(data: Array<Record<string, unknown>>) {
     if (typeof window === 'undefined') {
-      const g = global as any;
-      if (!g._zelo_mock_db) {
-        g._zelo_mock_db = {};
+      if (!globalThis._zelo_mock_db) {
+        globalThis._zelo_mock_db = {};
       }
-      g._zelo_mock_db[this.tableName] = data;
+      globalThis._zelo_mock_db[this.tableName] = data;
     } else {
       try {
         localStorage.setItem(`zelo_mock_db_${this.tableName}`, JSON.stringify(data));
-      } catch (e) {}
+      } catch {}
     }
   }
 
-  async then(onfulfilled?: (value: any) => any, onrejected?: (reason: any) => any) {
+  async then<TResult1 = unknown, TResult2 = never>(
+    onfulfilled?: ((value: { data: unknown; error: unknown; count: number }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+  ) {
     try {
-      let dataList: any[];
+      let dataList: Array<Record<string, unknown>>;
       if (typeof window === 'undefined') {
         dataList = this.getStoreData();
       } else {
@@ -525,7 +538,7 @@ class MockQueryBuilder {
             dataList = json.data;
             try {
               localStorage.setItem(`zelo_mock_db_${this.tableName}`, JSON.stringify(dataList));
-            } catch (e) {
+            } catch {
               // Ignore localStorage quota errors in mock mode
             }
           } else {
@@ -540,7 +553,7 @@ class MockQueryBuilder {
       // Handle insert
       if (this.insertData) {
         const newRecords = Array.isArray(this.insertData) ? this.insertData : [this.insertData];
-        const added: any[] = [];
+        const added: Array<Record<string, unknown>> = [];
         for (const item of newRecords) {
           const newRecord = {
             id: item.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'mock-uuid-' + Math.floor(Math.random() * 1000000)),
@@ -566,23 +579,61 @@ class MockQueryBuilder {
           }
         }
         const resultData = Array.isArray(this.insertData) ? added : added[0];
-        const result = { data: resultData, error: null };
-        return Promise.resolve(result).then(onfulfilled, onrejected);
+        const result = { data: resultData, error: null, count: Array.isArray(resultData) ? resultData.length : 1 };
+        return Promise.resolve(result as any).then(onfulfilled, onrejected);
+      }
+
+      // Handle delete
+      if (this.isDelete) {
+        const deletedRecords: Array<Record<string, unknown>> = [];
+        dataList = dataList.filter(item => {
+          let match = true;
+          for (const filter of this.filters) {
+            const itemVal = item[filter.col];
+            if (filter.type === 'eq' && itemVal !== filter.val) match = false;
+            if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
+            if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
+            if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
+            if (filter.type === 'gt' && !((itemVal as number | string) > (filter.val as number | string))) match = false;
+          }
+          if (match) {
+            deletedRecords.push(item);
+            return false;
+          }
+          return true;
+        });
+
+        if (typeof window === 'undefined') {
+          this.saveStoreData(dataList);
+        } else {
+          this.saveStoreData(dataList);
+          try {
+            await fetch('/api/mock-db', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ table: this.tableName, data: dataList })
+            });
+          } catch (e) {
+            console.error('Failed to sync delete to mock-db API:', e);
+          }
+        }
+        const result = { data: deletedRecords, error: null, count: deletedRecords.length };
+        return Promise.resolve(result as any).then(onfulfilled, onrejected);
       }
 
       // Handle update
       if (this.updateData) {
-        let updatedRecord: any = null;
-        const updatedList: any[] = [];
+        let updatedRecord: Record<string, unknown> | null = null;
+        const updatedList: Array<Record<string, unknown>> = [];
         dataList = dataList.map(item => {
           let match = true;
           for (const filter of this.filters) {
             const itemVal = item[filter.col];
             if (filter.type === 'eq' && itemVal !== filter.val) match = false;
-            if (filter.type === 'gte' && !(itemVal >= filter.val)) match = false;
-            if (filter.type === 'lte' && !(itemVal <= filter.val)) match = false;
-            if (filter.type === 'lt' && !(itemVal < filter.val)) match = false;
-            if (filter.type === 'gt' && !(itemVal > filter.val)) match = false;
+            if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
+            if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
+            if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
+            if (filter.type === 'gt' && !((itemVal as number | string) > (filter.val as number | string))) match = false;
           }
           if (match) {
             updatedRecord = { ...item, ...this.updateData };
@@ -606,7 +657,7 @@ class MockQueryBuilder {
             console.error('Failed to sync update to mock-db API:', e);
           }
         }
-        const result = { data: updatedRecord || this.updateData, error: null };
+        const result = { data: updatedRecord || this.updateData, error: null, count: updatedList.length };
         return Promise.resolve(result).then(onfulfilled, onrejected);
       }
 
@@ -615,11 +666,16 @@ class MockQueryBuilder {
       for (const filter of this.filters) {
         filtered = filtered.filter(item => {
           const itemVal = item[filter.col];
-          if (filter.type === 'eq') return itemVal === filter.val;
-          if (filter.type === 'gte') return itemVal >= filter.val;
-          if (filter.type === 'lte') return itemVal <= filter.val;
-          if (filter.type === 'lt') return itemVal < filter.val;
-          if (filter.type === 'gt') return itemVal > filter.val;
+          if (filter.type === 'eq') {
+            if (filter.val === false) {
+              return itemVal === false || itemVal === undefined || itemVal === null;
+            }
+            return itemVal === filter.val;
+          }
+          if (filter.type === 'gte') return (itemVal as number | string) >= (filter.val as number | string);
+          if (filter.type === 'lte') return (itemVal as number | string) <= (filter.val as number | string);
+          if (filter.type === 'lt') return (itemVal as number | string) < (filter.val as number | string);
+          if (filter.type === 'gt') return (itemVal as number | string) > (filter.val as number | string);
           return true;
         });
       }
@@ -627,8 +683,8 @@ class MockQueryBuilder {
       // Handle order
       if (this.orderCol) {
         filtered.sort((a, b) => {
-          const valA = a[this.orderCol!];
-          const valB = b[this.orderCol!];
+          const valA = a[this.orderCol!] as string | number;
+          const valB = b[this.orderCol!] as string | number;
           if (valA < valB) return this.orderAsc ? -1 : 1;
           if (valA > valB) return this.orderAsc ? 1 : -1;
           return 0;
@@ -641,14 +697,14 @@ class MockQueryBuilder {
       }
 
       // Prepare final data result
-      let resultData: any = filtered;
+      let resultData: unknown = filtered;
       if (this.isSingleQuery) {
         resultData = filtered.length > 0 ? filtered[0] : null;
       }
 
       // Attach clients relation if needed
       if (this.tableName === 'instagram_posts' || this.tableName === 'chat_sessions') {
-        let clientsData: any[];
+        let clientsData: Array<Record<string, unknown>>;
         if (typeof window === 'undefined') {
           const clientsBuilder = new MockQueryBuilder('clients');
           clientsData = clientsBuilder.getStoreData();
@@ -662,24 +718,24 @@ class MockQueryBuilder {
               const clientsBuilder = new MockQueryBuilder('clients');
               clientsData = clientsBuilder.getStoreData();
             }
-          } catch (e) {
+          } catch {
             const clientsBuilder = new MockQueryBuilder('clients');
             clientsData = clientsBuilder.getStoreData();
           }
         }
         
-        const attachClient = (item: any) => {
+        const attachClient = (item: Record<string, unknown>) => {
           if (item && item.client_id) {
-            const client = clientsData.find((c: any) => c.id === item.client_id);
+            const client = clientsData.find((c: Record<string, unknown>) => c.id === item.client_id);
             return { ...item, clients: client || null };
           }
           return item;
         };
 
         if (Array.isArray(resultData)) {
-          resultData = resultData.map(attachClient);
-        } else if (resultData) {
-          resultData = attachClient(resultData);
+          resultData = (resultData as Array<Record<string, unknown>>).map(attachClient);
+        } else if (resultData && typeof resultData === 'object') {
+          resultData = attachClient(resultData as Record<string, unknown>);
         }
       }
 
@@ -714,7 +770,7 @@ const mockSupabase = {
       }
       return { data: { session: null }, error: null };
     },
-    signUp: async ({ email, password }: any) => {
+    signUp: async ({ email, password }: { email?: string; password?: string }) => {
       if (!email || !password) {
         return { data: { user: null, session: null }, error: { message: 'E-mail e senha são obrigatórios.' } };
       }
@@ -724,7 +780,7 @@ const mockSupabase = {
 
       if (typeof window !== 'undefined') {
         const storedProfilesKey = 'zelo_mock_db_user_profiles';
-        let profiles = [];
+        let profiles: Array<Record<string, unknown>> = [];
         try {
           const stored = localStorage.getItem(storedProfilesKey);
           if (stored) {
@@ -732,12 +788,12 @@ const mockSupabase = {
           } else {
             profiles = getStaticDefaultData('user_profiles');
           }
-        } catch (e) {
+        } catch {
           profiles = getStaticDefaultData('user_profiles');
         }
 
         // Check if profile already exists
-        const exists = profiles.some((p: any) => p.id === userId);
+        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
         if (!exists) {
           profiles.push({
             id: userId,
@@ -765,7 +821,7 @@ const mockSupabase = {
         error: null
       };
     },
-    signInWithPassword: async ({ email, password }: any) => {
+    signInWithPassword: async ({ email, password }: { email?: string; password?: string }) => {
       if (!email || !password) {
         return { data: { user: null, session: null }, error: { message: 'E-mail e senha são obrigatórios.' } };
       }
@@ -790,15 +846,15 @@ const mockSupabase = {
         
         if (typeof window !== 'undefined') {
           const storedProfilesKey = 'zelo_mock_db_user_profiles';
-          let profiles = [];
+          let profiles: Array<Record<string, unknown>> = [];
           try {
             const stored = localStorage.getItem(storedProfilesKey);
             if (stored) {
               profiles = JSON.parse(stored);
             }
-          } catch (e) {}
+          } catch {}
 
-          const foundProfile = profiles.find((p: any) => p.id === userId);
+          const foundProfile = profiles.find((p: Record<string, unknown>) => p.id === userId);
           if (!foundProfile) {
             profiles.push({
               id: userId,
@@ -808,11 +864,15 @@ const mockSupabase = {
             });
             localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
           } else {
-            client_id = foundProfile.client_id;
-            userRole = foundProfile.role;
+            client_id = (foundProfile.client_id as string | null) ?? null;
+            userRole = (foundProfile.role as string) ?? 'user';
           }
         }
       }
+
+      // Avoid unused variable warnings
+      void client_id;
+      void userRole;
 
       if (typeof window !== 'undefined') {
         localStorage.setItem('zelo_mock_session', 'true');
@@ -845,7 +905,7 @@ const mockSupabase = {
   },
   storage: {
     from: (bucketName: string) => ({
-      upload: async (path: string, _fileBody: any, _options?: any) => {
+      upload: async (path: string, _fileBody?: unknown, _options?: unknown) => {
         return { data: { path }, error: null };
       },
       getPublicUrl: (path: string) => {
@@ -862,23 +922,25 @@ const mockSupabase = {
 const realSupabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // standard public client with dynamic mock mode delegation for local environment and tests
-export const supabase: any = new Proxy({}, {
+export const supabase: any = new Proxy({} as any, {
   get(_target, prop) {
+    const mockRecord = mockSupabase as unknown as Record<string | symbol, unknown>;
+    const realRecord = realSupabase as unknown as Record<string | symbol, unknown>;
     if (typeof window !== 'undefined' && (localStorage.getItem('zelo_mock_session') === 'true' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      return (mockSupabase as any)[prop];
+      return mockRecord[prop];
     }
-    return isMockMode ? (mockSupabase as any)[prop] : (realSupabase as any)[prop];
+    return isMockMode ? mockRecord[prop] : realRecord[prop];
   }
 });
 
 // admin client for backend queries requiring service role privileges
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
-export const supabaseAdmin = supabaseServiceRoleKey && !isMockMode
+export const supabaseAdmin: any = (supabaseServiceRoleKey && !isMockMode
   ? createClient(supabaseUrl, supabaseServiceRoleKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
       },
     })
-  : supabase;
+  : supabase);

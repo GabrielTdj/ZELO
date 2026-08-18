@@ -17,6 +17,7 @@
 - **Prompt 9**: Specialized Agent Swarm Topology & Delegation
 - **Prompt 10**: Self-Healing DLQ & Autonomous Recovery Loop
 - **Prompt 11**: Auditoria Recorrente de Melhores Práticas de Código & Documentação (Scheduled Task)
+- **Prompt 12**: Loop Autônomo de Auditoria Visual & Design Review de UI (com Subagentes & Screenshots Playwright)
 
 ---
 
@@ -297,6 +298,59 @@ Relatório de Auditoria de Melhores Práticas contendo:
 2. Tabela de Inconformidades (Item, Gravidade, Arquivo Afetado e Impacto).
 3. Ações de Correção / Refatoração Cirúrgica Aplicadas.
 4. Resultado da Validação no Harness de Testes (`npm run harness:check`).
+```
+
+---
+
+### 📌 PROMPT 12: LOOP AUTÔNOMO DE AUDITORIA VISUAL & DESIGN REVIEW DE UI (COM SUBAGENTES & SCREENSHOTS PLAYWRIGHT)
+```text
+[OBJETIVO]
+Executar um loop autônomo de revisão e refinamento visual de interface (UI/UX, espaçamento, tipografia, responsividade e alinhamento vertical) utilizando subagentes especializados (`ui-visual-auditor` e `ui-implementer`), renderizando a interface em navegador real via Playwright (Desktop 1280x900 e Mobile 375x812), inspecionando os prints com `view_file`, corrigindo defeitos visuais iterativamente até alcançar 0 defeitos de layout e validando 100% no `harness:quick`.
+
+[CONTEXTO]
+O Zelo.AI adota o padrão Executive Luxury Minimalist (Linear.app / Stripe / Apple / Raycast). Erros de layout como texto colado ("ComoFunciona"), botões vazando de bordas curvas de docks/pills, alturas desiguais no eixo Y, falta de margem de respiro e sobreposição de badges comprometem a credibilidade do produto. Este loop automatiza o ciclo completo: Implementar → Fotografar no Playwright → Auditar Visualmente com Subagente → Auto-Corrigir → Validar no Harness.
+
+[ESTRUTURA DE SUBAGENTES & TOPOLOGIA]
+1. `ui-implementer` (Executor de UI): Modifica componentes React/Tailwind respeitando HSL tokens e responsividade.
+2. `ui-visual-auditor` (Revisor Visual): Subagente dedicado que inspeciona as imagens geradas via `view_file` e audita contra as 6 Dimensões Visuais.
+
+[REGRAS OPERACIONAIS DO LOOP DE UI]
+1. FASE 1 - ANÁLISE & IMPLEMENTAÇÃO:
+   - Identificar os componentes de UI a serem inspecionados ou aprimorados.
+   - Aplicar melhorias no código garantindo classes Tailwind sem valores arbitrários inválidos e respeitando tokens HSL.
+
+2. FASE 2 - CAPTURA DE SCREENSHOTS REAIS VIA PLAYWRIGHT:
+   - Executar `node scripts/take-screenshot.js` para renderizar a página em ambiente real.
+   - Gerar capturas obrigatórias:
+     * Desktop: `tests/screenshots/desktop-navbar-audit.png` (1280x900)
+     * Mobile: `tests/screenshots/mobile-navbar-audit.png` (375x812)
+
+3. FASE 3 - AUDITORIA VISUAL PELO SUBAGENTE `ui-visual-auditor`:
+   - O subagente DEVE carregar os arquivos de imagem capturados utilizando `view_file`.
+   - Auditar as 6 Dimensões Visuais Essenciais:
+     * 📏 Espaçamento & Breathing Room (margens internas $\ge 24px$ em bordas curvas, sem corte de botões).
+     * 🔤 Tipografia & Letter-Tracking (eliminar `tracking-tight` em fontes grossas que unam palavras).
+     * 📱 Densidade & Breakpoints (links primários em `lg`, secundários em `xl`/`2xl`, gaveta mobile intuitiva).
+     * 🎨 Hierarquia & Paleta (apenas 1 CTA de destaque por área; contraste acessível).
+     * 🚩 Bandeiras & Ícones (100% SVGs vetoriais customizados; zero emojis nativos de bandeiras do Windows).
+     * 📐 Alinhamento Vertical Y (unificação de alturas com sistema `h-9` de 36px).
+
+4. FASE 4 - AUTO-CORREÇÃO & ITERAÇÃO (SELF-HEALING LOOP):
+   - Se o revisor visual encontrar qualquer imperfeição (ex: botão raspando na borda, texto espremido, sobreposição):
+     1. Aplicar a correção cirúrgica no componente.
+     2. Re-executar a captura de screenshots (`node scripts/take-screenshot.js`).
+     3. Re-inspecionar a imagem gerada com `view_file`.
+     4. Repetir até que o scorecard atinja nota $\ge 9.5/10$ em todas as dimensões.
+
+5. FASE 5 - PRE-FLIGHT AUDIT & HARNESS:
+   - Executar `npm run harness:quick` para garantir que TypeScript (`tsc --noEmit`), ESLint, contratos de banco e segurança estejam 100% aprovados.
+
+[SAÍDA ESPERADA]
+Relatório de Auditoria Visual & Design Review contendo:
+1. Scorecard Visual das 6 Dimensões (Nota 1-10 por critério).
+2. Diagnóstico das Imagens Desktop (1280x900) e Mobile (375x812).
+3. Tabela de Melhorias de Layout e Classes Tailwind Aplicadas.
+4. Confirmação de Aprovação no Master Engineering Harness (`npm run harness:quick`).
 ```
 
 

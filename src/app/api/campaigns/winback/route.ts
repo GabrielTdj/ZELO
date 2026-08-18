@@ -6,7 +6,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
-const genAI = new GoogleGenerativeAI(apiKey);
+const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
 
 /**
  * GET /api/campaigns/winback
@@ -47,7 +47,7 @@ export const GET = withApiErrorHandler(async function GET(request: NextRequest) 
   const bookedPhones = new Set((bookings || []).map((b: { lead_phone: string }) => b.lead_phone));
 
   const eligibleLeads = (sessions || [])
-    .filter((s: { opted_out?: boolean; lead_phone?: string; winback_status?: string }) => !s.opted_out && !bookedPhones.has(s.lead_phone) && s.winback_status !== 'winback_sent')
+    .filter((s: { opted_out?: boolean; lead_phone?: string; winback_status?: string }) => !s.opted_out && Boolean(s.lead_phone) && !bookedPhones.has(s.lead_phone!) && s.winback_status !== 'winback_sent')
     .map((s: { id: string; lead_phone: string; channel?: string; last_message_at?: string; winback_status?: string; state?: { leadName?: string; status?: string } }) => ({
       sessionId: s.id,
       leadPhone: s.lead_phone,
@@ -117,7 +117,11 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     .eq('client_id', clientId)
     .eq('status', 'scheduled');
 
-  const bookedPhones = new Set((bookings || []).map((b: any) => b.lead_phone));
+  const bookedPhones = new Set(
+    (bookings || [])
+      .map((b: { lead_phone: string | null }) => b.lead_phone)
+      .filter((phone: string | null): phone is string => Boolean(phone))
+  );
 
   const dispatched = [];
 

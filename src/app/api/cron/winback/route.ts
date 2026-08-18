@@ -4,9 +4,10 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { validateCronSecret, validateApiSession, sanitizePromptInput } from '@/lib/security';
 import { extractLostReason } from '@/lib/ai-agent';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+import { CalendarEvent } from '@/types/database.types';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
-const genAI = new GoogleGenerativeAI(apiKey);
+const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,7 +34,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (!sessions || sessions.length === 0) {
-      return NextResponse.json({ message: 'No chat sessions found for win-back.' }, { status: 200 });
+      return NextResponse.json({
+        success: true,
+        processedCount: 0,
+        processed: [],
+        message: 'No chat sessions found for win-back.'
+      }, { status: 200 });
     }
 
     // 3. Fetch calendar events to identify active bookings, no-shows or cancellations
@@ -56,18 +62,18 @@ export async function GET(request: NextRequest) {
       }
 
       // Check if session phone matches calendar events for this client
-      const sessionEvents = (events || []).filter(
-        (e: any) => e.client_id === session.client_id && e.lead_phone === session.lead_phone
+      const sessionEvents = ((events || []) as CalendarEvent[]).filter(
+        (e: CalendarEvent) => e.client_id === session.client_id && e.lead_phone === session.lead_phone
       );
 
       // Exclude leads with an active scheduled appointment
-      const activeScheduled = sessionEvents.find((e: any) => e.status === 'scheduled');
+      const activeScheduled = sessionEvents.find((e: CalendarEvent) => e.status === 'scheduled');
       if (activeScheduled) {
         continue;
       }
 
-      const noShowEvent = sessionEvents.find((e: any) => e.status === 'no_show');
-      const cancelledEvent = sessionEvents.find((e: any) => e.status === 'cancelled');
+      const noShowEvent = sessionEvents.find((e: CalendarEvent) => e.status === 'no_show');
+      const cancelledEvent = sessionEvents.find((e: CalendarEvent) => e.status === 'cancelled');
 
       // Check if conversation is stagnant (>14 days without response)
       const lastMessageTime = new Date(session.last_message_at || session.updated_at || 0).toISOString();
@@ -101,8 +107,8 @@ export async function GET(request: NextRequest) {
 
       let winbackMsg = '';
 
-      if (!apiKey) {
-        console.warn('[Win-Back Cron] GEMINI_API_KEY is not set. Using mock winback message.');
+      if (!apiKey || process.env.REAL_AI !== 'true' || apiKey.includes('placeholder')) {
+        console.warn('[Win-Back Cron] Using deterministic mock winback message in test/mock mode.');
         if (winbackReason === 'no_show') {
           winbackMsg = `Olá ${safeLeadName}! Sentimos sua falta na sua consulta. Gostaria de reagendar para um novo dia e horário conveniente para você?`;
         } else if (winbackReason === 'cancelled') {
@@ -160,7 +166,9 @@ Retorne estritamente um JSON no formato:
 
       // 5. Dispatch message via Evolution API with broadcast pacing delay (AGENTS.md §3)
       console.log(`[Win-Back Cron] Sending WhatsApp message to ${session.lead_phone} (${winbackReason}): "${winbackMsg}"`);
-      await new Promise((res) => setTimeout(res, 2500));
+      if (process.env.REAL_DB === 'true' && process.env.NODE_ENV !== 'test') {
+        await new Promise((res) => setTimeout(res, 2500));
+      }
       await sendWhatsAppText(session.lead_phone, winbackMsg);
 
       // Extract lost reason / objection metrics for Knowledge Lock-in reporting

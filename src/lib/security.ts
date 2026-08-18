@@ -78,11 +78,17 @@ export function isSafeUrl(urlStr: string): { safe: boolean; reason?: string } {
   }
 }
 
+export interface UserProfile {
+  id: string;
+  role: 'admin' | 'user' | string;
+  client_id?: string | null;
+}
+
 /**
  * Validates user session in API routes (Rule 3).
  * Checks Supabase authentication token or allows fallback in mock mode.
  */
-export async function validateApiSession(request: NextRequest): Promise<{ authorized: boolean; userId?: string; profile?: any }> {
+export async function validateApiSession(request: NextRequest): Promise<{ authorized: boolean; userId?: string; profile?: UserProfile | null }> {
   // If in mock mode or REAL_DB is not explicitly enabled, allow request with default mock user
   if (isMockMode || process.env.REAL_DB !== 'true') {
     return {
@@ -159,7 +165,10 @@ export function validateCronSecret(request: NextRequest): boolean {
  * Checks x-evolution-secret header against EVOLUTION_WEBHOOK_SECRET environment variable.
  */
 export function validateWebhookSecret(request: NextRequest, customSecret?: string): boolean {
-  const webhookSecret = customSecret || process.env.EVOLUTION_WEBHOOK_SECRET || process.env.EVOLUTION_API_KEY;
+  const headerSecret = request.headers.get('x-evolution-secret') || request.headers.get('apikey') || request.headers.get('x-mp-secret') || request.headers.get('x-signature');
+
+  const webhookSecret = customSecret ?? (process.env.EVOLUTION_WEBHOOK_SECRET || process.env.EVOLUTION_API_KEY);
+
   if (!webhookSecret) {
     if (process.env.NODE_ENV === 'production') {
       console.error('[CRITICAL] Webhook secret not set in production. Blocking request.');
@@ -169,7 +178,6 @@ export function validateWebhookSecret(request: NextRequest, customSecret?: strin
     return true;
   }
 
-  const headerSecret = request.headers.get('x-evolution-secret') || request.headers.get('apikey') || request.headers.get('x-mp-secret') || request.headers.get('x-signature');
   return headerSecret === webhookSecret;
 }
 

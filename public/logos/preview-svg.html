@@ -1,0 +1,161 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zelo.AI — Preview do SVG Vetorial</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #FAF9F6;
+      color: #18181B;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .card-luxury {
+      background: #FFFFFF;
+      border: 1px solid #E6E3DB;
+      box-shadow: 0 10px 30px -5px rgba(24, 24, 27, 0.04);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-6 md:p-12 flex flex-col items-center">
+
+  <header class="max-w-4xl w-full text-center space-y-3 mb-10">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#237A57]/10 border border-[#237A57]/20 text-[#237A57] text-xs font-mono font-bold uppercase">
+      Vetor SVG Nativo
+    </div>
+    <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-zinc-900">
+      Símbolo Vetorial <span class="text-[#237A57]">Zelo.AI</span>
+    </h1>
+    <p class="text-zinc-600 text-sm max-w-xl mx-auto">
+      Renderização vetorial 100% pura em SVG da Variação 03, com degradê contínuo #237A57 &rarr; #18181B.
+    </p>
+  </header>
+
+  <main class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-8">
+    
+    <!-- Light Mode Container -->
+    <div class="card-luxury rounded-2xl p-8 flex flex-col items-center text-center space-y-6">
+      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-zinc-100 text-zinc-700 border border-zinc-200">
+        Light Mode (Fundo Off-White #FAF9F6)
+      </span>
+      
+      <div class="w-48 h-48 flex items-center justify-center p-4 rounded-2xl bg-[#FAF9F6] border border-[#E6E3DB] shadow-inner">
+        <svg width="140" height="140" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="zelo-grad-light" x1="10%" y1="10%" x2="80%" y2="90%">
+              <stop offset="0%" stop-color="#237A57" />
+              <stop offset="35%" stop-color="#2D936C" />
+              <stop offset="70%" stop-color="#27272A" />
+              <stop offset="100%" stop-color="#18181B" />
+            </linearGradient>
+          </defs>
+          <!-- Top Embracing Loop & Upper Hook -->
+          <path
+            d="M 23 44 C 23 26 36 14 55 14 C 74 14 84 26 83 41 C 82 50 75 56 65 56 C 54 56 45 46 41 37 C 39 33 42 30 47 30 L 75 30"
+            stroke="url(#zelo-grad-light)"
+            stroke-width="5.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <!-- Diagonal Spine, Bottom Wave & Lower Arc -->
+          <path
+            d="M 75 30 L 32 70 C 32 70 48 64 64 68 C 73 70 76 75 73 80 C 68 87 50 88 38 84 C 28 80 21 70 23 58 C 24 51 27 45 32 40"
+            stroke="url(#zelo-grad-light)"
+            stroke-width="5.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <!-- Preview com tipografia do site -->
+      <div class="inline-flex items-center gap-3 pt-2">
+        <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <use href="#zelo-symbol-def" />
+        </svg>
+        <span class="font-display font-bold tracking-tight text-xl">
+          <span class="text-zinc-900">ZELO</span><span class="text-[#237A57] font-extrabold">.AI</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Dark Mode Container -->
+    <div class="rounded-2xl p-8 flex flex-col items-center text-center space-y-6 bg-[#090A0F] border border-white/10 shadow-2xl">
+      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white/10 text-emerald-400 border border-white/10">
+        Dark Mode (Fundo Obsidian #090A0F)
+      </span>
+      
+      <div class="w-48 h-48 flex items-center justify-center p-4 rounded-2xl bg-[#12131A] border border-white/10 shadow-inner">
+        <svg width="140" height="140" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="zelo-grad-dark" x1="10%" y1="10%" x2="80%" y2="90%">
+              <stop offset="0%" stop-color="#34D399" />
+              <stop offset="35%" stop-color="#10B981" />
+              <stop offset="70%" stop-color="#A1A1AA" />
+              <stop offset="100%" stop-color="#F4F4F5" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 23 44 C 23 26 36 14 55 14 C 74 14 84 26 83 41 C 82 50 75 56 65 56 C 54 56 45 46 41 37 C 39 33 42 30 46 30 L 75 30"
+            stroke="url(#zelo-grad-dark)"
+            stroke-width="5.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M 75 30 L 32 70 C 32 70 48 64 64 68 C 73 70 76 75 73 80 C 68 87 50 88 38 84 C 28 80 21 70 23 58 C 24 51 27 45 32 40"
+            stroke="url(#zelo-grad-dark)"
+            stroke-width="5.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <!-- Preview com tipografia do site no dark -->
+      <div class="inline-flex items-center gap-3 pt-2">
+        <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="zelo-grad-dark-sm" x1="10%" y1="10%" x2="80%" y2="90%">
+              <stop offset="0%" stop-color="#34D399" />
+              <stop offset="35%" stop-color="#10B981" />
+              <stop offset="70%" stop-color="#A1A1AA" />
+              <stop offset="100%" stop-color="#F4F4F5" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 23 44 C 23 26 36 14 55 14 C 74 14 84 26 83 41 C 82 50 75 56 65 56 C 54 56 45 46 41 37 C 39 33 42 30 46 30 L 75 30"
+            stroke="url(#zelo-grad-dark-sm)"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M 75 30 L 32 70 C 32 70 48 64 64 68 C 73 70 76 75 73 80 C 68 87 50 88 38 84 C 28 80 21 70 23 58 C 24 51 27 45 32 40"
+            stroke="url(#zelo-grad-dark-sm)"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span class="font-display font-bold tracking-tight text-xl">
+          <span class="text-white">ZELO</span><span class="text-emerald-400 font-extrabold">.AI</span>
+        </span>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="mt-12 text-center text-xs text-zinc-500 max-w-md">
+    <p>SVG salvo em <code class="text-zinc-800 font-mono bg-zinc-200 px-2 py-0.5 rounded">public/logos/zelo_logo_symbol.svg</code></p>
+  </footer>
+
+</body>
+</html>

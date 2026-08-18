@@ -1,30 +1,34 @@
-import { isSafeUrl } from '@/lib/security';
+import { isSafeUrl } from './security';
 
 export interface SendInstagramMessageResult {
   success: boolean;
   simulated?: boolean;
-  data?: any;
+  data?: Record<string, unknown>;
   error?: string;
 }
 
 /**
  * Sends a direct response message to an Instagram user via Meta Graph API.
  * Uses endpoint POST https://graph.facebook.com/v19.0/me/messages
- * Includes strict SSRF checks (isSafeUrl) before initiating fetch.
+ * Supports optional quick_replies (chips/buttons) and includes strict SSRF checks (isSafeUrl).
  */
 export async function sendInstagramMessage(
   recipientId: string,
   text: string,
-  overridePageToken?: string
+  overridePageToken?: string,
+  quickReplies?: string[]
 ): Promise<SendInstagramMessageResult> {
   const token = overridePageToken || process.env.INSTAGRAM_PAGE_ACCESS_TOKEN || process.env.META_ACCESS_TOKEN;
 
   if (!token) {
-    console.log(`[Instagram Simulation] Reply to IGSID (${recipientId}): "${text}"`);
+    console.log(
+      `[Instagram Simulation] Reply to IGSID (${recipientId}): "${text}"` +
+        (quickReplies && quickReplies.length > 0 ? ` [QuickReplies: ${quickReplies.join(' | ')}]` : '')
+    );
     return {
       success: true,
       simulated: true,
-      data: { recipientId, text }
+      data: { recipientId, text, quickReplies }
     };
   }
 
@@ -41,6 +45,28 @@ export async function sendInstagramMessage(
   }
 
   try {
+    const messagePayload: Record<string, unknown> = { text };
+
+    if (quickReplies && quickReplies.length > 0) {
+      // Instagram API limits: max 13 quick replies, max 20 chars per title
+      const validReplies = quickReplies
+        .filter((r) => typeof r === 'string' && r.trim().length > 0)
+        .slice(0, 13)
+        .map((r, index) => {
+          const trimmed = r.trim();
+          const title = trimmed.length > 20 ? trimmed.substring(0, 20) : trimmed;
+          return {
+            content_type: 'text',
+            title,
+            payload: `QR_${index + 1}_${title}`,
+          };
+        });
+
+      if (validReplies.length > 0) {
+        messagePayload.quick_replies = validReplies;
+      }
+    }
+
     const response = await fetch(endpointUrl, {
       method: 'POST',
       headers: {
@@ -49,7 +75,8 @@ export async function sendInstagramMessage(
       },
       body: JSON.stringify({
         recipient: { id: recipientId },
-        message: { text },
+        messaging_type: 'RESPONSE',
+        message: messagePayload,
       }),
     });
 
@@ -68,11 +95,11 @@ export async function sendInstagramMessage(
       success: true,
       data
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Instagram Notifier] Network or runtime error sending Instagram DM:', error);
     return {
       success: false,
-      error: error?.message || 'Internal error sending Instagram message.'
+      error: error instanceof Error ? error.message : 'Internal error sending Instagram message.'
     };
   }
 }

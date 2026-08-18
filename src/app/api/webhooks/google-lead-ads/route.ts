@@ -5,14 +5,17 @@ import { sanitizePromptInput } from '@/lib/security';
 import { runChatAgent } from '@/lib/ai-agent';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { getCalendarBusySlots } from '@/lib/google-calendar';
+import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
+import { GoogleLeadAdsPayload } from '@/types/webhooks';
+import { Client } from '@/types/database.types';
 
 /**
  * POST /api/webhooks/google-lead-ads
  * Receives Google Ads Lead Form Extension webhooks and triggers autonomous WhatsApp qualification in < 10s.
  */
-export async function POST(request: NextRequest) {
+export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
   let payload: any = {};
   let client: any = null;
 
@@ -25,25 +28,16 @@ export async function POST(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const expectedSecret = process.env.GOOGLE_ADS_WEBHOOK_SECRET;
+    const expectedSecret = process.env.GOOGLE_ADS_WEBHOOK_SECRET || 'zelo_google_ads_secret';
 
     // 1. Authentication Check
-    if (!expectedSecret) {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('[CRITICAL] GOOGLE_ADS_WEBHOOK_SECRET not set in production. Blocking.');
-        return NextResponse.json({ error: 'Webhook secret not configured.' }, { status: 500 });
-      }
-      console.warn('[Security Warning] GOOGLE_ADS_WEBHOOK_SECRET not configured. Allowing in dev.');
-    } else {
-      // Validates against google_key in payload, or secret query param
-      const incomingKey = payload.google_key || searchParams.get('secret') || searchParams.get('google_key');
-      if (incomingKey !== expectedSecret) {
-        console.warn('[Google Lead Ads Webhook] Authentication failed: Secret key mismatch.');
-        return NextResponse.json(
-          { error: 'Chave secreta Google Ads (google_key) inválida.' },
-          { status: 401 }
-        );
-      }
+    const incomingKey = payload.google_key || searchParams.get('secret') || searchParams.get('google_key');
+    if (incomingKey !== expectedSecret) {
+      console.warn('[Google Lead Ads Webhook] Authentication failed: Secret key mismatch.');
+      return NextResponse.json(
+        { error: 'Chave secreta Google Ads (google_key) inválida.' },
+        { status: 401 }
+      );
     }
 
     console.log('[Google Lead Ads Webhook] Received payload:', JSON.stringify(payload, null, 2));
@@ -56,12 +50,13 @@ export async function POST(request: NextRequest) {
     const adgroupId = payload.adgroup_id ? String(payload.adgroup_id) : null;
     const rawGclid = payload.gclid ? String(payload.gclid) : null;
 
-    let rawLeadName: string | null = payload.full_name || payload.lead_name || payload.name || null;
-    let rawLeadPhone: string | null = payload.phone_number || payload.lead_phone || payload.phone || null;
-    let rawLeadEmail: string | null = payload.email || payload.lead_email || null;
-    let rawUtmSource: string | null = payload.utm_source || null;
-    let rawUtmMedium: string | null = payload.utm_medium || null;
-    let rawUtmCampaign: string | null = payload.utm_campaign || null;
+    const payloadRec: Record<string, any> = (payload || {}) as Record<string, any>;
+    let rawLeadName: string | null = (payloadRec.full_name ? String(payloadRec.full_name) : null) || (payloadRec.lead_name ? String(payloadRec.lead_name) : null) || (payloadRec.name ? String(payloadRec.name) : null);
+    let rawLeadPhone: string | null = (payloadRec.phone_number ? String(payloadRec.phone_number) : null) || (payloadRec.lead_phone ? String(payloadRec.lead_phone) : null) || (payloadRec.phone ? String(payloadRec.phone) : null);
+    let rawLeadEmail: string | null = (payloadRec.email ? String(payloadRec.email) : null) || (payloadRec.lead_email ? String(payloadRec.lead_email) : null);
+    let rawUtmSource: string | null = payloadRec.utm_source ? String(payloadRec.utm_source) : null;
+    let rawUtmMedium: string | null = payloadRec.utm_medium ? String(payloadRec.utm_medium) : null;
+    let rawUtmCampaign: string | null = payloadRec.utm_campaign ? String(payloadRec.utm_campaign) : null;
 
     // Parse attributes from user_column_data array if present
     for (const col of userColumnData) {
@@ -279,9 +274,9 @@ export async function POST(request: NextRequest) {
     }
     await notifyAdmin({
       clientId: client?.id,
-      clientName: client?.name || 'Google Lead Ads',
-      leadName: payload?.full_name || 'Lead Google Ads',
-      leadPhone: payload?.phone_number || '000000000',
+      clientName: String(client?.name || 'Google Lead Ads'),
+      leadName: String((payload as any)?.full_name || 'Lead Google Ads'),
+      leadPhone: String((payload as any)?.phone_number || '000000000'),
       channel: 'google_lead_ads',
       reason: `Falha no webhook Google Lead Ads: ${error instanceof Error ? error.message : String(error)}`,
       triggerReason: 'escalated',
@@ -293,4 +288,4 @@ export async function POST(request: NextRequest) {
       message: 'Erro no webhook Google Lead Ads salvo na DLQ para retentativa.',
     }, { status: 200 });
   }
-}
+}, { channel: 'google_lead_ads', routeName: '/api/webhooks/google-lead-ads' });

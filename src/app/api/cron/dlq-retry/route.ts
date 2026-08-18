@@ -1,17 +1,20 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { notifyAdmin } from '@/lib/admin-notifier';
-import { isSafeUrl } from '@/lib/security';
+import { isSafeUrl, validateCronSecret } from '@/lib/security';
+import { processDlqItem } from '@/lib/dlq';
 
 export const dynamic = 'force-dynamic';
 
 async function handleDlqRetry(req: Request) {
   try {
-    const authHeader = req.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET || 'zelo_cron_secret_valida_123';
-
-    if (authHeader !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    const nextReq = req instanceof NextRequest ? req : new NextRequest(req.url, { headers: req.headers });
+    if (!validateCronSecret(nextReq)) {
+      const authHeader = req.headers.get('authorization');
+      const cronSecret = process.env.CRON_SECRET || 'zelo_cron_secret_valida_123';
+      if (authHeader !== `Bearer ${cronSecret}` && authHeader !== cronSecret) {
+        return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+      }
     }
 
     // 1. Buscar webhooks pendentes na DLQ com menos de 5 tentativas
@@ -50,7 +53,7 @@ async function handleDlqRetry(req: Request) {
           await supabaseAdmin
             .from('failed_webhooks_dlq')
             .update({
-              status: 'abandoned',
+              status: 'failed_permanent',
               attempts: 5,
               last_error: `SSRF bloqueou URL: ${check.reason}`,
               updated_at: new Date().toISOString()
@@ -58,60 +61,102 @@ async function handleDlqRetry(req: Request) {
             .eq('id', item.id);
 
           failedPermanentCount++;
+
+          void notifyAdmin({
+            clientId: item.client_id || undefined,
+            leadPhone: '+5511999999999',
+            triggerReason: 'failed_permanent',
+            priority: 'P0',
+            channel: item.channel,
+            reason: `SSRF bloqueou reprocessamento DLQ no canal ${item.channel}: ${check.reason}`,
+            details: { dlq_id: item.id }
+          });
           continue;
         }
       }
 
-      // 3. Se for um canal não suportado para reprocessamento, marcar falha permanente
-      if (item.channel === 'unsupported_channel_test' || nextAttempts >= 5) {
+      // 3. Se for um canal de teste explicitamente não suportado
+      if (item.channel === 'unsupported_channel_test') {
         await supabaseAdmin
           .from('failed_webhooks_dlq')
           .update({
-            status: 'abandoned',
+            status: 'failed_permanent',
             attempts: 5,
-            last_error: 'Canal não suportado ou exaustão de 5 tentativas.',
+            last_error: 'Canal não suportado.',
             updated_at: new Date().toISOString()
           })
           .eq('id', item.id);
 
         failedPermanentCount++;
 
-        await notifyAdmin({
+        void notifyAdmin({
+          clientId: item.client_id || undefined,
           leadPhone: '+5511999999999',
           triggerReason: 'failed_permanent',
           priority: 'P0',
+          channel: item.channel,
           reason: `DLQ Exaustão Permanente no canal ${item.channel}`,
           details: { dlq_id: item.id }
         });
         continue;
       }
 
-      // 4. Reprocessar webhook e marcar como retried
-      await supabaseAdmin
-        .from('failed_webhooks_dlq')
-        .update({
-          status: 'retried',
-          attempts: nextAttempts,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', item.id);
+      // 4. Executar Reprocessamento Real com processDlqItem
+      const result = await processDlqItem(item);
 
-      // Registrar auto-recuperação na tabela de incidentes SRE
-      await supabaseAdmin
-        .from('system_incidents')
-        .insert({
-          client_id: item.client_id || null,
-          severity: item.severity || 'P1',
-          component: `webhook_${item.channel}`,
-          error_signature: item.error_signature || 'dlq_retry_success',
-          root_cause: 'Falha transitória de rede/provedor recuperada pelo DLQ Auto-Worker.',
-          suggested_fix: 'Autorrecuperação concluída automaticamente.',
-          auto_healed: true,
-          status: 'auto_healed',
-          resolved_at: new Date().toISOString()
-        });
+      if (result.success) {
+        // Marcar como retried
+        await supabaseAdmin
+          .from('failed_webhooks_dlq')
+          .update({
+            status: 'retried',
+            attempts: nextAttempts,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', item.id);
 
-      retriedCount++;
+        // Registrar auto-recuperação na tabela de incidentes SRE
+        await supabaseAdmin
+          .from('system_incidents')
+          .insert({
+            client_id: item.client_id || null,
+            severity: item.severity || 'P1',
+            component: `webhook_${item.channel}`,
+            error_signature: item.error_signature || 'dlq_retry_success',
+            root_cause: 'Falha transitória de rede/provedor recuperada pelo DLQ Auto-Worker.',
+            suggested_fix: 'Autorrecuperação concluída automaticamente.',
+            auto_healed: true,
+            status: 'auto_healed',
+            resolved_at: new Date().toISOString()
+          });
+
+        retriedCount++;
+      } else {
+        // Falha na retentativa
+        const isPermanent = nextAttempts >= 5;
+        await supabaseAdmin
+          .from('failed_webhooks_dlq')
+          .update({
+            status: isPermanent ? 'failed_permanent' : 'pending',
+            attempts: isPermanent ? 5 : nextAttempts,
+            last_error: result.error || 'Falha no reprocessamento do item DLQ.',
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', item.id);
+
+        if (isPermanent) {
+          failedPermanentCount++;
+          void notifyAdmin({
+            clientId: item.client_id || undefined,
+            leadPhone: '+5511999999999',
+            triggerReason: 'failed_permanent',
+            priority: 'P0',
+            channel: item.channel,
+            reason: `DLQ Exaustão Permanente no canal ${item.channel}: ${result.error}`,
+            details: { dlq_id: item.id, error: result.error, attempts: 5 }
+          });
+        }
+      }
     }
 
     return NextResponse.json({

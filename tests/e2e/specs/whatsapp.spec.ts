@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 
 const leadPhone = '5511999991234';
 const clientId = 'mock-client-123';
+const webhookHeaders = {
+  'x-evolution-secret': process.env.EVOLUTION_WEBHOOK_SECRET || 'zelo_evolution_secret_123'
+};
 
 test.describe('WhatsApp Simulation & Webhook', () => {
   test.describe.configure({ mode: 'serial' });
@@ -102,7 +105,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -130,7 +134,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     const dbRes = await request.get('/api/mock-db?table=chat_sessions');
@@ -164,7 +169,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -202,7 +208,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     const dbRes = await request.get('/api/mock-db?table=faq_base');
@@ -226,12 +233,14 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payloadMalformed
+      data: payloadMalformed,
+      headers: webhookHeaders
     });
     expect(res.status()).toBe(400);
 
     const resNoSlug = await request.post('/api/whatsapp/webhook', {
-      data: payloadMalformed
+      data: payloadMalformed,
+      headers: webhookHeaders
     });
     expect(resNoSlug.status()).toBe(400);
   });
@@ -252,7 +261,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -290,7 +300,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     };
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
-      data: payload
+      data: payload,
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -321,7 +332,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${pausePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Preciso falar com atendente' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     // Send follow up message while in human pause
@@ -332,7 +344,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${pausePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Ainda estou aguardando a resposta' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -355,7 +368,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${resumePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Quero falar com suporte humano' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     // Send /fim command to finish human session and resume AI
@@ -366,7 +380,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${resumePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: '/fim Gostaria de saber os preços dos serviços' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -388,7 +403,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${pararPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'PARAR' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
     expect(resParar.status()).toBe(200);
     const bodyParar = await resParar.json();
@@ -403,7 +419,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${sairPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'SAIR da lista' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
     expect(resSair.status()).toBe(200);
     const bodySair = await resSair.json();
@@ -422,7 +439,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: rawJid, fromMe: false },
           message: { conversation: 'Olá, teste de isolamento' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);
@@ -451,7 +469,8 @@ test.describe('WhatsApp Simulation & Webhook', () => {
           key: { remoteJid: `${bookingPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Quero agendar uma consulta para amanhã às 15h, me chamo Roberto Silva' }
         }
-      }
+      },
+      headers: webhookHeaders
     });
 
     expect(res.status()).toBe(200);

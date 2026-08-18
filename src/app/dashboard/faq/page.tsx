@@ -217,17 +217,17 @@ function FaqContent() {
   if (!client) return null;
 
   return (
-    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto">
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <h1 className="text-3xl font-extrabold font-syne text-white flex items-center gap-2">
+          <h1 className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
             Base de Conhecimento & FAQ (RAG Nativo)
-            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               {faqs.length} ITENS CADASTRADOS
             </span>
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">Regras de negócio e repostas automáticas consultadas pelo Gemini 2.5 no WhatsApp</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Regras de negócio e repostas automáticas consultadas pelo Gemini 2.5 no WhatsApp</p>
         </div>
 
         <button
@@ -243,9 +243,9 @@ function FaqContent() {
 
       {/* Add Form */}
       {isAdding && (
-        <form onSubmit={handleAddFaq} className="glass-card p-6 border border-white/10 rounded-2xl bg-zinc-950/90 space-y-4">
-          <h3 className="text-base font-bold font-syne text-white flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-emerald-400" /> Nova Pergunta Frequente
+        <form onSubmit={handleAddFaq} className="p-6 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900/90 shadow-sm space-y-4">
+          <h3 className="text-base font-bold font-syne text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-emerald-500" /> Nova Pergunta Frequente
           </h3>
           <input
             type="text"
@@ -253,7 +253,7 @@ function FaqContent() {
             placeholder="Pergunta (ex: Quais os horários de funcionamento?)"
             value={newQuestion}
             onChange={(e) => setNewQuestion(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+            className="w-full px-4 py-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 text-xs focus:outline-none focus:border-emerald-500"
           />
           <textarea
             required
@@ -261,13 +261,13 @@ function FaqContent() {
             placeholder="Resposta oficial (ex: Atendemos presencialmente de Segunda a Sexta das 8h às 18h...)"
             value={newAnswer}
             onChange={(e) => setNewAnswer(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+            className="w-full px-4 py-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 text-xs focus:outline-none focus:border-emerald-500"
           />
           <div className="flex justify-end gap-3">
             <button
               type="button"
               onClick={() => setIsAdding(false)}
-              className="px-4 py-2 text-xs text-zinc-400 hover:text-white"
+              className="px-4 py-2 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
             >
               Cancelar
             </button>
@@ -284,31 +284,31 @@ function FaqContent() {
 
       {/* Search Bar */}
       <div className="relative">
-        <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-zinc-400 absolute left-4 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           placeholder="Buscar no banco de conhecimento..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-11 pr-4 py-3 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs focus:outline-none focus:border-emerald-500"
+          className="w-full pl-11 pr-4 py-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 text-xs focus:outline-none focus:border-emerald-500 shadow-sm"
         />
       </div>
 
       {/* FAQ Cards List */}
       <div className="space-y-4">
         {filteredFaqs.length === 0 ? (
-          <div className="glass-card p-12 text-center text-zinc-500 text-xs font-mono">
+          <div className="p-12 text-center text-zinc-500 dark:text-zinc-400 text-xs font-mono border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900">
             Nenhuma dúvida cadastrada na base RAG.
           </div>
         ) : (
           filteredFaqs.map((faq) => {
             const isExpanded = expandedId === faq.id;
             return (
-              <div key={faq.id} className="glass-card p-5 border border-white/10 rounded-2xl bg-zinc-950/80 transition-all">
+              <div key={faq.id} className="p-5 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900/80 shadow-sm transition-all">
                 <div className="flex items-center justify-between gap-4 cursor-pointer" onClick={() => setExpandedId(isExpanded ? null : faq.id)}>
                   <div className="flex items-center gap-3">
-                    <BookOpen className="w-5 h-5 text-emerald-400 shrink-0" />
-                    <h4 className="text-sm font-bold font-syne text-white">{faq.question}</h4>
+                    <BookOpen className="w-5 h-5 text-emerald-500 shrink-0" />
+                    <h4 className="text-sm font-bold font-syne text-zinc-900 dark:text-zinc-100">{faq.question}</h4>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <button
@@ -318,7 +318,7 @@ function FaqContent() {
                         setEditQuestion(faq.question);
                         setEditAnswer(faq.answer);
                       }}
-                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-emerald-400 rounded-lg hover:bg-white/5 cursor-pointer"
+                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
                     >
                       <Edit className="w-4 h-4" />
                     </button>
@@ -327,16 +327,16 @@ function FaqContent() {
                         e.stopPropagation();
                         handleDeleteFaq(faq.id);
                       }}
-                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-rose-400 rounded-lg hover:bg-white/5 cursor-pointer"
+                      className="p-2 min-h-[32px] min-w-[32px] flex items-center justify-center text-zinc-400 hover:text-rose-500 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${isExpanded ? 'rotate-180 text-emerald-400' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${isExpanded ? 'rotate-180 text-emerald-500' : ''}`} />
                   </div>
                 </div>
 
                 {isExpanded && (
-                  <div className="mt-4 pt-4 border-t border-white/10 text-xs text-zinc-300 font-sans leading-relaxed">
+                  <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300 font-sans leading-relaxed">
                     {faq.answer}
                   </div>
                 )}

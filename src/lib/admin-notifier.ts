@@ -13,7 +13,7 @@ export interface AdminNotificationPayload {
   ownerPhone?: string;
   adminWebhookUrl?: string;
   priority?: 'P0' | 'P1' | 'P2' | string;
-  details?: Record<string, any> | any;
+  details?: Record<string, unknown>;
   error?: string;
 }
 
@@ -196,11 +196,12 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
           } finally {
             clearTimeout(timeoutId);
           }
-        } catch (fetchErr: any) {
+        } catch (fetchErr: unknown) {
+          const fetchErrObj = fetchErr instanceof Error ? fetchErr : (typeof fetchErr === 'object' && fetchErr !== null ? (fetchErr as { name?: string; message?: string }) : null);
           const errMsg =
-            fetchErr?.name === 'AbortError'
+            fetchErrObj?.name === 'AbortError'
               ? 'Timeout dispatching webhook (5s)'
-              : fetchErr?.message || 'Network error';
+              : fetchErrObj?.message || 'Network error';
           console.error('[Admin Notifier] Error sending webhook:', errMsg);
           webhookError = errMsg;
         }
@@ -229,8 +230,9 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
       whatsappSent,
       error: webhookError,
     };
-  } catch (err: any) {
-    const safeError = redactCredentials(err?.message || 'Unexpected error inside notifyAdmin');
+  } catch (err: unknown) {
+    const errMessage = err instanceof Error ? err.message : String(err);
+    const safeError = redactCredentials(errMessage || 'Unexpected error inside notifyAdmin');
     console.error('[Admin Notifier] Unexpected runtime error inside notifyAdmin:', safeError);
     return {
       success: false,
@@ -240,7 +242,7 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
 }
 
 export const adminNotifier = {
-  sendAlert: async (title: string, message: string, details?: any) => {
+  sendAlert: async (title: string, message: string, details?: Record<string, unknown>) => {
     try {
       const isDlq =
         title.toLowerCase().includes('dlq') || title.toLowerCase().includes('falha permanente');
@@ -249,21 +251,27 @@ export const adminNotifier = {
       const sanitizedMessage = redactCredentials(message);
       const sanitizedDetails = details ? redactObject(details) : undefined;
 
+      const detailLeadPhone = details?.leadPhone || details?.phone || details?.lead_phone;
+      const detailClientName = details?.clientName || details?.client_name;
+      const detailLeadName = details?.leadName || details?.lead_name;
+      const detailChannel = details?.channel;
+
       return await notifyAdmin({
-        leadPhone: details?.leadPhone || details?.phone || details?.lead_phone || '+5511999999999',
-        clientName: details?.clientName || details?.client_name || 'Zelo.AI Admin',
-        leadName: details?.leadName || details?.lead_name || 'Sistema Zelo.AI',
-        channel: details?.channel || 'system',
+        leadPhone: typeof detailLeadPhone === 'string' ? detailLeadPhone : '+5511999999999',
+        clientName: typeof detailClientName === 'string' ? detailClientName : 'Zelo.AI Admin',
+        leadName: typeof detailLeadName === 'string' ? detailLeadName : 'Sistema Zelo.AI',
+        channel: typeof detailChannel === 'string' ? detailChannel : 'system',
         triggerReason,
         priority: 'P0',
         reason: `${sanitizedTitle}: ${sanitizedMessage}`,
         details: sanitizedDetails,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[Admin Notifier] Error inside adminNotifier.sendAlert:', err);
+      const errMessage = err instanceof Error ? err.message : String(err);
       return {
         success: false,
-        error: redactCredentials(err?.message || 'Error sending alert'),
+        error: redactCredentials(errMessage || 'Error sending alert'),
       };
     }
   },

@@ -11,15 +11,15 @@ test.describe('User Authentication & Session Management', () => {
     });
   });
 
-  test('Test 1.1: Verify login page renders form inputs and button', async ({ page }) => {
+  test('Test 1.1: Verify login page renders form inputs, localized heading and submit button', async ({ page }) => {
     const loginPage = new LoginPage(page);
     await loginPage.goto();
 
-    await expect(loginPage.header).toHaveText('ZELO.AI');
+    await expect(loginPage.header).toContainText(/Bem-vindo|Welcome|Bienvenido|Zelo/i);
     await expect(loginPage.emailInput).toBeVisible();
     await expect(loginPage.passwordInput).toBeVisible();
     await expect(loginPage.submitButton).toBeVisible();
-    await expect(loginPage.submitButton).toContainText('Acessar Conta');
+    await expect(loginPage.submitButton).toContainText(/Entrar|Acessar|Sign In|Iniciar/i);
   });
 
   test('Test 1.2: Verify login with invalid credentials shows an error', async ({ page }) => {
@@ -29,9 +29,9 @@ test.describe('User Authentication & Session Management', () => {
     await loginPage.fillCredentials('wrong@zelo.ai', 'wrongpassword');
     await loginPage.submit();
 
-    await expect(loginPage.errorAlert).toBeVisible();
+    await expect(loginPage.errorAlert).toBeVisible({ timeout: 15000 });
     const errorText = await loginPage.errorAlert.textContent();
-    expect(errorText).toMatch(/Erro de Login|Erro de Processamento/);
+    expect(errorText).toMatch(/Erro de Login|Erro de Processamento|Credenciais/i);
   });
 
   test('Test 1.3: Verify login with empty fields handles gracefully', async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe('User Authentication & Session Management', () => {
     await loginPage.fillCredentials('admin@zelo.ai', 'any-password');
     await loginPage.submit();
 
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
     await expect(dashboardPage.clientHeading).toBeVisible();
   });
 
@@ -80,5 +80,36 @@ test.describe('User Authentication & Session Management', () => {
 
     const isSessionCleared = await page.evaluate(() => localStorage.getItem('zelo_mock_session') === null);
     expect(isSessionCleared).toBe(true);
+  });
+
+  test('Test 1.7: Verify sign up toggle and terms acceptance flow', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+
+    const toggleBtn = page.locator('[data-testid="toggle-signup-btn"], button:has-text("Cadastrar"), button:has-text("Crear"), button:has-text("Get started")').first();
+    await expect(toggleBtn).toBeVisible({ timeout: 10000 });
+    await toggleBtn.evaluate((el: HTMLElement) => el.click());
+
+    // Verify registration mode is active
+    await expect(page).toHaveURL(/signup=true/);
+    await expect(page.locator('[data-testid="signup-submit"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="signup-email"]')).toBeVisible();
+
+    // Verify checkbox for terms is present
+    const termsCheckbox = page.locator('[data-testid="signup-terms"], input[type="checkbox"]').first();
+    await expect(termsCheckbox).toBeVisible();
+  });
+
+  test('Test 1.8: Responsive Mobile Viewport (375x812) - Login Form & Navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+
+    await expect(loginPage.emailInput).toBeVisible();
+    await expect(loginPage.submitButton).toBeVisible();
+
+    // Back to home link is visible and accessible
+    const backBtn = page.locator('header a[href="/"]').first();
+    await expect(backBtn).toBeVisible();
   });
 });

@@ -20,17 +20,20 @@ test.describe('i18n & Internationalization Unit Tests (src/lib/i18n.ts)', () => 
       expect(getDictionary('pt-BR')).toBe(dictionaries['pt-BR']);
       expect(getDictionary('en-US')).toBe(dictionaries['en-US']);
       expect(getDictionary('es-ES')).toBe(dictionaries['es-ES']);
+      expect(getDictionary('es-MX')).toBe(dictionaries['es-MX']);
+      expect(getDictionary('es-CO')).toBe(dictionaries['es-CO']);
+      expect(getDictionary('es-AR')).toBe(dictionaries['es-AR']);
     });
 
-    test('should handle locale prefix fallbacks correctly (en-GB -> en-US, es-AR -> es-ES)', () => {
+    test('should handle locale prefix fallbacks correctly (en-GB -> en-US, es-CL -> es-ES)', () => {
       expect(getDictionary('en-GB')).toBe(dictionaries['en-US']);
       expect(getDictionary('en')).toBe(dictionaries['en-US']);
-      expect(getDictionary('es-AR')).toBe(dictionaries['es-ES']);
+      expect(getDictionary('es-CL')).toBe(dictionaries['es-ES']);
       expect(getDictionary('es')).toBe(dictionaries['es-ES']);
     });
 
     test('should verify dictionary structure completeness across all locales', () => {
-      const locales: (keyof typeof dictionaries)[] = ['pt-BR', 'en-US', 'es-ES'];
+      const locales: (keyof typeof dictionaries)[] = ['pt-BR', 'en-US', 'es-ES', 'es-MX', 'es-CO', 'es-AR'];
 
       locales.forEach((loc) => {
         const dict = dictionaries[loc];

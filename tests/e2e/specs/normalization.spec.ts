@@ -47,7 +47,7 @@ test.describe('Phone Normalization & Localization', () => {
       'Me duele una muela'
     );
     expect(res3.newState.status).toBe('scheduling');
-    expect(res3.reply).toContain('agendar una cita');
+    expect(res3.reply).toMatch(/agendar una (cita|consulta)/);
     expect(res3.reply).toContain('3 horarios disponibles');
 
 

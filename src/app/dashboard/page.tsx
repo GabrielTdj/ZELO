@@ -244,9 +244,9 @@ function DashboardContent() {
 
           <button
             onClick={() => setShowManualSchedForm(!showManualSchedForm)}
-            className="px-4 py-2 text-xs font-bold font-display bg-emerald-500 text-zinc-950 hover:bg-emerald-600 rounded-md transition-all shadow-sm flex items-center gap-2 cursor-pointer shrink-0"
+            className="px-4 py-2 text-xs font-bold font-display bg-emerald-500 text-white hover:bg-emerald-600 rounded-md transition-all shadow-sm flex items-center gap-2 cursor-pointer shrink-0"
           >
-            <Plus className="w-4 h-4 text-zinc-950" /> {dict.dashboard.newAppointment}
+            <Plus className="w-4 h-4 text-white" /> {dict.dashboard.newAppointment}
           </button>
         </div>
       </div>
@@ -265,7 +265,7 @@ function DashboardContent() {
           </div>
           <Link
             href={`/dashboard/onboarding?clientId=${client.id}`}
-            className="px-4 py-2 rounded-md bg-emerald-500 text-zinc-950 text-xs font-bold font-display hover:bg-emerald-600 transition-all shadow-sm whitespace-nowrap text-center"
+            className="px-4 py-2 rounded-md bg-emerald-500 text-white text-xs font-bold font-display hover:bg-emerald-600 transition-all shadow-sm whitespace-nowrap text-center"
           >
             Configurar Robô 🚀
           </Link>
@@ -381,7 +381,7 @@ function DashboardContent() {
               <button
                 type="submit"
                 disabled={schedLoading}
-                className="px-4 py-2 rounded-md text-xs font-bold font-display bg-emerald-500 text-zinc-950 hover:bg-emerald-600 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-md text-xs font-bold font-display bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer"
               >
                 {schedLoading ? 'Salvando...' : 'Confirmar Agendamento'}
               </button>
@@ -408,7 +408,7 @@ function DashboardContent() {
                 {stats?.learnedFaqsCount ?? 42} <span className="text-sm font-sans font-normal text-zinc-500">{dict.dashboard.learnedFaqs}</span>
               </p>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 font-sans">
-                Respostas aprendidas autonomamente pela IA via suporte humano no WhatsApp (`faq_base`).
+                Respostas aprendidas pela IA nos atendimentos de WhatsApp.
               </p>
             </div>
           </div>
@@ -438,7 +438,7 @@ function DashboardContent() {
               { category: 'localizacao', label: 'Distância ou localização física', count: 7, percentage: 15 },
               { category: 'concorrente', label: 'Opção por outro concorrente', count: 5, percentage: 11 },
               { category: 'outro', label: 'Lead não respondeu ao follow-up', count: 3, percentage: 8 },
-            ]).map((item: any) => (
+            ]).map((item: { category: string; label: string; count: number; percentage: number }) => (
               <div key={item.category} className="space-y-1">
                 <div className="flex items-center justify-between text-xs font-sans">
                   <span className="font-medium text-zinc-800 dark:text-zinc-200">{item.label}</span>
@@ -518,7 +518,7 @@ function DashboardContent() {
                     <td className="py-3 px-4 text-right">
                       <Link
                         href={`/dashboard/chat?clientId=${client.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors text-xs font-mono"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors text-xs font-mono whitespace-nowrap shrink-0"
                       >
                         <span>{dict.dashboard.viewChat}</span>
                         <ChevronRight className="w-3 h-3 text-zinc-400" />

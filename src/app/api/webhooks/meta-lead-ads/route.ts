@@ -8,6 +8,7 @@ import { getCalendarBusySlots } from '@/lib/google-calendar';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
+import { Client } from '@/types/database.types';
 
 /**
  * GET /api/webhooks/meta-lead-ads
@@ -70,7 +71,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     console.log('[Meta Webhook] Received payload:', JSON.stringify(payload, null, 2));
 
     // 2. Extract Event Data
-    const changeValue = payload.entry?.[0]?.changes?.[0]?.value || payload.value || payload;
+    const changeValue = (payload?.entry?.[0]?.changes?.[0]?.value || payload?.value || payload) as Record<string, unknown>;
     const adId = changeValue.ad_id ? String(changeValue.ad_id) : null;
     const formId = changeValue.form_id ? String(changeValue.form_id) : null;
     const leadgenId = changeValue.leadgen_id ? String(changeValue.leadgen_id) : null;
@@ -113,9 +114,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     // Parse lead attributes from fieldDataList
-    let rawLeadName: string | null = changeValue.lead_name || changeValue.full_name || null;
-    let rawLeadPhone: string | null = changeValue.lead_phone || changeValue.phone_number || changeValue.phone || null;
-    let rawLeadEmail: string | null = changeValue.email || null;
+    const changeVal = changeValue as Record<string, any>;
+    let rawLeadName: string | null = (changeVal.lead_name ? String(changeVal.lead_name) : null) || (changeVal.full_name ? String(changeVal.full_name) : null) || null;
+    let rawLeadPhone: string | null = (changeVal.lead_phone ? String(changeVal.lead_phone) : null) || (changeVal.phone_number ? String(changeVal.phone_number) : null) || (changeVal.phone ? String(changeVal.phone) : null) || null;
+    let rawLeadEmail: string | null = changeVal.email ? String(changeVal.email) : null;
     let rawUtmSource: string | null = null;
     let rawUtmMedium: string | null = null;
     let rawUtmCampaign: string | null = null;
@@ -179,7 +181,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone');
       
       if (allClients && allClients.length > 0) {
-        client = allClients.find((c: any) => c.brand_identity?.meta_page_id === pageId) || null;
+        client = (allClients as Client[]).find((c: Client) => (c.brand_identity as { meta_page_id?: string } | null)?.meta_page_id === pageId) || null;
       }
     }
 
@@ -289,7 +291,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const initialUserMessage = `[Formulário Meta Lead Ads] Olá, me chamo ${leadName} e acabei de me cadastrar pelo formulário.`;
 
     const agentResult = await runChatAgent(
-      client,
+      client as any,
       history,
       chatState,
       initialUserMessage,
@@ -348,8 +350,8 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       void notifyAdmin({
         clientId: client?.id,
         clientName: client?.name || 'Meta Lead Ads',
-        leadName: payload?.lead_name || 'Lead Meta Ads',
-        leadPhone: payload?.phone_number || 'Não informado',
+        leadName: String(payload?.lead_name || 'Lead Meta Ads'),
+        leadPhone: String(payload?.phone_number || 'Não informado'),
         channel: 'meta_lead_ads',
         reason: `Falha no webhook Meta Lead Ads: ${error instanceof Error ? error.message : String(error)}`,
         triggerReason: 'escalated',

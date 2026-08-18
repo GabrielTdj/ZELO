@@ -71,8 +71,7 @@ export function generateIcsContent(details: {
 }
 
 function getAuthClient() {
-  if (!serviceAccountEmail || !privateKey) {
-    console.warn('Warning: Google Calendar service account credentials are not configured.');
+  if (process.env.REAL_DB !== 'true' || !serviceAccountEmail || !privateKey) {
     return null;
   }
   return new google.auth.JWT({

@@ -1,10 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(__dirname, '.env.local') });
 
 // Enforce mock environment for deterministic E2E testing unless REAL_DB is explicitly set
 if (!process.env.REAL_DB) {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://placeholder-supabase-url.supabase.co';
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon-key';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service-role-key';
+}
+
+if (!process.env.CRON_SECRET) {
+  process.env.CRON_SECRET = 'zelo_cron_secret_test';
 }
 
 export default defineConfig({
@@ -24,12 +32,15 @@ export default defineConfig({
     ['list']
   ],
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: 'http://127.0.0.1:3005',
     actionTimeout: 30000,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     viewport: { width: 1280, height: 800 },
+    contextOptions: {
+      reducedMotion: 'reduce',
+    },
   },
   projects: [
     {
@@ -38,8 +49,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev',
-    url: 'http://127.0.0.1:3000',
+    command: 'npx next dev -H 127.0.0.1 -p 3005',
+    url: 'http://127.0.0.1:3005',
     reuseExistingServer: true,
     timeout: 120000,
     env: {

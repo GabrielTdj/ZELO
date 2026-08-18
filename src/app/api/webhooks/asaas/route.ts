@@ -5,7 +5,6 @@ import { validateWebhookSecret } from '@/lib/security';
 
 export async function POST(req: NextRequest) {
   try {
-    const tokenHeader = req.headers.get('asaas-access-token') || req.headers.get('x-asaas-access-token');
     const secretToValidate = process.env.ASAAS_WEBHOOK_SECRET;
 
     if (!validateWebhookSecret(req, secretToValidate)) {

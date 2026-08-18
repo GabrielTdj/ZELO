@@ -4,7 +4,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { validateCronSecret } from '@/lib/security';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
-const genAI = new GoogleGenerativeAI(apiKey);
+const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
 
 export async function GET(request: NextRequest) {
   try {
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
       // 4. Custom tier handling & AI Insights
       let aiInsights = '';
       if (client.active_tier === 'premium') {
-        if (!apiKey) {
+        if (!apiKey || process.env.REAL_AI !== 'true' || apiKey.includes('placeholder')) {
           aiInsights = 'Dica de Crescimento: Excelente ROI operacional! Recomenda-se aumentar a frequência de posts e promover sua Landing Page no Instagram.';
         } else {
           try {

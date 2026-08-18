@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, isMockMode } from '@/lib/supabase';
 import { validateApiSession } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
+import { ChatSessionState } from '@/types/database.types';
 
 export const GET = withApiErrorHandler(async function GET(request: NextRequest) {
   // 1. Validate user session or admin authorization
@@ -65,7 +66,7 @@ export const GET = withApiErrorHandler(async function GET(request: NextRequest) 
 
   if (sessions && sessions.length > 0) {
     for (const s of sessions) {
-      const state = (s.state as Record<string, any>) || {};
+      const state = (s.state as unknown as ChatSessionState) || {};
       const cat = state.lost_category;
       if (cat && categoryCounts[cat]) {
         categoryCounts[cat].count += 1;

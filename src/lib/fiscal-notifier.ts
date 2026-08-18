@@ -21,7 +21,7 @@ export interface FiscalResult {
   invoiceId?: string;
   message?: string;
   provider: 'enotas' | 'nfeio' | 'mock';
-  payloadSnapshot?: Record<string, any>;
+  payloadSnapshot?: Record<string, unknown>;
 }
 
 export async function emitFiscalInvoiceNotification(

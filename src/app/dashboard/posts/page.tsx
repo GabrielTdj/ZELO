@@ -11,28 +11,7 @@ import { renderSlidesClientSide } from '@/lib/client-renderer';
 import { 
   Image as ImageIcon, Sparkles, Calendar, Check, RotateCw, ListFilter, Edit, Award, AlertCircle, Lock, ArrowRight
 } from 'lucide-react';
-import { getPlanPermissions } from '@/lib/plan-gates';
-
-interface BrandIdentity {
-  colors: {
-    primary: string;
-    text: string;
-    background: string;
-  };
-  font: string;
-  toneOfVoice: string;
-}
-
-interface Client {
-  id: string;
-  name: string;
-  slug: string;
-  active_tier: string;
-  has_lp_addon: boolean;
-  brand_description: string;
-  brand_identity: BrandIdentity;
-  feedback_rules: string[];
-}
+import { Client, getPlanPermissions } from '@/lib/plan-gates';
 
 interface Slide {
   slideNumber: number;
@@ -248,20 +227,20 @@ function PostsContent() {
 
   if (!client) return null;
 
-  const permissions = getPlanPermissions(client);
+  const permissions = getPlanPermissions(client as any);
 
   return (
-    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-white">
+    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <h1 className="text-3xl font-extrabold font-outfit text-white flex items-center gap-2">
+          <h1 className="text-3xl font-extrabold font-outfit text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
             Post Studio & Gerador de Carrosséis
-            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
               HTML Canvas $0 Server Cost
             </span>
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">Criação automatizada de autoridade visual no Instagram para a {client.name}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Criação automatizada de autoridade visual no Instagram para a {client.name}</p>
         </div>
 
         <button
@@ -280,13 +259,13 @@ function PostsContent() {
       {/* Post Gallery Grid */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold font-outfit text-white">Histórico de Publicações ({filteredPosts.length})</h2>
+          <h2 className="text-lg font-bold font-outfit text-zinc-900 dark:text-zinc-100">Histórico de Publicações ({filteredPosts.length})</h2>
           <div className="flex items-center gap-2">
             <ListFilter className="w-4 h-4 text-zinc-400" />
             <select
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs font-mono focus:outline-none"
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs font-mono focus:outline-none"
             >
               <option value="all">Todos os Status</option>
               <option value="draft">Rascunhos</option>
@@ -297,7 +276,7 @@ function PostsContent() {
         </div>
 
         {filteredPosts.length === 0 ? (
-          <div className="glass-card-luxury p-12 text-center text-zinc-500 text-xs font-mono rounded-3xl">
+          <div className="p-12 text-center text-zinc-500 dark:text-zinc-400 text-xs font-mono rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
             Nenhum post gerado ainda para esta empresa. Clique em &quot;Gerar Novo Post IA&quot; para iniciar.
           </div>
         ) : (
@@ -306,24 +285,24 @@ function PostsContent() {
               <div
                 key={post.id}
                 onClick={() => selectPost(post)}
-                className={`glass-card-luxury p-5 rounded-2xl cursor-pointer transition-all ${
+                className={`p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm cursor-pointer transition-all hover:border-amber-500/50 ${
                   selectedPost?.id === post.id ? 'border-amber-500/50 shadow-lg shadow-amber-500/10' : ''
                 }`}
               >
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300">
+                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300">
                     {post.post_type}
                   </span>
                   <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                    post.status === 'approved' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                    post.status === 'approved' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/20'
                   }`}>
                     {post.status.toUpperCase()}
                   </span>
                 </div>
-                <h4 className="text-sm font-bold font-outfit text-white mb-2 line-clamp-1">
+                <h4 className="text-sm font-bold font-outfit text-zinc-900 dark:text-zinc-100 mb-2 line-clamp-1">
                   {post.content_draft?.slides?.[0]?.title || 'Carrossel sem título'}
                 </h4>
-                <p className="text-xs text-zinc-400 line-clamp-2">{post.content_draft?.caption}</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">{post.content_draft?.caption}</p>
               </div>
             ))}
           </div>

@@ -15,7 +15,7 @@ export interface PaymentEventPayload {
   tier?: ActiveTier | string;
   status: 'approved' | 'rejected' | 'failed' | 'pending';
   reason?: string;
-  rawPayload?: Record<string, any>;
+  rawPayload?: Record<string, unknown>;
 }
 
 export interface FiscalInvoiceResult {
@@ -89,11 +89,11 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
 
   // Se clientId não for informado diretamente, tentar buscar pelo telefone
   if (!resolvedClientId && payload.phone) {
-    const { data: client } = await supabaseAdmin
+    const { data: client } = (await supabaseAdmin
       .from('clients')
       .select('id')
       .eq('external_lp_url', payload.phone)
-      .maybeSingle();
+      .maybeSingle()) as any;
 
     if (client) {
       resolvedClientId = client.id;
@@ -102,11 +102,11 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
 
   // Fallback se não encontrar o cliente específico
   if (!resolvedClientId) {
-    const { data: firstClient } = await supabaseAdmin
+    const { data: firstClient } = (await supabaseAdmin
       .from('clients')
       .select('id')
       .limit(1)
-      .maybeSingle();
+      .maybeSingle()) as any;
     resolvedClientId = firstClient?.id || 'default-client';
   }
 
@@ -128,25 +128,25 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
   });
 
   // Atualizar cliente no Supabase
-  const { data: updatedClient, error: updateErr } = await supabaseAdmin
+  const { data: updatedClient, error: updateErr } = (await supabaseAdmin
     .from('clients')
     .update({
       active_tier: targetTier,
       payment_gateway: 'mercadopago',
-    })
+    } as any)
     .eq('id', clientId)
     .select('*')
-    .maybeSingle();
+    .maybeSingle()) as any;
 
   if (updateErr) {
     console.error('[Fiscal & Subscription Agent] Erro ao atualizar active_tier no cliente:', updateErr);
   }
 
   // Liberar permissões
-  const permissions = getPlanPermissions(updatedClient || { active_tier: targetTier });
+  const permissions = getPlanPermissions((updatedClient || { active_tier: targetTier }) as any);
 
   // Registrar auditoria financeira e fiscal em financial_audits
-  const { data: audit, error: auditErr } = await supabaseAdmin
+  const { data: audit, error: auditErr } = (await supabaseAdmin
     .from('financial_audits')
     .insert({
       client_id: clientId,
@@ -156,9 +156,9 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
       invoice_number: fiscalNotificationResult.invoiceId || fiscalInvoice.invoiceNumber,
       tax_status: fiscalInvoice.taxStatus,
       dunning_stage: 0,
-    })
+    } as any)
     .select('*')
-    .maybeSingle();
+    .maybeSingle()) as any;
 
   if (auditErr) {
     console.error('[Fiscal & Subscription Agent] Erro ao inserir auditoria financeira:', auditErr);
@@ -191,29 +191,29 @@ export async function processPaymentFailed(payload: PaymentEventPayload) {
   let resolvedClientId = payload.clientId;
 
   if (!resolvedClientId) {
-    const { data: firstClient } = await supabaseAdmin
+    const { data: firstClient } = (await supabaseAdmin
       .from('clients')
       .select('id')
       .limit(1)
-      .maybeSingle();
+      .maybeSingle()) as any;
     resolvedClientId = firstClient?.id || 'default-client';
   }
 
   const clientId: string = resolvedClientId || 'default-client';
 
   // Buscar auditorias anteriores para determinar o dunning_stage atual
-  const { data: previousAudits } = await supabaseAdmin
+  const { data: previousAudits } = (await supabaseAdmin
     .from('financial_audits')
     .select('dunning_stage')
     .eq('client_id', clientId)
     .order('created_at', { ascending: false })
-    .limit(1);
+    .limit(1)) as any;
 
   const lastStage = previousAudits?.[0]?.dunning_stage ?? 0;
   const currentStage = lastStage + 1;
 
   // Registrar falha em financial_audits
-  const { data: audit, error: auditErr } = await supabaseAdmin
+  const { data: audit, error: auditErr } = (await supabaseAdmin
     .from('financial_audits')
     .insert({
       client_id: clientId,
@@ -222,9 +222,9 @@ export async function processPaymentFailed(payload: PaymentEventPayload) {
       currency: payload.currency || 'BRL',
       tax_status: 'pending',
       dunning_stage: currentStage,
-    })
+    } as any)
     .select('*')
-    .maybeSingle();
+    .maybeSingle()) as any;
 
   if (auditErr) {
     console.error('[Fiscal & Subscription Agent] Erro ao registrar falha de pagamento:', auditErr);
@@ -257,13 +257,13 @@ export async function processPaymentFailed(payload: PaymentEventPayload) {
  */
 export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: string) {
   // Buscar último payment_failed
-  const { data: failedAudits } = await supabaseAdmin
+  const { data: failedAudits } = (await supabaseAdmin
     .from('financial_audits')
     .select('*')
     .eq('client_id', clientId)
     .eq('event_type', 'payment_failed')
     .order('created_at', { ascending: false })
-    .limit(1);
+    .limit(1)) as any;
 
   const lastFailed = failedAudits?.[0];
   if (!lastFailed) {
@@ -271,13 +271,13 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
   }
 
   // Buscar se houve payment_success posterior
-  const { data: successAudits } = await supabaseAdmin
+  const { data: successAudits } = (await supabaseAdmin
     .from('financial_audits')
     .select('*')
     .eq('client_id', clientId)
     .eq('event_type', 'payment_success')
     .gt('created_at', lastFailed.created_at)
-    .limit(1);
+    .limit(1)) as any;
 
   if (successAudits && successAudits.length > 0) {
     return { downgraded: false, reason: 'Pagamento já regularizado.' };
@@ -289,11 +289,11 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
 
   // Se já se passaram mais de 72 horas (3 dias)
   if (hoursElapsed >= 72) {
-    const { data: client } = await supabaseAdmin
+    const { data: client } = (await supabaseAdmin
       .from('clients')
       .select('*')
       .eq('id', clientId)
-      .maybeSingle();
+      .maybeSingle()) as any;
 
     if (client && client.active_tier !== 'basic') {
       // Downgrade gracioso para basic
@@ -301,7 +301,7 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
         .from('clients')
         .update({
           active_tier: 'basic',
-        })
+        } as any)
         .eq('id', clientId);
 
       // Registrar downgrade gracioso na auditoria
@@ -314,7 +314,7 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
           currency: client.currency_code || 'BRL',
           tax_status: 'exempt',
           dunning_stage: lastFailed.dunning_stage || 3,
-        });
+        } as any);
 
       // Executar análise de churn automática
       await analyzeChurnAndRetentionRisk(clientId);
@@ -347,8 +347,8 @@ export async function analyzeChurnAndRetentionRisk(clientId: string) {
     .order('created_at', { ascending: false })
     .limit(10);
 
-  const failures = audits?.filter((a: any) => a.event_type === 'payment_failed') || [];
-  const downgrades = audits?.filter((a: any) => a.event_type === 'downgrade_graceful') || [];
+  const failures = (audits || []).filter((a: { event_type?: string }) => a.event_type === 'payment_failed');
+  const downgrades = (audits || []).filter((a: { event_type?: string }) => a.event_type === 'downgrade_graceful');
 
   let churnRiskScore = 20; // Base risk
   let primaryReason = 'Sem histórico grave de inadimplência';

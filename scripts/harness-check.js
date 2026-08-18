@@ -64,7 +64,7 @@ function logWarning(msg) {
 
 function runCommand(command) {
   try {
-    const output = execSync(command, { encoding: 'utf8', stdio: 'pipe' });
+    const output = execSync(command, { encoding: 'utf8', stdio: 'pipe', maxBuffer: 50 * 1024 * 1024 });
     return { success: true, output };
   } catch (err) {
     return { 
@@ -147,7 +147,7 @@ function checkLint(stepNum, totalSteps) {
   
   if (isAutoFix) {
     console.log(`  ${COLORS.cyan}Applying ESLint --fix...${COLORS.reset}`);
-    runCommand('npx eslint src/ --fix');
+    runCommand('node --max-old-space-size=2048 ./node_modules/eslint/bin/eslint.js src/ --fix');
   }
 
   const res = runCommand('npx eslint src/ --max-warnings=300');
@@ -162,11 +162,27 @@ function checkLint(stepNum, totalSteps) {
 }
 
 // -------------------------------------------------------------
+// STEP 3: i18n Multi-Locale Copy Parity Audit
+// -------------------------------------------------------------
+function auditI18nParity(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Auditing i18n & Multi-Locale Copy Consistency (6 Locales)');
+  const res = runCommand('node scripts/audit-i18n.js');
+  if (res.success) {
+    logSuccess('100% key parity & zero missing translation keys across all 6 locales (pt-BR, en-US, es-ES, es-MX, es-CO, es-AR).');
+    return true;
+  } else {
+    logError('i18n parity audit failed:');
+    console.log(res.output);
+    return false;
+  }
+}
+
+// -------------------------------------------------------------
 // STEP 3: TypeScript Compiler Check
 // -------------------------------------------------------------
 function checkTypeScript(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Checking TypeScript Strict Compilation (tsc --noEmit)');
-  const res = runCommand('node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit');
+  const res = runCommand('npx tsc --noEmit');
   if (res.success) {
     logSuccess('TypeScript compiler checked cleanly with 0 type errors.');
     return true;
@@ -382,13 +398,13 @@ function checkUnitTests(stepNum, totalSteps) {
 // STEP 9: Playwright E2E Infrastructure Sanity Check
 // -------------------------------------------------------------
 function checkPlaywrightSanity(stepNum, totalSteps) {
-  logStep(stepNum, totalSteps, 'Executing Playwright E2E Infrastructure Sanity Test');
-  const res = runCommand('npx playwright test tests/e2e/specs/infra-sanity.spec.ts');
+  logStep(stepNum, totalSteps, 'Executing Playwright E2E Infrastructure & i18n Sanity Test');
+  const res = runCommand('npx playwright test tests/e2e/specs/infra-sanity.spec.ts tests/e2e/specs/i18n-language-switcher.spec.ts --reporter=list');
   if (res.success) {
-    logSuccess('Playwright infra sanity suite passed cleanly.');
+    logSuccess('Playwright infra & i18n sanity suite passed cleanly.');
     return true;
   } else {
-    logError('Playwright infra sanity test failed:');
+    logError('Playwright infra & i18n sanity test failed:');
     console.log(res.output);
     return false;
   }
@@ -434,26 +450,28 @@ function runHarness() {
   } else if (isVisualOnly) {
     results.push(checkVisualAudit(1, 1));
   } else if (isQuick) {
-    results.push(auditStaticSecurity(1, 8));
-    results.push(checkLint(2, 8));
-    results.push(checkTypeScript(3, 8));
-    results.push(auditAntiAISlop(4, 8));
-    results.push(auditDBTypeContracts(5, 8));
-    results.push(auditZeloBusinessServices(6, 8));
-    results.push(auditFinancialTierGates(7, 8));
-    results.push(auditEvolutionaryLearn(8, 8));
+    results.push(auditStaticSecurity(1, 9));
+    results.push(checkLint(2, 9));
+    results.push(auditI18nParity(3, 9));
+    results.push(checkTypeScript(4, 9));
+    results.push(auditAntiAISlop(5, 9));
+    results.push(auditDBTypeContracts(6, 9));
+    results.push(auditZeloBusinessServices(7, 9));
+    results.push(auditFinancialTierGates(8, 9));
+    results.push(auditEvolutionaryLearn(9, 9));
   } else {
-    results.push(auditStaticSecurity(1, 11));
-    results.push(checkLint(2, 11));
-    results.push(checkTypeScript(3, 11));
-    results.push(auditAntiAISlop(4, 11));
-    results.push(auditDBTypeContracts(5, 11));
-    results.push(auditZeloBusinessServices(6, 11));
-    results.push(auditFinancialTierGates(7, 11));
-    results.push(auditEvolutionaryLearn(8, 11));
-    results.push(checkUnitTests(9, 11));
-    results.push(checkPlaywrightSanity(10, 11));
-    results.push(checkVisualAudit(11, 11));
+    results.push(auditStaticSecurity(1, 12));
+    results.push(checkLint(2, 12));
+    results.push(auditI18nParity(3, 12));
+    results.push(checkTypeScript(4, 12));
+    results.push(auditAntiAISlop(5, 12));
+    results.push(auditDBTypeContracts(6, 12));
+    results.push(auditZeloBusinessServices(7, 12));
+    results.push(auditFinancialTierGates(8, 12));
+    results.push(auditEvolutionaryLearn(9, 12));
+    results.push(checkUnitTests(10, 12));
+    results.push(checkPlaywrightSanity(11, 12));
+    results.push(checkVisualAudit(12, 12));
   }
 
   const allPassed = results.every(res => res === true);

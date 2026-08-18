@@ -63,7 +63,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           message: 'Conectividade Supabase e permissões RLS operacionais.',
         };
       }
-    } catch (err: any) {
+    } catch {
       databaseHealth = {
         status: 'error',
         latencyMs: Date.now() - dbStart,
@@ -113,7 +113,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           }
         }
       }
-    } catch (err: any) {
+    } catch {
       aiHealth = {
         status: 'error',
         latencyMs: Date.now() - aiStart,
@@ -170,7 +170,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           }
         }
       }
-    } catch (err: any) {
+    } catch {
       evolutionHealth = {
         status: 'error',
         latencyMs: Date.now() - evoStart,
@@ -215,7 +215,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     };
 
     return NextResponse.json(payload, { status: 200 });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Preflight Status API] Exceção crítica tratada:', err);
     return NextResponse.json(
       {

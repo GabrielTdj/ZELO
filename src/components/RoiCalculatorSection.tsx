@@ -97,7 +97,7 @@ export default function RoiCalculatorSection({ locale = 'pt-BR' }: RoiCalculator
                   <span>{dict.calculator.meetingsLabel || 'Reuniões agendadas:'}</span>
                 </div>
                 <p className="text-3xl sm:text-4xl font-black font-mono text-white tracking-tight" suppressHydrationWarning>
-                  ~{meetingsScheduled} <span className="text-xs text-zinc-500 font-normal">reuniões</span>
+                  ~{meetingsScheduled} <span className="text-xs text-zinc-500 font-normal">{dict.calculator.meetingsUnit || 'reuniões'}</span>
                 </p>
               </div>
 
@@ -139,7 +139,7 @@ export default function RoiCalculatorSection({ locale = 'pt-BR' }: RoiCalculator
                 className="w-full md:w-auto btn btn-primary py-4 px-8 text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xl flex items-center justify-center gap-2 hover:scale-105 shrink-0 whitespace-nowrap"
               >
                 <span>{dict.nav.signup}</span>
-                <ArrowUpRight className="w-4 h-4 text-zinc-950" />
+                <ArrowUpRight className="w-4 h-4 text-white" />
               </Link>
             </div>
 

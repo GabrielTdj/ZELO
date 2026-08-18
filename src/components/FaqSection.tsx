@@ -47,14 +47,16 @@ export default function FaqSection({ locale }: FaqSectionProps) {
         </RevealOnScroll>
 
         <RevealOnScroll direction="up">
-          <div className="max-w-3xl mx-auto">
+          <div className="max-w-3xl mx-auto" role="region" aria-label="Lista de Perguntas Frequentes">
             {faqs.map((faq, index) => (
               <div key={index} className="border-b border-zinc-200 dark:border-zinc-800 py-5">
                 <button
                   type="button"
-                  className="w-full flex items-center justify-between text-left focus:outline-none"
-                  onClick={() => toggleFaq(index)}
+                  id={`faq-btn-${index}`}
+                  aria-controls={`faq-panel-${index}`}
                   aria-expanded={openIndex === index}
+                  className="w-full flex items-center justify-between text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg py-1 cursor-pointer"
+                  onClick={() => toggleFaq(index)}
                 >
                   <span className="font-semibold text-base text-zinc-900 dark:text-zinc-100 pr-4">
                     {faq.q}
@@ -64,6 +66,10 @@ export default function FaqSection({ locale }: FaqSectionProps) {
                   />
                 </button>
                 <div 
+                  id={`faq-panel-${index}`}
+                  role="region"
+                  aria-labelledby={`faq-btn-${index}`}
+                  hidden={openIndex !== index}
                   className={`overflow-hidden transition-all duration-300 ${openIndex === index ? 'max-h-96 opacity-100 pt-3' : 'max-h-0 opacity-0'}`}
                 >
                   <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">

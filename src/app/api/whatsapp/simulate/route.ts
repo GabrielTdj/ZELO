@@ -143,7 +143,8 @@ export async function POST(request: NextRequest) {
         const isEscalated = session.state?.status === 'escalated';
 
         if (isEscalated) {
-          const lastUserMsg = [...history].reverse().find((msg: any) => msg.role === 'user');
+          const historyList = (history as Array<{ role: string; text?: string }>);
+          const lastUserMsg = [...historyList].reverse().find((msg: { role: string; text?: string }) => msg.role === 'user');
           if (lastUserMsg && lastUserMsg.text) {
             try {
               const { extractFAQFromConversation } = await import('@/lib/ai-agent');

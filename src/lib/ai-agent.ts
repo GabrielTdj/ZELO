@@ -16,13 +16,14 @@ export interface ChatState {
   status: 'qualifying' | 'scheduling' | 'confirming' | 'completed' | 'escalated' | 'opted_out' | 'winback_sent';
   leadName?: string;
   leadPhone?: string;
+  channel?: 'whatsapp' | 'instagram';
   reason?: string;
   selectedSlot?: string;
   attendeeEmail?: string;
   lost_reason?: string;
   lost_category?: 'preco' | 'horario' | 'localizacao' | 'concorrente' | 'outro';
   objection_extracted_at?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface LeadProfileSummary {
@@ -42,6 +43,7 @@ export interface ChatAgentResult {
   pixInfo?: PaymentChargeResponse;
   scoreLabel?: 'frio' | 'morno' | 'quente';
   leadProfileSummary?: LeadProfileSummary;
+  quickReplies?: string[];
 }
 
 /**
@@ -103,7 +105,7 @@ ${profileSummary?.summary || 'Lead qualificado via atendimento autônomo WhatsAp
 // Helper to resolve language category
 export type LanguageCategory = 'pt' | 'en' | 'es';
 
-export function getLanguageCategory(locale?: string): LanguageCategory {
+export function getLanguageCategory(locale?: string | null): LanguageCategory {
   if (!locale) return 'pt';
   if (locale === 'en-US' || locale.startsWith('en')) return 'en';
   if (locale === 'es-ES' || locale === 'es-MX' || locale.startsWith('es')) return 'es';
@@ -145,7 +147,7 @@ export async function getClientDailyAiCost(clientId: string): Promise<number> {
       .gte('created_at', todayStart.toISOString());
 
     if (usageLogs && usageLogs.length > 0) {
-      return usageLogs.reduce((acc: number, item: any) => acc + (Number(item.cost_amount) || 0), 0);
+      return usageLogs.reduce((acc: number, item: { cost_amount?: number | string | null }) => acc + (Number(item.cost_amount) || 0), 0);
     }
 
     // 2. Check clients table stored daily_ai_cost or metadata
@@ -243,6 +245,10 @@ async function callNativeGemini(options: CallAiOptions): Promise<string | null> 
 }
 
 export async function callOpenRouterOrGemini(options: CallAiOptions): Promise<string | null> {
+  if (!isRealAiConfigured()) {
+    return null;
+  }
+
   // Circuit Breaker Model Downgrade Check (Cost > R$ 2.50/day -> gemini-2.5-flash-lite)
   const effectiveOptions = { ...options };
   if (options.clientId) {
@@ -864,7 +870,7 @@ export async function extractBrandRuleFromDiff(
   edited: Record<string, unknown>,
   clientName: string
 ): Promise<string | null> {
-  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
+  if (process.env.REAL_AI !== 'true' || (!process.env.OPENROUTER_API_KEY && (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes('placeholder')))) {
     return "Regra extraída: Evitar termos informais e focar nos benefícios reais.";
   }
 
@@ -907,11 +913,11 @@ Retorne JSON:
  * 2.3 EDIÇÃO DE CONTEÚDO VIA INSTRUÇÃO (ZERO-UI FLOW)
  */
 export async function editPostWithInstruction(
-  currentDraft: Record<string, any>,
+  currentDraft: Record<string, unknown>,
   instruction: string,
   clientName: string,
   clientLocale?: string
-): Promise<Record<string, any>> {
+): Promise<Record<string, unknown>> {
   if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
     console.warn('Warning: Neither OPENROUTER_API_KEY nor GEMINI_API_KEY is set. Simulating post edit.');
     return {
@@ -988,14 +994,14 @@ export async function runChatAgent(
   client: {
     id?: string;
     name: string;
-    brand_description: string;
-    brand_identity: Record<string, unknown>;
-    locale?: string;
-    currency_symbol?: string;
-    timezone?: string;
-    payment_gateway?: 'mercadopago' | 'asaas' | 'none' | string;
-    gateway_api_key?: string;
-    pix_expiration_minutes?: number;
+    brand_description?: string | null;
+    brand_identity?: Record<string, unknown> | any;
+    locale?: string | null;
+    currency_symbol?: string | null;
+    timezone?: string | null;
+    payment_gateway?: 'mercadopago' | 'asaas' | 'none' | string | null;
+    gateway_api_key?: string | null;
+    pix_expiration_minutes?: number | null;
   },
   chatHistory: ChatMessage[],
   chatState: ChatState,
@@ -1027,16 +1033,16 @@ export async function runChatAgent(
   }
 
   if (!isRealAiConfigured()) {
-    const mockRes = runMockChatAgent(client, chatState, safeMessageText, faqList);
+    const mockRes = runMockChatAgent(client as any, chatState, safeMessageText, faqList);
     triggerAdminNotificationIfNeeded(client, chatState, mockRes);
     return mockRes;
   }
 
-  const lang = getLanguageCategory(client.locale);
+  const lang = getLanguageCategory(client.locale || 'pt-BR');
 
   // Format slots for prompt
   const now = new Date();
-  const optionsPrompt = getMockAvailableSlots(busySlots, now, client.locale);
+  const optionsPrompt = getMockAvailableSlots(busySlots, now, client.locale || undefined);
 
   const termAppt = {
     pt: 'consulta',
@@ -1086,6 +1092,12 @@ Instructions:
 
    *(If email was explicitly refused, proceed with booking and set line to: 📩 **Invite Sent:** Not sent by email per request. Reminders will be sent via WhatsApp only.)*
 6. If offensive or user requests human, set state to "escalated".
+7. JUDICIOUS & HUMANIZED USE OF QUICK REPLIES: Our core value is warm, humanized, brand-aligned conversation. NEVER use buttons in greetings, open discovery, answering questions, empathy, or natural dialogue. ONLY output "quickReplies" (max 3 items, max 20 chars each) at high-friction moments:
+   a) Offering concrete calendar slots (e.g. ["10:00 AM", "2:00 PM", "4:00 PM"]).
+   b) Direct binary/choice selection requested by the lead (e.g. ["In-Person", "Online"]).
+   c) Booking confirmation or change choice (e.g. ["Confirm", "Change Slot"]).
+   In all other open conversations, omit "quickReplies" completely and speak naturally.
+8. MAXIMUM AUTONOMOUS CLOSURE: Your goal is to guide the lead and close bookings or transactions autonomously. Escalate to human ("escalated") ONLY when the lead explicitly requests a human or asks something not covered in the Knowledge Base.
 
 Strict JSON return schema:
 {
@@ -1098,6 +1110,7 @@ Strict JSON return schema:
     "attendeeEmail": "Extracted lead email or 'refused'"
   },
   "action": "none | create_booking | escalate",
+  "quickReplies": ["Option 1", "Option 2"],
   "booking": {
     "start": "ISO String start time",
     "end": "ISO String end time"
@@ -1154,6 +1167,12 @@ Instrucciones:
 
    *(Si el correo fue rechazado, procede con el agendamiento y pon: 📩 **Invitación Enviada:** No enviada por correo a petición. Enviaremos recordatorios por WhatsApp.)*
 6. Si el lead solicita hablar con una persona, cambia a "escalated".
+7. USO JUICIOSO Y HUMANIZADO DE RESPUESTAS RÁPIDAS: Nuestra propuesta es una atención cálida, humana y con el tono de la marca. NUNCA uses botones en saludos, descubrimiento, explicación de dudas o diálogo natural. Incluye "quickReplies" (máx 3 opciones, máx 20 caracteres cada una) EXCLUSIVAMENTE en momentos de alta fricción práctica:
+   a) Ofrecer horarios específicos de agendamiento (ej: ["10:00", "14:00", "16:00"]).
+   b) Selección de opción binaria/directa (ej: ["Presencial", "Online"]).
+   c) Confirmación de cita o cambio (ej: ["Confirmar", "Cambiar"]).
+   En todos los demás turnos conversacionales, omite "quickReplies" y conversa en texto 100% natural.
+8. MÁXIMA RESOLUCIÓN AUTÓNOMA: Tu objetivo es resolver dudas de la base de conocimiento y concretar el agendamiento o venta de forma 100% autónoma. Escala a humano ("escalated") ÚNICAMENTE si el lead lo pide explícitamente o si la duda no está en la base.
 
 Esquema JSON estricto:
 {
@@ -1166,6 +1185,7 @@ Esquema JSON estricto:
     "attendeeEmail": "Correo extraído o 'refused'"
   },
   "action": "none | create_booking | escalate",
+  "quickReplies": ["Opción 1", "Opción 2"],
   "booking": {
     "start": "ISO String inicio",
     "end": "ISO String fin"
@@ -1226,6 +1246,12 @@ Instruções de UX e Agendamento:
 7. Se pedir atendente humano, mude para "escalated".
 8. REAGENDAMENTO AUTÔNOMO: Se o lead já tiver agendamento ou pedir para remarcar / trocar horário ("remarcar", "reagendar", "mudar horário", "mudar data"), ofereça os novos horários e mude a action para "reschedule_booking".
 9. LEAD SCORING & BRIEFING EXECUTIVO: Avalie o perfil do lead e preencha scoreLabel ("frio", "morno" ou "quente") e leadProfileSummary (dores, objeções, expectativas, urgência alta/media/baixa).
+10. USO CRITERIOSO E HUMANIZADO DE QUICK REPLIES: O Zelo.AI preza por um atendimento conversacional, acolhedor e humanizado com o tom de voz da marca. NUNCA use botões em cumprimentos, acolhimento inicial, perguntas abertas de descoberta ("como posso ajudar?"), tirar dúvidas da FAQ ou conversa consultiva. Gere o campo "quickReplies" (máx 3 opções, máx 20 caracteres cada) EXCLUSIVAMENTE em momentos práticos de alta fricção:
+    a) Quando apresentar opções concretas de horários de agendamento (ex: ["10:00", "14:00", "16:00"]).
+    b) Em perguntas de escolha direta ou binária (ex: ["Presencial", "Online"]).
+    c) Na confirmação final ou alteração de agendamento (ex: ["Confirmar", "Alterar Horário"]).
+    Em todos os outros momentos da conversa, omita "quickReplies" (ou envie vazio) e converse em texto 100% humanizado, natural e empático.
+11. MÁXIMA RESOLUÇÃO AUTÔNOMA DE VENDAS (90-95%+): Seu objetivo principal é conduzir o lead e fechar o atendimento/agendamento de ponta a ponta (tirando dúvidas da FAQ, confirmando horários no Google Calendar e gerando PIX). Mude para "escalated" SOMENTE se o cliente pedir explicitamente ou se fizer uma pergunta específica não documentada na Base de Conhecimento.
 
 Esquema JSON estrito:
 {
@@ -1246,6 +1272,7 @@ Esquema JSON estrito:
     "summary": "Resumo executivo de 1 frase do perfil do lead"
   },
   "action": "none | create_booking | reschedule_booking | escalate | generate_pix",
+  "quickReplies": ["Opção 1", "Opção 2"],
   "pixRequest": {
     "amount": 200,
     "description": "Descrição do serviço ou produto"
@@ -1287,7 +1314,7 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
     });
 
     if (!rawText) {
-      const fallbackRes = runMockChatAgent(client, chatState, messageText, faqList);
+      const fallbackRes = runMockChatAgent(client as any, chatState, messageText, faqList);
       triggerAdminNotificationIfNeeded(client, chatState, fallbackRes);
       return fallbackRes;
     }
@@ -1351,6 +1378,13 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
       summary: `Lead ${data.collectedDetails?.leadName || 'qualificado'} com motivo: ${data.collectedDetails?.reason || 'Não informado'}.`,
     };
 
+    const parsedQuickReplies: string[] | undefined = Array.isArray(data.quickReplies)
+      ? data.quickReplies
+          .filter((q: unknown) => typeof q === 'string' && q.trim().length > 0)
+          .slice(0, 3)
+          .map((q: string) => q.trim().slice(0, 20))
+      : undefined;
+
     const agentResult: ChatAgentResult = {
       reply: finalReply,
       newState: {
@@ -1370,13 +1404,14 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
       pixInfo,
       scoreLabel,
       leadProfileSummary,
+      quickReplies: parsedQuickReplies?.length ? parsedQuickReplies : undefined,
     };
 
     triggerAdminNotificationIfNeeded(client, chatState, agentResult);
     return agentResult;
   } catch (error) {
     console.error('Error running chat agent with AI:', error);
-    const errFallbackRes = runMockChatAgent(client, chatState, messageText, faqList);
+    const errFallbackRes = runMockChatAgent(client as any, chatState, messageText, faqList);
     triggerAdminNotificationIfNeeded(client, chatState, errFallbackRes);
     return errFallbackRes;
   }
@@ -1401,7 +1436,7 @@ function triggerAdminNotificationIfNeeded(
       clientName: client.name,
       leadName: result.newState.leadName || chatState.leadName,
       leadPhone: chatState.leadPhone || 'Não informado',
-      channel: (chatState as any).channel || 'whatsapp',
+      channel: chatState.channel || 'whatsapp',
       reason: result.newState.reason || chatState.reason,
       triggerReason: 'escalated',
       ownerPhone,
@@ -1412,7 +1447,7 @@ function triggerAdminNotificationIfNeeded(
       clientName: client.name,
       leadName: result.newState.leadName || chatState.leadName,
       leadPhone: chatState.leadPhone || 'Não informado',
-      channel: (chatState as any).channel || 'whatsapp',
+      channel: chatState.channel || 'whatsapp',
       reason: result.newState.reason || chatState.reason,
       triggerReason: 'hot_lead',
       ownerPhone,
@@ -1520,7 +1555,7 @@ function getMockPost(locale?: string) {
   };
 }
 
-function getMockAvailableSlots(busySlots: { start: string; end: string }[], now: Date, locale?: string) {
+function getMockAvailableSlots(busySlots: { start: string; end: string }[], now: Date, locale?: string | null) {
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setMinutes(0);
@@ -1561,7 +1596,7 @@ function getMockAvailableSlots(busySlots: { start: string; end: string }[], now:
 }
 
 function runMockChatAgent(
-  client: { name: string; locale?: string; currency_symbol?: string },
+  client: { name: string; locale?: string | null; currency_symbol?: string | null },
   chatState: ChatState,
   messageText: string,
   faqList: { question: string; answer: string }[] = []
@@ -1747,6 +1782,11 @@ function runMockChatAgent(
     summary: `Lead ${leadName || 'em qualificação'} demonstrou interesse em: ${reason || 'informações gerais'}.`,
   };
 
+  let mockQuickReplies: string[] | undefined = undefined;
+  if (status === 'scheduling') {
+    mockQuickReplies = ['10:00', '14:00', '16:00'];
+  }
+
   return {
     reply,
     newState: { status, leadName, leadPhone: chatState.leadPhone, reason, selectedSlot, attendeeEmail },
@@ -1754,6 +1794,7 @@ function runMockChatAgent(
     booking,
     scoreLabel: mockScoreLabel,
     leadProfileSummary: mockProfileSummary,
+    quickReplies: mockQuickReplies,
   };
 }
 

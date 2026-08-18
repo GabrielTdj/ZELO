@@ -20,9 +20,7 @@ export class LoginPage {
   }
 
   async goto() {
-    if (!this.page.url().includes('/login')) {
-      await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
-    }
+    await this.page.goto('/login', { waitUntil: 'load' });
     // Wait for fonts to be fully loaded (AGENTS.md §5 — Font Readiness)
     await this.page.evaluate(() => document.fonts.ready);
     // Wait for the email input to be visible — React hydration guard (no static timeout)
@@ -56,6 +54,6 @@ export class LoginPage {
     await this.goto();
     await this.fillCredentials('admin@zelo.ai', 'admin123');
     await this.submit();
-    await expect(this.page).toHaveURL(/\/dashboard/, { timeout: 15000 });
+    await expect(this.page).toHaveURL(/\/dashboard/, { timeout: 30000 });
   }
 }

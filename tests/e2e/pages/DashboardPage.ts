@@ -33,8 +33,10 @@ export class DashboardPage {
   }
 
   async loginAndGoToDashboard() {
-    const loginPage = new LoginPage(this.page);
-    await loginPage.loginAsDemo();
+    await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await this.setMockSession();
+    await this.goto();
+    await this.page.evaluate(() => document.fonts.ready);
     await expect(this.clientHeading).toBeVisible({ timeout: 20000 });
   }
 
@@ -47,9 +49,9 @@ export class DashboardPage {
 
   async clickLogout() {
     await this.ensureMobileMenuOpen();
-    const logoutBtn = this.sidebar.locator('button[title="Sair da Conta"], button[title="Sair"], button:has-text("Sair")').first();
+    const logoutBtn = this.page.locator('[data-testid="sidebar-logout-btn"], [data-testid="logout-button"], button[title="Sair da Conta"], button[title="Sair"], button:has-text("Sair")').first();
     await expect(logoutBtn).toBeVisible({ timeout: 10000 });
-    await logoutBtn.click();
+    await logoutBtn.evaluate((el: HTMLElement) => el.click());
   }
 
   async openChatSession(phoneOrName: string) {
