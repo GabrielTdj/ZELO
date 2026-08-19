@@ -300,12 +300,12 @@ async function retryInstagramWebhook(item: DlqRecord): Promise<{ success: boolea
   }
 
   if (!client) {
-    const { data: demoClient } = await supabaseAdmin
+    const { data: defaultClient } = await supabaseAdmin
       .from('clients')
       .select('id, name, brand_description, brand_identity, google_calendar_id, locale')
-      .eq('slug', 'zelo-demo')
-      .single();
-    client = demoClient;
+      .limit(1)
+      .maybeSingle();
+    client = defaultClient;
   }
 
   if (!client) {
@@ -444,12 +444,12 @@ async function retryMetaLeadAdsWebhook(item: DlqRecord): Promise<{ success: bool
   }
 
   if (!client) {
-    const { data: demoClient } = await supabaseAdmin
+    const { data: defaultClient } = await supabaseAdmin
       .from('clients')
       .select('id, name, brand_description, brand_identity, google_calendar_id, locale')
-      .eq('slug', 'zelo-demo')
-      .single();
-    client = demoClient;
+      .limit(1)
+      .maybeSingle();
+    client = defaultClient;
   }
 
   if (!client) {
@@ -577,12 +577,12 @@ async function retryGoogleLeadAdsWebhook(item: DlqRecord): Promise<{ success: bo
   }
 
   if (!client) {
-    const { data: demoClient } = await supabaseAdmin
+    const { data: defaultClient } = await supabaseAdmin
       .from('clients')
       .select('id, name, brand_description, brand_identity, google_calendar_id, locale')
-      .eq('slug', 'zelo-demo')
-      .single();
-    client = demoClient;
+      .limit(1)
+      .maybeSingle();
+    client = defaultClient;
   }
 
   if (!client) {

@@ -16,7 +16,7 @@ import { Client } from '@/types/database.types';
  * Receives Google Ads Lead Form Extension webhooks and triggers autonomous WhatsApp qualification in < 10s.
  */
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
-  let payload: any = {};
+  let payload: GoogleLeadAdsPayload = {};
   let client: any = null;
 
   try {
@@ -111,12 +111,12 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     if (!client) {
-      const { data: demoClient } = await supabaseAdmin
+      const { data: defaultClient } = await supabaseAdmin
         .from('clients')
         .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', 'zelo-demo')
-        .single();
-      client = demoClient;
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
     }
 
     if (!client) {

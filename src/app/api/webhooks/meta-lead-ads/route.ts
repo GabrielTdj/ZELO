@@ -9,6 +9,7 @@ import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { Client } from '@/types/database.types';
+import { MetaLeadAdsPayload } from '@/types/webhooks';
 
 /**
  * GET /api/webhooks/meta-lead-ads
@@ -23,22 +24,15 @@ export async function GET(request: NextRequest) {
   const expectedToken =
     process.env.META_VERIFY_TOKEN ||
     process.env.META_WEBHOOK_VERIFY_TOKEN ||
-    process.env.INSTAGRAM_VERIFY_TOKEN ||
     'zelo_meta_verify_token';
 
   if (mode === 'subscribe' && token === expectedToken) {
-    console.log('[Meta Webhook] GET Verification successful.');
-    return new Response(challenge || '', {
-      status: 200,
-      headers: { 'Content-Type': 'text/plain' },
-    });
+    console.log('[Meta Webhook] GET Handshake verified successfully.');
+    return new NextResponse(challenge, { status: 200 });
   }
 
-  console.warn('[Meta Webhook] GET Verification failed: Token mismatch or invalid mode.');
-  return NextResponse.json(
-    { error: 'Falha na verificação de token Meta.' },
-    { status: 403 }
-  );
+  console.warn('[Meta Webhook] GET Handshake failed. Invalid token.');
+  return NextResponse.json({ error: 'Token de verificação inválido.' }, { status: 403 });
 }
 
 /**
@@ -46,8 +40,8 @@ export async function GET(request: NextRequest) {
  * Receives Meta Instant Form Lead Ads webhook events.
  */
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
-  let payload: any = {};
-  let client: any = null;
+  let payload: MetaLeadAdsPayload = {};
+  let client: Partial<Client> | null = null;
 
   try {
     const rawBody = await request.text();
@@ -186,13 +180,12 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     if (!client) {
-      // Fallback to default client 'zelo-demo'
-      const { data: demoClient } = await supabaseAdmin
+      const { data: defaultClient } = await supabaseAdmin
         .from('clients')
         .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', 'zelo-demo')
-        .single();
-      client = demoClient;
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
     }
 
     if (!client) {

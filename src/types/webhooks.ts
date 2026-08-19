@@ -20,6 +20,21 @@ export interface EvolutionMessagePayload {
       imageMessage?: {
         caption?: string;
       };
+      buttonsResponseMessage?: {
+        selectedButtonId?: string;
+        selectedDisplayText?: string;
+      };
+      templateButtonReplyMessage?: {
+        selectedId?: string;
+        selectedDisplayText?: string;
+      };
+      listResponseMessage?: {
+        title?: string;
+        singleSelectReply?: {
+          selectedRowId?: string;
+        };
+      };
+      [key: string]: unknown;
     };
     messageType?: string;
     messageTimestamp?: number;

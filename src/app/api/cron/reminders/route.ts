@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+import { sendWhatsAppText, sendWhatsAppButtons } from '@/lib/whatsapp-notifier';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
 import { validateCronSecret } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
@@ -47,9 +47,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         minute: '2-digit',
       });
 
-      const message = `⏰ *Lembrete Zelo.AI — Sua Consulta é Amanhã!*\n\nOlá ${event.lead_name}, passando para confirmar sua consulta agendada na *${clientName}* para amanhã às *${timeStr}*.\n\n📌 *Precisa alterar o horário?* Basta responder a esta mensagem com o novo horário desejado que nosso assistente remarchará autonomamente para você!`;
+      const message = `Olá, *${event.lead_name}*! Tudo bem? 🌸\n\nPassando para confirmar seu horário agendado na *${clientName}*:\n🗓 *Amanhã*\n⏰ *${timeStr}*\n\nPor favor, confirme sua presença escolhendo uma das opções abaixo:`;
+      const buttons = ['✅ Confirmar', '🔄 Reagendar', '❌ Cancelar'];
 
-      const sent = await sendWhatsAppText(normalizedPhone, message);
+      const sent = await sendWhatsAppButtons(normalizedPhone, message, buttons, 'Lembrete de Agendamento');
       if (sent) {
         await supabaseAdmin
           .from('calendar_events')
@@ -87,7 +88,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         minute: '2-digit',
       });
 
-      const message = `🔔 *Lembrete Final — Sua Consulta é em 2 Horas!*\n\nOlá ${event.lead_name}, sua consulta na *${clientName}* acontecerá hoje às *${timeStr}*.\n\nCaso tenha algum imprevisto de última hora, responda aqui imediatamente para reagendarmos.`;
+      const message = `🔔 *Lembrete: Seu horário na ${clientName} é daqui a 2 horas!* (${timeStr})\n\nOlá, *${event.lead_name}*! Nossa equipe já está pronta para receber você.\n\n📍 *Dica de Deslocamento:* Verifique o trânsito da sua rota com antecedência para garantir sua pontualidade.\n\nCaso tenha algum imprevisto, avise diretamente por aqui!`;
 
       const sent = await sendWhatsAppText(normalizedPhone, message);
       if (sent) {

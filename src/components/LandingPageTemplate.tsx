@@ -231,8 +231,8 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
   ];
 
   const testimonials = landingPage.sections?.testimonials || [
-    { author: 'Ana Silva', role: 'Cliente Premium', text: 'Excelente experiência. O agendamento foi instantâneo e o atendimento superou todas as expectativas!' },
-    { author: 'Lucas Martins', role: 'Membro Exclusivo', text: 'Atendimento impecável, agilidade no WhatsApp e acompanhamento técnico de altíssimo padrão.' }
+    { author: 'Dra. Juliana Brandão', role: 'Paciente VIP • Dermatologia & Estética', text: 'Excelente experiência. O agendamento no WhatsApp foi instantâneo, escolhi meu horário e a confirmação com lembrete no Google Calendar foi impecável.' },
+    { author: 'Eduardo Guimarães', role: 'Cliente Exclusivo • Consultoria Executiva', text: 'Atendimento de altíssimo padrão. Resposta imediata em menos de 10 segundos e acompanhamento técnico que transmite total segurança e credibilidade.' }
   ];
 
   const faqs = landingPage.sections?.faqs || [

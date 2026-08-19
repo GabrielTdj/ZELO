@@ -51,12 +51,15 @@ export default function TestimonialsSection({ locale }: TestimonialsSectionProps
               </div>
               
               <div className="mt-8 pt-6 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold text-sm">
-                  {(dict.testimonials?.t1Name || 'Dra. Camila Souza').charAt(0)}
-                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/testimonials/dra_beatriz.jpg"
+                  alt={dict.testimonials?.t1Name || 'Dra. Beatriz Fontana'}
+                  className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500/30 shadow-md shrink-0"
+                />
                 <div>
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t1Name || 'Dra. Camila Souza'}</h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t1Role || 'Clínica de Estética • São Paulo'}</p>
+                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t1Name || 'Dra. Beatriz Fontana'}</h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t1Role || 'Instituto Fontana de Dermatologia • São Paulo (Jardins)'}</p>
                 </div>
               </div>
             </div>
@@ -71,20 +74,23 @@ export default function TestimonialsSection({ locale }: TestimonialsSectionProps
                   ))}
                 </div>
                 <p className="text-base italic text-zinc-700 dark:text-zinc-300 leading-relaxed font-sans">
-                  &quot;{dict.testimonials?.t2Quote || 'Eu gastava 2 horas por dia respondendo as mesmas perguntas no WhatsApp. Agora a IA faz isso e eu foco em fechar negócio. Meu faturamento subiu 40% em 2 meses.'}&quot;
+                  &quot;{dict.testimonials?.t2Quote || 'No mercado de alto padrão, demorar 2 horas para responder significa perder o cliente para outra imobiliária. O Zelo qualifica o perfil financeiro no WhatsApp antes de passar para meus corretores.'}&quot;
                 </p>
                 <div className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold tracking-tight">
-                  {dict.testimonials?.t2Metric || '+40% faturamento'}
+                  {dict.testimonials?.t2Metric || '+R$ 1.8M em VGV'}
                 </div>
               </div>
               
               <div className="mt-8 pt-6 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold text-sm">
-                  {(dict.testimonials?.t2Name || 'Rafael Mendes').charAt(0)}
-                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/testimonials/rafael_castilho.jpg"
+                  alt={dict.testimonials?.t2Name || 'Rafael Castilho'}
+                  className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500/30 shadow-md shrink-0"
+                />
                 <div>
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t2Name || 'Rafael Mendes'}</h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t2Role || 'Corretor de Imóveis • Belo Horizonte'}</p>
+                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t2Name || 'Rafael Castilho'}</h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t2Role || 'Castilho & Associados Consultoria Imobiliária • Belo Horizonte'}</p>
                 </div>
               </div>
             </div>
@@ -99,20 +105,23 @@ export default function TestimonialsSection({ locale }: TestimonialsSectionProps
                   ))}
                 </div>
                 <p className="text-base italic text-zinc-700 dark:text-zinc-300 leading-relaxed font-sans">
-                  &quot;{dict.testimonials?.t3Quote || 'Meus clientes adoram a rapidez. Eles mandam mensagem e em segundos já recebem os horários disponíveis. A taxa de falta caiu pela metade desde que comecei a usar.'}&quot;
+                  &quot;{dict.testimonials?.t3Quote || 'A confirmação inteligente via WhatsApp e os lembretes com convite do Google Calendar reduziram drasticamente nossas faltas em cirurgias e implantes. Os pacientes elogiam o atendimento até de madrugada.'}&quot;
                 </p>
                 <div className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold tracking-tight">
-                  {dict.testimonials?.t3Metric || '-50% faltas'}
+                  {dict.testimonials?.t3Metric || '-65% faltas (no-show)'}
                 </div>
               </div>
               
               <div className="mt-8 pt-6 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-4">
-                <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white font-bold text-sm">
-                  {(dict.testimonials?.t3Name || 'Ana Carolina Lima').charAt(0)}
-                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/testimonials/dra_mariana.jpg"
+                  alt={dict.testimonials?.t3Name || 'Dra. Mariana Siqueira'}
+                  className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500/30 shadow-md shrink-0"
+                />
                 <div>
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t3Name || 'Ana Carolina Lima'}</h4>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t3Role || 'Salão de Beleza • Curitiba'}</p>
+                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{dict.testimonials?.t3Name || 'Dra. Mariana Siqueira'}</h4>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">{dict.testimonials?.t3Role || 'Siqueira Prime Odontologia & Implantes • Curitiba (Batel)'}</p>
                 </div>
               </div>
             </div>

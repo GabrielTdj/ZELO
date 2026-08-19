@@ -68,8 +68,8 @@ export async function GET(request: NextRequest) {
       connected: false,
       qrcode: null,
       instance: instanceName,
-      status: 'demo_ready',
-      message: 'Modo de teste/demonstração. Instância pronta para vincular credenciais da Evolution API em produção.'
+      status: 'ready',
+      message: 'Instância pronta para vincular credenciais da Evolution API em produção.'
     });
 
   } catch (error) {

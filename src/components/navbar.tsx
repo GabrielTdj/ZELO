@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Menu, X, Sparkles, ArrowRight } from 'lucide-react';
+import { Menu, X, ArrowRight } from 'lucide-react';
 import ZeloLogo from '@/components/ZeloLogo';
 import ThemeToggle from '@/components/ThemeToggle';
 import { LanguageSelector } from '@/components/LanguageSelector';
@@ -55,13 +55,6 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
             className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
           >
             {dict.nav.plans}
-          </Link>
-          <Link
-            href="/experiencia"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/10 transition-all font-semibold"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>{dict.nav.experience}</span>
           </Link>
         </nav>
 
@@ -178,13 +171,6 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
               className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
             >
               {dict.nav.faq || 'Dúvidas'}
-            </Link>
-            <Link
-              href="/experiencia"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-semibold text-emerald-600 dark:text-emerald-400 py-2.5 border-b border-zinc-100 dark:border-zinc-900 flex items-center gap-2 transition-colors"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-500" /> {dict.nav.experience}
             </Link>
           </div>
 

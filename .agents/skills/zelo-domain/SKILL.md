@@ -229,6 +229,7 @@ To bridge the gap from 90% to **100% Frontier State-of-the-Art Agent Architectur
 | **3. Subagent Isolation & Delegation** | Delegação de buscas e logs para subagentes paralelos; mantém a janela principal 100% limpa. |
 | **4. Strict Schema Binding (Zod / JSON Schema)** | Contrato estrito com Zod / JSON Schema na API da LLM; elimina 100% dos erros de parsing JSON. |
 | **5. Confidence-Based Escalation Matrix** | A IA atribui um score de confiança (0-100%). Se a confiança for < 85%, faz uma pergunta cirúrgica em vez de adivinhar ou quebrar o código. |
+| **6. OWASP Agentic Boundary Guard** | Validação estrita de limites (*runtime bounds checking*) em actions geradas por IA (`pixRequest`, `booking`) e blindagem de memória contra *Memory Poisoning* (ASI06) no aprendizado de FAQs. |
 
 ---
 
@@ -250,18 +251,11 @@ Agents MUST dynamically load the corresponding Master Prompt from [`docs/MASTER_
 
 ## 👑 14. The Apex Benchmark Standard (#1 Absolute Worldwide Benchmark)
 
-To claim the undisputed **#1 Benchmark Status** across global AI agent architectures, the project enforces 3 Apex Pillars:
+To claim the undisputed **#1 Benchmark Status** across global AI agent architectures, the project enforces 4 Apex Pillars:
 
 | PILAR APEX | FUNCIONALIDADE & MECANISMO | BENEFÍCIO TÉCNICO MÁXIMO |
 | :--- | :--- | :--- |
 | **1. Agent Eval Benchmark Suite (`evals/`)** | Suíte de testes automatizados com LLM-as-a-Judge que avalia a taxa de acerto, precisão e autonomia do agente em 50+ cenários simulados. | Medição matemática objetiva do score de inteligência e zero regressão de raciocínio. |
 | **2. Specialized Agent Swarm Topology** | Topologia de enxame multi-agente onde o Orquestrador Mestre delega tarefas para `researcher`, `code-reviewer`, `security-sentinel` e `qa-tester`. | Isolamento perfeito de contexto, velocidade 4x maior e zero poluição no chat principal. |
 | **3. Self-Healing DLQ & Auto-Recovery** | Loop autônomo que lê requisições com falha na `webhook_dlq`, sanitiza o payload e re-executa a transação automaticamente. | Software 100% autorreparável com zero necessidade de intervenção humana em falhas transitórias. |
-
-
-
-
-
-
-
-
+| **4. Trace-Driven Trajectory Regression** | Conversão contínua de incidentes da DLQ e interações de produção em casos de teste estruturados na suíte de evals, validando a máquina de estados completa (`ChatState`). | Blindagem empírica contra regressões de raciocínio e enriquecimento perpétuo do benchmark. |

@@ -112,4 +112,55 @@ test.describe('User Authentication & Session Management', () => {
     const backBtn = page.locator('header a[href="/"]').first();
     await expect(backBtn).toBeVisible();
   });
+
+  test('Test 1.9: Verify Google primary social login button, expandable dropdown, and legal notice', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    await loginPage.goto();
+
+    // Verify Google button is prominently rendered
+    const googleBtn = page.locator('[data-testid="social-login-google"]');
+    await expect(googleBtn).toBeVisible({ timeout: 10000 });
+    await expect(googleBtn).toContainText(/Google/i);
+
+    // Verify dropdown toggle exists
+    const toggleProvidersBtn = page.locator('[data-testid="toggle-other-providers-btn"]');
+    await expect(toggleProvidersBtn).toBeVisible();
+
+    // Microsoft and Apple should be hidden initially
+    const msBtn = page.locator('[data-testid="social-login-microsoft"]');
+    const appleBtn = page.locator('[data-testid="social-login-apple"]');
+    await expect(msBtn).not.toBeVisible();
+    await expect(appleBtn).not.toBeVisible();
+
+    // Click dropdown toggle
+    await toggleProvidersBtn.click();
+
+    // Secondary buttons should now be visible
+    await expect(msBtn).toBeVisible({ timeout: 5000 });
+    await expect(appleBtn).toBeVisible({ timeout: 5000 });
+
+    // Verify legal compliance links
+    const termsLink = page.locator('a[href="/termos"]').first();
+    const privacyLink = page.locator('a[href="/privacidade"]').first();
+    await expect(termsLink).toBeVisible();
+    await expect(privacyLink).toBeVisible();
+  });
+
+  test('Test 1.10: Verify Social Google OAuth login flow and session creation', async ({ page }) => {
+    const loginPage = new LoginPage(page);
+    const dashboardPage = new DashboardPage(page);
+    await loginPage.goto();
+
+    const googleBtn = page.locator('[data-testid="social-login-google"]');
+    await expect(googleBtn).toBeVisible();
+    await googleBtn.click();
+
+    // Wait for redirect to /dashboard and client heading to be visible
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
+    await expect(dashboardPage.clientHeading).toBeVisible({ timeout: 20000 });
+
+    const isSessionSet = await page.evaluate(() => localStorage.getItem('zelo_mock_session') === 'true');
+    expect(isSessionSet).toBe(true);
+  });
 });
+

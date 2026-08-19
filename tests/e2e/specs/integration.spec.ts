@@ -226,7 +226,7 @@ test.describe('Cross-Feature Integration Flow', () => {
     expect(Array.isArray(body.reports)).toBe(true);
 
     // 3. Find report for demo client
-    const report = body.reports.find((r: any) => r.clientName === 'Zelo Demo Client');
+    const report = body.reports.find((r: any) => r.clientName === 'Minha Empresa' || r.clientName === 'Zelo Demo Client');
     expect(report).toBeTruthy();
 
     // 4. Assert metrics & financials

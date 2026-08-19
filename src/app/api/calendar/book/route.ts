@@ -35,13 +35,24 @@ export async function POST(request: NextRequest) {
     const email = sanitizePromptInput(rawEmail);
 
     // 1. Fetch Client
-    const { data: client, error: clientErr } = await supabaseAdmin
+    const { data: clientData, error: clientErr } = await supabaseAdmin
       .from('clients')
       .select('id, google_calendar_id, name')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
+
+    let client = clientData;
 
     if (clientErr || !client) {
+      const { data: defaultClient } = await supabaseAdmin
+        .from('clients')
+        .select('id, google_calendar_id, name')
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
+    }
+
+    if (!client) {
       console.error('Error fetching client for booking:', clientErr);
       return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
     }

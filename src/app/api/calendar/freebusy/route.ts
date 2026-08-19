@@ -32,13 +32,24 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { data: client, error } = await supabaseAdmin
+    const { data: clientData, error } = await supabaseAdmin
       .from('clients')
       .select('google_calendar_id')
       .eq('slug', slug)
-      .single();
+      .maybeSingle();
+
+    let client = clientData;
 
     if (error || !client) {
+      const { data: defaultClient } = await supabaseAdmin
+        .from('clients')
+        .select('google_calendar_id')
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
+    }
+
+    if (!client) {
       return NextResponse.json({ error: 'Client not found or query failed.' }, { status: 404 });
     }
 

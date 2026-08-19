@@ -14,7 +14,6 @@ import {
   Plus, 
   Users, 
   Database, 
-  Sparkles, 
   ExternalLink, 
   Crown, 
   ArrowLeft, 
@@ -23,6 +22,7 @@ import {
   Layers, 
   Bot, 
   CheckCircle2, 
+  FlaskConical,
   X
 } from 'lucide-react';
 
@@ -144,17 +144,18 @@ export default function AdminPage() {
     }
   };
 
-  const seedMockClient = async () => {
+  const seedSandboxClient = async () => {
     try {
-      const mockSlug = 'clinica-viva-' + Math.floor(Math.random() * 1000);
+      setSubmitting(true);
+      const mockSlug = 'sandbox-viva-' + Math.floor(Math.random() * 1000);
       const { data, error } = await supabase
         .from('clients')
         .insert({
-          name: 'Clínica Viva Bem (Demo)',
+          name: 'Clínica Viva Bem [Sandbox]',
           slug: mockSlug,
           google_calendar_id: 'primary',
           active_tier: 'intermediate',
-          brand_description: 'Clínica de estética e bem-estar focada em tratamentos faciais e cuidados corporais.',
+          brand_description: 'Ambiente Sandbox: Clínica de estética e bem-estar para validação operacional e IA.',
           brand_identity: {
             colors: {
               primary: '#10b981',
@@ -176,7 +177,7 @@ export default function AdminPage() {
           .insert({
             client_id: data.id,
             headline: 'Rejuvenesça sua pele de forma natural',
-            subheadline: 'Agende uma avaliação facial gratuita com nossas especialistas.',
+            subheadline: 'Agende uma avaliação facial com nossas especialistas.',
             cta_destination: 'calendar',
             is_published: true,
             sections: {
@@ -190,7 +191,9 @@ export default function AdminPage() {
       await fetchClients();
     } catch (err) {
       console.error(err);
-      alert(err instanceof Error ? err.message : 'Erro ao semear banco');
+      alert(err instanceof Error ? err.message : 'Erro ao gerar ambiente sandbox');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -252,16 +255,18 @@ export default function AdminPage() {
 
           <div className="flex items-center gap-3 flex-wrap">
             <button
-              onClick={seedMockClient}
-              className="px-4 py-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-mono font-bold transition-all border border-white/10 flex items-center gap-2 whitespace-nowrap shadow-sm"
+              onClick={seedSandboxClient}
+              disabled={submitting}
+              className="px-4 py-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-mono font-bold transition-all border border-white/10 flex items-center gap-2 whitespace-nowrap shadow-sm cursor-pointer disabled:opacity-50"
+              title="Cria instantaneamente um ambiente isolado para testes e validação"
             >
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <span>+ Semear Cliente Demo</span>
+              <FlaskConical className="w-4 h-4 text-emerald-400" />
+              <span>+ Criar Empresa Sandbox</span>
             </button>
 
             <button
               onClick={() => setShowAddForm(true)}
-              className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap shadow-lg shadow-emerald-500/20"
+              className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap shadow-lg shadow-emerald-500/20 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Criar Nova Empresa</span>
@@ -474,23 +479,24 @@ export default function AdminPage() {
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500">
                 <Layers className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-bold font-display text-[var(--fg-primary)]">Nenhuma empresa cadastrada no banco de dados</h3>
+              <h3 className="text-lg font-bold font-display text-[var(--fg-primary)]">Nenhuma empresa cadastrada</h3>
               <p className="text-xs text-[var(--fg-secondary)] max-w-md font-sans">
-                Você pode semear uma empresa fictícia para testes imediatos ou cadastrar uma empresa real manualmente.
+                Cadastre sua primeira empresa real ou gere um ambiente Sandbox isolado para validação rápida de fluxos.
               </p>
 
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex items-center gap-3 pt-2 flex-wrap justify-center">
                 <button
-                  onClick={seedMockClient}
-                  className="px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-mono font-bold transition-all flex items-center gap-2"
+                  onClick={seedSandboxClient}
+                  disabled={submitting}
+                  className="px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  + Semear Cliente Demo
+                  <FlaskConical className="w-4 h-4 text-emerald-400" />
+                  + Criar Empresa Sandbox
                 </button>
 
                 <button
                   onClick={() => setShowAddForm(true)}
-                  className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2"
+                  className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   Criar Primeira Empresa
@@ -507,9 +513,16 @@ export default function AdminPage() {
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-base font-bold font-display text-[var(--fg-primary)] group-hover:text-emerald-400 transition-colors">
-                          {c.name}
-                        </h3>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-base font-bold font-display text-[var(--fg-primary)] group-hover:text-emerald-400 transition-colors">
+                            {c.name}
+                          </h3>
+                          {c.name.includes('[Sandbox]') && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20 font-bold">
+                              SANDBOX
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs font-mono text-[var(--fg-secondary)] flex items-center gap-1 mt-0.5">
                           <span>slug:</span>
                           <span className="text-emerald-500 font-bold">{c.slug}</span>

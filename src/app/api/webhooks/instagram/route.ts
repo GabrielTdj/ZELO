@@ -136,13 +136,12 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     if (!client) {
-      // Fallback to default client 'zelo-demo'
-      const { data: demoClient } = await supabaseAdmin
+      const { data: defaultClient } = await supabaseAdmin
         .from('clients')
         .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', 'zelo-demo')
-        .single();
-      client = demoClient;
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
     }
 
     if (!client) {

@@ -18,8 +18,8 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
       return [
         {
           id: 'mock-client-123',
-          name: 'Zelo Demo Client',
-          slug: 'zelo-demo',
+          name: 'Minha Empresa',
+          slug: 'minha-empresa',
           logo_url: null,
           brand_identity: {
             colors: {
@@ -65,6 +65,33 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
           id: 'mock-user-123',
           client_id: 'mock-client-123',
           role: 'admin',
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'mock-user-google',
+          client_id: 'mock-client-123',
+          role: 'user',
+          accepted_terms_at: new Date().toISOString(),
+          accepted_terms_version: 'v1.0',
+          accepted_ip: '127.0.0.1',
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'mock-user-azure',
+          client_id: 'mock-client-123',
+          role: 'user',
+          accepted_terms_at: new Date().toISOString(),
+          accepted_terms_version: 'v1.0',
+          accepted_ip: '127.0.0.1',
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'mock-user-apple',
+          client_id: 'mock-client-123',
+          role: 'user',
+          accepted_terms_at: new Date().toISOString(),
+          accepted_terms_version: 'v1.0',
+          accepted_ip: '127.0.0.1',
           created_at: new Date().toISOString()
         }
       ];
@@ -289,7 +316,7 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
           amount: 250,
           description: 'Consulta Médica',
           status: 'pending',
-          pix_copia_e_cola: '00020126580014BR.GOV.BCB.PIX013612345678-90ab-cdef-1234-567890abcdef5204000053039865405250.005802BR5913Zelo AI Demo6009SAO PAULO62070503***6304ABCD',
+          pix_copia_e_cola: '00020126580014BR.GOV.BCB.PIX013612345678-90ab-cdef-1234-567890abcdef5204000053039865405250.005802BR5913Zelo AI6009SAO PAULO62070503***6304ABCD',
           qr_code_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
           expires_at: new Date(Date.now() + 30 * 60000).toISOString(),
           created_at: new Date().toISOString(),
@@ -670,6 +697,9 @@ class MockQueryBuilder {
             if (filter.val === false) {
               return itemVal === false || itemVal === undefined || itemVal === null;
             }
+            if (this.tableName === 'clients' && filter.col === 'slug' && (filter.val === 'zelo-demo' || filter.val === 'minha-empresa')) {
+              return true;
+            }
             return itemVal === filter.val;
           }
           if (filter.type === 'gte') return (itemVal as number | string) >= (filter.val as number | string);
@@ -895,6 +925,101 @@ const mockSupabase = {
         error: null
       };
     },
+    getUser: async () => {
+      if (typeof window !== 'undefined' && localStorage.getItem('zelo_mock_session') === 'true') {
+        const mockUserJson = localStorage.getItem('zelo_mock_user');
+        const mockUser = mockUserJson ? JSON.parse(mockUserJson) : {
+          id: 'mock-user-123',
+          email: 'admin@zelo.ai',
+          user_metadata: { full_name: 'Admin Zelo' }
+        };
+        return { data: { user: mockUser }, error: null };
+      }
+      return { data: { user: null }, error: null };
+    },
+    signInWithOAuth: async ({ provider, options }: { provider: 'google' | 'azure' | 'apple' | string; options?: { redirectTo?: string; queryParams?: Record<string, string> } }) => {
+      const providerSlug = (provider || 'google').toLowerCase();
+      const email = `demo.${providerSlug}@zelo.ai`;
+      const userId = `mock-user-${providerSlug}`;
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('zelo_mock_session', 'true');
+        localStorage.setItem('zelo_mock_user', JSON.stringify({ 
+          id: userId, 
+          email, 
+          app_metadata: { provider: providerSlug },
+          user_metadata: { full_name: `Demo ${providerSlug.toUpperCase()} User` } 
+        }));
+
+        const storedProfilesKey = 'zelo_mock_db_user_profiles';
+        let profiles: Array<Record<string, unknown>> = [];
+        try {
+          const stored = localStorage.getItem(storedProfilesKey);
+          if (stored) {
+            profiles = JSON.parse(stored);
+          } else {
+            profiles = getStaticDefaultData('user_profiles');
+          }
+        } catch {
+          profiles = getStaticDefaultData('user_profiles');
+        }
+
+        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
+        if (!exists) {
+          profiles.push({
+            id: userId,
+            client_id: 'mock-client-123',
+            role: 'user',
+            accepted_terms_at: new Date().toISOString(),
+            accepted_terms_version: 'v1.0',
+            accepted_ip: '127.0.0.1',
+            created_at: new Date().toISOString()
+          });
+          localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
+        }
+
+        if (options?.redirectTo) {
+          const redirectUrl = options.redirectTo.startsWith('http')
+            ? new URL(options.redirectTo)
+            : new URL(options.redirectTo, window.location.origin);
+          redirectUrl.searchParams.set('code', `mock-oauth-code-${providerSlug}`);
+          return { data: { provider, url: redirectUrl.toString() }, error: null };
+        }
+      }
+
+      return {
+        data: {
+          provider,
+          url: options?.redirectTo || '/dashboard'
+        },
+        error: null
+      };
+    },
+    exchangeCodeForSession: async (code: string) => {
+      const codeStr = String(code || '');
+      const providerSlug = codeStr.includes('azure') ? 'azure' : codeStr.includes('apple') ? 'apple' : 'google';
+      const email = `demo.${providerSlug}@zelo.ai`;
+      const userId = `mock-user-${providerSlug}`;
+
+      const mockUser = {
+        id: userId,
+        email,
+        app_metadata: { provider: providerSlug },
+        user_metadata: { full_name: `Demo ${providerSlug.toUpperCase()} User` },
+      };
+
+      const mockSession = {
+        user: mockUser,
+        access_token: 'mock-oauth-access-token',
+        refresh_token: 'mock-oauth-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      };
+
+      return {
+        data: { user: mockUser, session: mockSession },
+        error: null
+      };
+    },
     signOut: async () => {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('zelo_mock_session');
@@ -926,7 +1051,7 @@ export const supabase: any = new Proxy({} as any, {
   get(_target, prop) {
     const mockRecord = mockSupabase as unknown as Record<string | symbol, unknown>;
     const realRecord = realSupabase as unknown as Record<string | symbol, unknown>;
-    if (typeof window !== 'undefined' && (localStorage.getItem('zelo_mock_session') === 'true' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    if (typeof window !== 'undefined' && (localStorage.getItem('zelo_mock_session') === 'true' || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && isMockMode))) {
       return mockRecord[prop];
     }
     return isMockMode ? mockRecord[prop] : realRecord[prop];

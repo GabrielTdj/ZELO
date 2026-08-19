@@ -70,7 +70,7 @@ test.describe('Automated Cron Jobs', () => {
     expect(body.reportsCount).toBeGreaterThanOrEqual(1);
 
     const report = body.reports[0];
-    expect(report.clientName).toBe('Zelo Demo Client');
+    expect(['Minha Empresa', 'Zelo Demo Client']).toContain(report.clientName);
 
     const metrics = report.metrics;
     expect(typeof metrics.newAppointments).toBe('number');

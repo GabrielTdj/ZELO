@@ -34,8 +34,8 @@ export async function POST(request: NextRequest) {
     if (!client && (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production')) {
       client = {
         id: 'mock-client-123',
-        name: 'Zelo Demo Client',
-        slug: 'zelo-demo',
+        name: 'Minha Empresa',
+        slug: 'minha-empresa',
         locale: 'pt-BR',
         currency_code: 'BRL',
         currency_symbol: 'R$',

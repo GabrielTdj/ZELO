@@ -26,8 +26,8 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     return NextResponse.json({ error: 'Client slug query parameter is required.' }, { status: 400 });
   }
 
-  let payload: any = {};
-  let client: any = null;
+  let payload: EvolutionMessagePayload = {};
+  let client: Client | null = null;
 
   try {
     payload = await request.json();
@@ -78,13 +78,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       .eq('slug', clientSlug)
       .single();
 
+    client = fetchedClient;
     if (clientErr || !fetchedClient) {
-      console.error('Error fetching client for slug:', clientSlug, clientErr);
-      return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
+      const { data: defaultClient } = await supabaseAdmin
+        .from('clients')
+        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
+        .limit(1)
+        .maybeSingle();
+      client = defaultClient;
     }
 
-    client = fetchedClient;
     if (!client) {
+      console.error('Error fetching client for slug:', clientSlug, clientErr);
       return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
     }
 

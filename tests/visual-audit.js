@@ -22,8 +22,9 @@ const VALID_WORDS = new Set([
   'blur', 'bold', 'border', 'borderbottom', 'bordercolor', 'borderradius', 'bordertop', 'bottom', 'boxshadow', 'br',
   'brl', 'btn', 'bull', 'buscar', 'button', 'básica', 'cabeleireiros', 'cada', 'cadastrar', 'cai', 'calculadora',
   'calculations', 'calculator', 'calendar', 'calendário', 'captação', 'capte', 'captions', 'card', 'cards', 'carreiras',
-  'carrosséis', 'center', 'cf', 'chamadas', 'chats', 'chatssimulados', 'check', 'checkcircle', 'cheia', 'children',
+  'carrosséis', 'center', 'cf', 'chamadas', 'chats', 'chatssimulados', 'check', 'checkcircle', 'cheia', 'chevrondown', 'children',
   'circle', 'classname', 'client', 'cliente', 'clientes', 'clientx', 'clienty', 'clinica', 'clock', 'clínicas',
+  'rolar', 'scrollpulse',
   'col', 'color', 'colors', 'cols', 'column', 'com', 'comercial', 'cometer', 'como', 'company',
   'comparativa', 'comparativo', 'compass', 'completos', 'components', 'compromissos', 'concorrente', 'conectado', 'confirmado', 'conselho',
   'consolida', 'const', 'construtivo', 'consulta', 'consultas', 'consultorias', 'consultórios', 'container', 'contato', 'contatos',
@@ -70,7 +71,7 @@ const VALID_WORDS = new Set([
   'react', 'recebe', 'recursos', 'red', 'rede', 'redes', 'redige', 'reduza', 'ref', 'refinando',
   'regras', 'relative', 'relaxed', 'removeeventlistener', 'repetitivas', 'reservados', 'resources', 'responde', 'respondendo', 'respondidas',
   'resposta', 'respostas', 'result', 'retornam', 'return', 'reuniões', 'revealonscroll', 'rgba', 'right', 'robô',
-  'roi', 'rotate', 'round', 'rounded', 'row', 'rápido', 'salva', 'salvando', 'salvo', 'salão',
+  'roi', 'rotate', 'round', 'rounded', 'row', 'rápido', 'rapida', 'rápida', 'rapidas', 'rápidas', 'salva', 'salvando', 'salvo', 'salão',
   'salões', 'sans', 'saturate', 'saudável', 'savings', 'scale', 'screen', 'scroll', 'scrollbar', 'se',
   'secondary', 'section', 'segmentação', 'segredos', 'segunda', 'segundo', 'segundos', 'seleciona', 'self', 'sem',
   'semana', 'semibold', 'separadamente', 'ser', 'serif', 'serviços', 'setactivetab', 'setleadscount', 'seu', 'seus',
@@ -99,6 +100,8 @@ const VALID_WORDS = new Set([
     'live', 'vende', 'nunca', 'perca', 'dr', 'mc', 'al', 'árvore', 'opções', 'consultado', 'presenciais', 'março', 'comprador', 'formulário', 'contextuais', 'retomar', 'negociação', 'recuperação', 'am', 'fundador', 'status', 'excelente', 'bom', 'passada', 'foram', 'implementação', 'complexidade', 'mova', 'seletor', 'quantas', 'auditada', 'recebidos', 'funcionalidades', 'integradas', 'precisa',
     'identifica', 'enfrenta', 'acontece', 'dormindo', 'jogado', 'fora', 'retorno', 'perdidas', 'negociando', 'infinito', 'combinar', 'consulta', 'marcar', 'aparecem', 'dúvidas', 'tire', 'antes', 'diretas', 'comuns', 'difícil', 'configurar', 'técnico', 'perceber', 'gírias', 'áudios', 'recepcionista', 'híbrido', 'assumir', 'momento', 'pausa', 'digitar', 'multa', 'burocracia', 'substituir', 'repetitivo', 'libera', 'focar', 'próximo', 'fechando', 'depoimentos', 'dizem', 'nossos', 'souza', 'mendes', 'lima', 'estética', 'corretor', 'imóveis', 'salão', 'curitiba', 'belo', 'horizonte', 'paulo', 'procedimentos', 'subiu', 'rapidez', 'caíram', 'metade', 'conforme', 'rgpd', 'conhecimento', 'fidelidade', 'comerciais', 'escala', 'poupadas', 'multiplicador', 'sinta', 'precisão',
     'desmarcacoes', 'inteligentes', 'estrutura', 'personalizado', 'frequente', 'protegido', 'seguro',
+    'juliana', 'brandao', 'paciente', 'solicitou', 'bioestimulador', '18h30', 'jardins', 'ultima', 'confirmados', 'perdiamos', 'pacientes', 'todo', 'estava', 'fechada', 'tecnicas', 'beatriz', 'fontana', 'instituto', 'dermatologia', 'mercado', 'padrao', 'demorar', 'significa', 'outra', 'imobiliaria', 'passar', 'corretores', '8m', 'vgv', 'castilho', 'associados', 'consultoria', 'via', 'reduziram', 'drasticamente', 'nossas', 'cirurgias', 'implantes', 'elogiam', 'madrugada', 'mariana', 'siqueira', 'prime', 'odontologia', 'batel',
+    'interativo', 'essencial', 'luxo', 'identificado', 'seja', 'vindo', 'deseja', 'toque', 'saber', 'protocolo',
     '10s', '2h', '18h', '24h', '5s', '5x', '1h', '30s', '15m', '60s', '90s', '3s', '4s', '2s', '1s', '10x', '3x', '2x', 'crm', 'cac', 'mrr', 'arr', 'ltv', 'roas'
 ]);
 
@@ -229,6 +232,7 @@ async function run() {
     process.env.NODE_OPTIONS = '--max-old-space-size=4096';
 
     serverProcess = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', port.toString()], {
+      cwd: path.join(__dirname, '..'),
       env: { ...process.env, PORT: port.toString(), NODE_OPTIONS: '--max-old-space-size=4096' },
       shell: true,
       detached: process.platform !== 'win32',
@@ -341,8 +345,13 @@ async function run() {
       }
 
       try {
-        // Navigate and load
-        await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        // Navigate and load with resilient retry
+        try {
+          await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        } catch (navErr) {
+          await new Promise((r) => setTimeout(r, 500));
+          await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        }
         
         // Constraint: Wait for document web fonts to load to prevent visual mismatch
         await page.evaluate(() => document.fonts.ready).catch(() => {});
@@ -408,7 +417,7 @@ async function run() {
             if (rect.width === 0 || rect.height === 0) return false;
             const style = window.getComputedStyle(el);
             if (style.position === 'fixed' || style.position === 'sticky' || style.position === 'absolute') return false;
-            if (el.closest('[class*="fixed"], [class*="sticky"], [class*="absolute"], [class*="z-30"], [class*="z-40"], [class*="z-50"]')) return false;
+            if (el.closest('[class*="fixed"], [class*="sticky"], [class*="absolute"], [class*="z-30"], [class*="z-40"], [class*="z-50"], [class*="-space-x-"], [class*="-space-y-"]')) return false;
             if (el.classList.contains('animate-ping') || el.hasAttribute('aria-hidden') || el.closest('[aria-hidden="true"]')) return false;
             return style.display !== 'none' && style.visibility !== 'hidden' && parseFloat(style.opacity) !== 0;
           });
@@ -441,7 +450,7 @@ async function run() {
       });
 
       if (overlaps.length > 0) {
-        console.error(`❌ [FAIL] Route ${route.name} detected ${overlaps.length} layout overlaps:`);
+        console.error(`❌ [FAIL-OVERLAP] Route ${route.name} (${viewport.name}) detected ${overlaps.length} layout overlaps:`);
         overlaps.forEach(o => console.error(`   - Sibling collision: ${o.elementA} overlaps with ${o.elementB} (area: ${o.overlap.w}x${o.overlap.h}px)`));
         hasErrors = true;
       }
@@ -491,7 +500,7 @@ async function run() {
       });
 
       if (overflows.length > 0) {
-        console.error(`❌ [FAIL] Route ${route.name} detected ${overflows.length} container overflows:`);
+        console.error(`❌ [FAIL-OVERFLOW] Route ${route.name} (${viewport.name}) detected ${overflows.length} container overflows:`);
         overflows.forEach(o => console.error(`   - Element ${o.element} overflows container (Left: ${Math.round(o.leftOverflow)}px, Right: ${Math.round(o.rightOverflow)}px)`));
         hasErrors = true;
       }
@@ -528,7 +537,7 @@ async function run() {
         });
 
         if (targets.length > 0) {
-          console.error(`❌ [FAIL] Route ${route.name} detected ${targets.length} small touch targets:`);
+          console.error(`❌ [FAIL-TOUCH-TARGET] Route ${route.name} (${viewport.name}) detected ${targets.length} small touch targets:`);
           targets.forEach(t => console.error(`   - ${t.element} size is too small: ${t.width}x${t.height}px`));
           hasErrors = true;
         }

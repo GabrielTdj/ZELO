@@ -102,7 +102,7 @@ function DashboardContent() {
         if (!fetchedClient && isMockMode) {
           fetchedClient = {
             id: 'mock-client-1',
-            name: 'Clínica Odonto Premier (Demo)',
+            name: 'Minha Empresa',
             active_tier: 'intermediate',
             currency_symbol: 'R$',
             timezone: 'America/Sao_Paulo',

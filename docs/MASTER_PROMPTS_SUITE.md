@@ -1,4 +1,4 @@
-# Zelo.AI — Suíte Master de Prompts de Engenharia & Governança (11 Prompts)
+# Zelo.AI — Suíte Master de Prompts de Engenharia & Governança (13 Prompts)
 
 > **Propósito**: Biblioteca central de Prompts Mestres padronizados pelo Direct Prompt Standard (`[OBJETIVO]`, `[CONTEXTO]`, `[REGRAS]`, `[SAÍDA ESPERADA]`) para todo o ciclo de vida do desenvolvimento de software.
 
@@ -18,6 +18,7 @@
 - **Prompt 10**: Self-Healing DLQ & Autonomous Recovery Loop
 - **Prompt 11**: Auditoria Recorrente de Melhores Práticas de Código & Documentação (Scheduled Task)
 - **Prompt 12**: Loop Autônomo de Auditoria Visual & Design Review de UI (com Subagentes & Screenshots Playwright)
+- **Prompt 13**: Ciclo de Aprendizado Evolutivo (/learn) & Governança Anti-Bloat (SOTA Learn v2)
 
 ---
 
@@ -353,4 +354,36 @@ Relatório de Auditoria Visual & Design Review contendo:
 4. Confirmação de Aprovação no Master Engineering Harness (`npm run harness:quick`).
 ```
 
+---
 
+### 📌 PROMPT 13: CICLO DE APRENDIZADO EVOLUTIVO (/LEARN) & GOVERNANÇA ANTI-BLOAT (SOTA LEARN V2)
+```text
+OBJETIVO:
+Executar o ciclo autônomo de Aprendizado Evolutivo (/learn) minerando o histórico recente de conversas e correções, aplicando o Filtro de Relevância Perpétua e roteando os aprendizados para a camada correta (L1: AGENTS.md, L2: zelo-domain, L3: PROJECT_STATUS.md), sem inchar o prompt raiz com features concluídas.
+
+CONTEXTO:
+O ecossistema opera sob arquitetura de memória em camadas:
+- L1 (AGENTS.md): Apenas invariantes perpétuos de runtime, segurança e comportamento do agente.
+- L2 (.agents/skills/zelo-domain/): Detalhes de APIs (Evolution, Meta, Mercado Pago), schemas e regras de negócio específicas.
+- L3 (PROJECT_STATUS.md): Features entregues, decisões de produto e estado do backlog.
+- L4 (docs/activity_logs/): Histórico de execução e auditoria com Obsidian backlinks [[...]].
+
+REGRAS DE FILTRAGEM (SOTA ANTI-BLOAT):
+1. Teste de Relevância Perpétua:
+   - Apenas candidatar ao AGENTS.md regras que previnam erros em QUALQUER arquivo futuro (ex: falhas de build React 19/Next 16, segurança SSRF/Prompt Injection, formatação de prompts para a UI).
+   - Features pontuais e ajustes de componentes específicos (ex: botões, cards, textos) NUNCA entram no AGENTS.md; registre-as no PROJECT_STATUS.md.
+2. Generalização Axiomática:
+   - Se um erro em um componente revela um princípio universal, registre O PRINCÍPIO abstrato (IF <Condição> THEN <Ação>), nunca o nome do componente específico.
+3. Roteamento Estrito:
+   - Invariante Global -> Fundir no AGENTS.md (mantendo tamanho estritamente < 20.000 bytes).
+   - Regra de Módulo/API -> Fundir em .agents/skills/zelo-domain/SKILL.md.
+   - Status/Feature pronta -> Atualizar em PROJECT_STATUS.md.
+4. Auto-Poda (Prune):
+   - Identificar e podar do AGENTS.md regras que descrevam componentes ou fluxos isolados já estabilizados no código.
+
+SAÍDA ESPERADA:
+1. Matriz de Filtragem e Roteamento (Candidato, Camada de Destino L1/L2/L3, Racional).
+2. Diffs aplicados no AGENTS.md (com tamanho final em bytes).
+3. Atualizações sincronizadas em PROJECT_STATUS.md e docs/activity_logs/.
+4. Validação com 'node scripts/harness-check.js --quick'.
+```

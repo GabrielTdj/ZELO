@@ -32,10 +32,10 @@ export async function checkAuthSession(router: AppRouter): Promise<{ session: Se
       .single();
 
     if (error || !profile) {
-      if (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production') {
+      if (process.env.NEXT_PUBLIC_REAL_DB !== 'true' && process.env.REAL_DB !== 'true') {
         const mockProfile: UserProfile = {
           id: session.user.id,
-          role: 'admin',
+          role: 'user',
           client_id: 'mock-client-123',
           created_at: new Date().toISOString()
         };

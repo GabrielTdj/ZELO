@@ -65,7 +65,7 @@ export default function ExperiencePage() {
           <RevealOnScroll direction="up">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-mono font-bold">
               <Sparkles className="w-3.5 h-3.5 animate-pulse text-emerald-500" />
-              <span>{dict.visualizer?.headerBadge ? `${dict.visualizer.headerBadge} • ${dict.visualizer.headerTitle}` : 'DEMONSTRAÇÃO AO VIVO'}</span>
+              <span>{dict.visualizer?.headerBadge ? `${dict.visualizer.headerBadge} • ${dict.visualizer.headerTitle}` : 'SIMULADOR AO VIVO'}</span>
             </div>
           </RevealOnScroll>
 

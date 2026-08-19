@@ -93,6 +93,19 @@ export function constructMetadata({
       images: [fullImageUrl],
       creator: '@zelo_ai',
     },
+    icons: {
+      icon: [
+        { url: '/favicon.ico?v=2', sizes: 'any' },
+        { url: '/icon.svg?v=2', type: 'image/svg+xml' },
+        { url: '/icon-192.png?v=2', sizes: '192x192', type: 'image/png' },
+        { url: '/icon-512.png?v=2', sizes: '512x512', type: 'image/png' },
+      ],
+      apple: [
+        { url: '/apple-icon.png?v=2', sizes: '180x180', type: 'image/png' },
+      ],
+      shortcut: '/favicon.ico?v=2',
+    },
+    manifest: '/manifest.json',
     robots: noIndex
       ? {
           index: false,

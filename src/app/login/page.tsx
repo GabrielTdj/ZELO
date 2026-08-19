@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase, isMockMode } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { 
   Lock, 
   Mail, 
@@ -15,12 +15,45 @@ import {
   Zap, 
   Calendar, 
   CheckCircle2,
-  ArrowRight
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Loader2
 } from 'lucide-react';
 import ZeloThemeBackground from '@/components/ZeloThemeBackground';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageSelector from '@/components/LanguageSelector';
 import { getDictionary, SupportedLocale } from '@/lib/i18n';
+
+function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
+      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
+      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05" />
+      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335" />
+    </svg>
+  );
+}
+
+function MicrosoftIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path fill="#f35325" d="M1 1h10v10H1z" />
+      <path fill="#81bc06" d="M12 1h10v10H12z" />
+      <path fill="#05a6f0" d="M1 12h10v10H1z" />
+      <path fill="#ffba08" d="M12 12h10v10H12z" />
+    </svg>
+  );
+}
+
+function AppleIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.38c.62-.75 1.04-1.8 0.93-2.85-.9.04-1.99.6-2.64 1.35-.58.67-1.08 1.74-.95 2.77 1.01.08 2.04-.52 2.66-1.27z" />
+    </svg>
+  );
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,6 +61,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<string | null>(null);
+  const [showOtherProviders, setShowOtherProviders] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
@@ -52,6 +87,10 @@ export default function LoginPage() {
         if (params.get('signup') === 'true') {
           setIsSignUp(true);
         }
+        const errorParam = params.get('error');
+        if (errorParam) {
+          setErrorMsg(decodeURIComponent(errorParam));
+        }
       }
     };
     handleUrlParams();
@@ -63,6 +102,40 @@ export default function LoginPage() {
     if (typeof window !== 'undefined') {
       const url = targetState ? '/login?signup=true' : '/login';
       window.history.pushState({}, '', url);
+    }
+  };
+
+  const handleSocialLogin = async (provider: 'google' | 'azure' | 'apple') => {
+    setSocialLoading(provider);
+    setErrorMsg('');
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const redirectTo = `${origin}/auth/callback`;
+      const { data, error: authErr } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo,
+          queryParams: provider === 'google' ? { access_type: 'offline', prompt: 'consent' } : undefined,
+        },
+      });
+
+      if (authErr) {
+        throw new Error(authErr.message);
+      }
+
+      if (data?.url) {
+        if (data.url.startsWith('/') || (origin && data.url.startsWith(origin))) {
+          router.replace('/dashboard');
+        } else if (typeof window !== 'undefined') {
+          window.location.href = data.url;
+        }
+      } else {
+        router.replace('/dashboard');
+      }
+    } catch (err) {
+      console.error(`[Social Auth] Error initiating login with ${provider}:`, err);
+      setErrorMsg(err instanceof Error ? err.message : dict.auth?.socialAuthError || 'Erro na autenticação social.');
+      setSocialLoading(null);
     }
   };
 
@@ -154,6 +227,102 @@ export default function LoginPage() {
 
   const backLabel = locale.startsWith('es') ? 'Volver al Inicio' : locale.startsWith('en') ? 'Back to Home' : 'Voltar para o Início';
 
+  const renderSocialButtons = () => (
+    <div className="space-y-3.5 pt-1">
+      {/* Primary Google Auth Button */}
+      <button
+        type="button"
+        data-testid="social-login-google"
+        disabled={loading || !!socialLoading}
+        onClick={() => handleSocialLogin('google')}
+        className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/50 text-[var(--fg-primary)] text-xs font-bold font-sans flex items-center justify-center gap-3 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group"
+      >
+        {socialLoading === 'google' ? (
+          <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+        ) : (
+          <GoogleIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+        )}
+        <span>{dict.auth?.googleContinue || 'Continuar com o Google'}</span>
+      </button>
+
+      {/* Expandable Dropdown for Secondary Providers */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          data-testid="toggle-other-providers-btn"
+          onClick={() => setShowOtherProviders(!showOtherProviders)}
+          className="w-full min-h-[36px] py-2 px-3 text-[11px] font-mono text-[var(--fg-secondary)] hover:text-emerald-500 transition-colors flex items-center justify-center gap-1.5 cursor-pointer rounded-lg"
+          aria-expanded={showOtherProviders}
+        >
+          <span>
+            {showOtherProviders 
+              ? (dict.auth?.hideOptions || 'Ocultar opções') 
+              : (dict.auth?.otherOptions || 'Outras opções de acesso')}
+          </span>
+          {showOtherProviders ? (
+            <ChevronUp className="w-3.5 h-3.5 text-[var(--fg-secondary)]" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--fg-secondary)]" />
+          )}
+        </button>
+
+        {showOtherProviders && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              data-testid="social-login-microsoft"
+              disabled={loading || !!socialLoading}
+              onClick={() => handleSocialLogin('azure')}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/40 text-[var(--fg-primary)] text-xs font-semibold font-sans flex items-center justify-center gap-2 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 group"
+            >
+              {socialLoading === 'azure' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+              ) : (
+                <MicrosoftIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" />
+              )}
+              <span className="truncate">{dict.auth?.microsoftContinue || 'Microsoft'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="social-login-apple"
+              disabled={loading || !!socialLoading}
+              onClick={() => handleSocialLogin('apple')}
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/40 text-[var(--fg-primary)] text-xs font-semibold font-sans flex items-center justify-center gap-2 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 group"
+            >
+              {socialLoading === 'apple' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
+              ) : (
+                <AppleIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" />
+              )}
+              <span className="truncate">{dict.auth?.appleContinue || 'Apple'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Legal Compliance Notice */}
+      <div className="text-[10px] text-center text-[var(--fg-secondary)] font-sans px-1 leading-relaxed flex flex-wrap items-center justify-center gap-x-1">
+        <span>{dict.auth?.termsLegalNotice || 'Ao continuar, você concorda com nossos'}</span>
+        <Link href="/termos" target="_blank" className="underline hover:text-emerald-500 text-[var(--fg-primary)] font-medium inline-block">
+          {dict.auth?.termsLink || 'Termos de Uso'}
+        </Link>
+        <span>&amp;</span>
+        <Link href="/privacidade" target="_blank" className="underline hover:text-emerald-500 text-[var(--fg-primary)] font-medium inline-block">
+          {dict.auth?.privacyLink || 'Política de Privacidade (LGPD)'}
+        </Link>
+      </div>
+
+      {/* Divider */}
+      <div className="relative flex items-center justify-center py-2">
+        <div className="border-t border-[var(--border-color)] w-full" />
+        <span className="bg-[var(--bg-secondary)] px-3 text-[10px] font-mono uppercase text-[var(--fg-secondary)] tracking-wider absolute">
+          {dict.auth?.orDivider || 'ou continue com e-mail'}
+        </span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen relative flex items-center justify-center bg-[var(--bg-primary)] text-[var(--fg-primary)] font-sans overflow-hidden px-4 py-12 transition-colors duration-300">
       {/* Background Soft Lux Grid with Blur */}
@@ -204,12 +373,6 @@ export default function LoginPage() {
               <span>{locale.startsWith('es') ? 'Sesión Cifrada y Segura' : locale.startsWith('en') ? 'End-to-End Encrypted Session' : 'Ambiente Criptografado & Sessão Segura'}</span>
             </div>
 
-            {isMockMode && (
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-                ⚡ Demo Mode: use <strong>admin@zelo.ai</strong>
-              </div>
-            )}
-
             {successMsg && (
               <div id="login-success-alert" role="status" className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2 font-mono">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -223,6 +386,9 @@ export default function LoginPage() {
                 <span>{errorMsg}</span>
               </div>
             )}
+
+            {/* Social Authentication Multi-Provider */}
+            {renderSocialButtons()}
 
             <form onSubmit={handleLogin} action="javascript:void(0);" className="space-y-4">
               <div>
@@ -268,7 +434,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 data-testid="login-submit"
-                disabled={loading}
+                disabled={loading || !!socialLoading}
                 className="btn btn-primary w-full py-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-center cursor-pointer shadow-md"
               >
                 {loading ? '...' : dict.nav.login}
@@ -359,18 +525,15 @@ export default function LoginPage() {
                   </p>
                 </div>
 
-                {isMockMode && (
-                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold text-left">
-                    ⚡ Demo Mode
-                  </div>
-                )}
-
                 {errorMsg && (
                   <div id="signup-error-alert" role="alert" aria-live="polite" className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-2 font-mono text-left">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
+
+                {/* Social Authentication Multi-Provider */}
+                {renderSocialButtons()}
 
                 <form onSubmit={handleLogin} action="javascript:void(0);" className="space-y-4 text-left">
                   <div>
@@ -436,7 +599,7 @@ export default function LoginPage() {
                   <button
                     type="submit"
                     data-testid="signup-submit"
-                    disabled={loading}
+                    disabled={loading || !!socialLoading}
                     className="btn btn-primary w-full py-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-center cursor-pointer shadow-md flex items-center justify-center gap-2"
                   >
                     {loading ? '...' : `🚀 ${dict.nav.signup}`}

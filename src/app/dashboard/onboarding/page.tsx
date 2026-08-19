@@ -89,8 +89,8 @@ function OnboardingContent() {
         if (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production') {
           clientData = {
             id: clientId,
-            name: 'Zelo Demo Client',
-            slug: 'zelo-demo',
+            name: 'Minha Empresa',
+            slug: 'minha-empresa',
             brand_description: 'Clínica de estética e bem-estar.',
             google_calendar_id: 'primary',
             brand_identity: {
@@ -187,7 +187,7 @@ function OnboardingContent() {
           setQrCodeData(data.qrcode);
           setQrStatus('qrcode_ready');
         } else {
-          setQrStatus('demo_ready');
+          setQrStatus('ready');
         }
       }
     } catch (err) {
@@ -408,7 +408,7 @@ function OnboardingContent() {
               data-testid="onboarding-step1-next-btn"
               onClick={() => {
                 if (!companyName.trim()) {
-                  setCompanyName('Clínica Zelo Demo');
+                  setCompanyName('Minha Empresa');
                 }
                 setStep(2);
               }}

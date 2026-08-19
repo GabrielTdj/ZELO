@@ -52,6 +52,35 @@ const { spawn } = require('child_process');
   await page.screenshot({ path: desktopPath });
   console.log('Desktop Screenshot saved:', desktopPath);
 
+  // Click Niche 2: Imóveis de Luxo
+  const realtyBtn = await page.getByRole('button', { name: 'Imóveis de Luxo' });
+  if (realtyBtn) {
+    await realtyBtn.click();
+    await page.waitForTimeout(600);
+    const realtyPath = path.join(__dirname, '..', 'tests', 'screenshots', 'desktop-niche-realty.png');
+    await page.screenshot({ path: realtyPath });
+    console.log('Realty Niche Screenshot saved:', realtyPath);
+  }
+
+  // Click Niche 3: Odontologia Prime
+  const dentalBtn = await page.getByRole('button', { name: 'Odontologia Prime' });
+  if (dentalBtn) {
+    await dentalBtn.click();
+    await page.waitForTimeout(600);
+    const dentalPath = path.join(__dirname, '..', 'tests', 'screenshots', 'desktop-niche-dental.png');
+    await page.screenshot({ path: dentalPath });
+    console.log('Dental Niche Screenshot saved:', dentalPath);
+  }
+
+  const testimonialsEl = await page.$('#depoimentos');
+  if (testimonialsEl) {
+    await testimonialsEl.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1000);
+    const testPath = path.join(__dirname, '..', 'tests', 'screenshots', 'desktop-testimonials-audit.png');
+    await testimonialsEl.screenshot({ path: testPath });
+    console.log('Testimonials Screenshot saved:', testPath);
+  }
+
   // Mobile
   const mobileContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const mobilePage = await mobileContext.newPage();

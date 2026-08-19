@@ -1020,8 +1020,12 @@ export async function runChatAgent(
   }));
 
   // Synchronous LGPD Opt-Out Interception (Zero LLM token overhead)
-  const optOutPattern = /\b(parar|sair|descadastrar|cancelar|excluir meus dados|não quero mais|nao quero mais|stop)\b/i;
-  if (optOutPattern.test(safeMessageText)) {
+  // Distingue entre opt-out de comunicações da LGPD e cancelamento de horário/consulta
+  const optOutPattern = /\b(parar|sair|descadastrar|cancelar cadastro|cancelar inscrição|excluir meus dados|não quero mais|nao quero mais|stop)\b/i;
+  const isAppointmentCancel = /\b(cancelar (?:consulta|hor[áa]rio|agendamento|sess[ãa]o|atendimento|reserva)|desmarcar|reagendar|remarcar)\b/i.test(safeMessageText);
+  const isPlainOptOut = optOutPattern.test(safeMessageText) || (/^\s*cancelar\s*$/i.test(safeMessageText) && !isAppointmentCancel && chatState.status !== 'completed' && !chatState.selectedSlot);
+
+  if (isPlainOptOut) {
     return {
       reply: 'Seus dados foram removidos da nossa lista de contatos conforme a LGPD. Você não receberá mais mensagens automáticas.',
       newState: {
@@ -1244,14 +1248,18 @@ Instruções de UX e Agendamento:
    *(Caso o lead tenha recusado informar o e-mail, mantenha a reserva com a linha: 📩 **Convite Enviado:** Não enviado por e-mail a pedido. Enviaremos lembretes diretamente por este WhatsApp.)*
 6. Se o lead pedir para comprar, pagar via PIX ou solicitar cobrança/chave PIX, mude a action para "generate_pix" e informe os detalhes da cobrança.
 7. Se pedir atendente humano, mude para "escalated".
-8. REAGENDAMENTO AUTÔNOMO: Se o lead já tiver agendamento ou pedir para remarcar / trocar horário ("remarcar", "reagendar", "mudar horário", "mudar data"), ofereça os novos horários e mude a action para "reschedule_booking".
-9. LEAD SCORING & BRIEFING EXECUTIVO: Avalie o perfil do lead e preencha scoreLabel ("frio", "morno" ou "quente") e leadProfileSummary (dores, objeções, expectativas, urgência alta/media/baixa).
-10. USO CRITERIOSO E HUMANIZADO DE QUICK REPLIES: O Zelo.AI preza por um atendimento conversacional, acolhedor e humanizado com o tom de voz da marca. NUNCA use botões em cumprimentos, acolhimento inicial, perguntas abertas de descoberta ("como posso ajudar?"), tirar dúvidas da FAQ ou conversa consultiva. Gere o campo "quickReplies" (máx 3 opções, máx 20 caracteres cada) EXCLUSIVAMENTE em momentos práticos de alta fricção:
+8. CONFIRMAÇÃO DE PRESENÇA: Se o cliente estiver respondendo a um lembrete ou confirmando sua presença ("confirmar", "confirmar presença", "vou comparecer"), agradeça cordialmente, confirme o horário e envie as orientações de chegada.
+9. REAGENDAMENTO AUTÔNOMO: Se o lead já tiver agendamento ou pedir para remarcar / trocar horário ("remarcar", "reagendar", "mudar horário", "mudar data"), ofereça os novos horários e mude a action para "reschedule_booking". Nunca cancele a vaga anterior antes de apresentar as novas opções.
+10. DIRETRIZES DE CANCELAMENTO:
+    a) Se o cliente solicitar cancelamento com antecedência (>= 24h): Confirme o cancelamento com cordialidade, pergunte em 1 frase curta o motivo para fins de qualidade e deixe as portas abertas.
+    b) Se o cliente solicitar cancelamento em cima da hora (< 12h): Explique a diretriz do serviço sobre a reserva da sala/profissional e ofereça a manutenção do crédito mediante reagendamento imediato para outro dia.
+11. LEAD SCORING & BRIEFING EXECUTIVO: Avalie o perfil do lead e preencha scoreLabel ("frio", "morno" ou "quente") e leadProfileSummary (dores, objeções, expectativas, urgência alta/media/baixa).
+12. USO CRITERIOSO E HUMANIZADO DE QUICK REPLIES: O Zelo.AI preza por um atendimento conversacional, acolhedor e humanizado com o tom de voz da marca. NUNCA use botões em cumprimentos, acolhimento inicial, perguntas abertas de descoberta ("como posso ajudar?"), tirar dúvidas da FAQ ou conversa consultiva. Gere o campo "quickReplies" (máx 3 opções, máx 20 caracteres cada) EXCLUSIVAMENTE em momentos práticos de alta fricção:
     a) Quando apresentar opções concretas de horários de agendamento (ex: ["10:00", "14:00", "16:00"]).
     b) Em perguntas de escolha direta ou binária (ex: ["Presencial", "Online"]).
-    c) Na confirmação final ou alteração de agendamento (ex: ["Confirmar", "Alterar Horário"]).
+    c) Na confirmação final, alteração ou cancelamento de agendamento (ex: ["Confirmar", "Reagendar", "Cancelar"]).
     Em todos os outros momentos da conversa, omita "quickReplies" (ou envie vazio) e converse em texto 100% humanizado, natural e empático.
-11. MÁXIMA RESOLUÇÃO AUTÔNOMA DE VENDAS (90-95%+): Seu objetivo principal é conduzir o lead e fechar o atendimento/agendamento de ponta a ponta (tirando dúvidas da FAQ, confirmando horários no Google Calendar e gerando PIX). Mude para "escalated" SOMENTE se o cliente pedir explicitamente ou se fizer uma pergunta específica não documentada na Base de Conhecimento.
+13. MÁXIMA RESOLUÇÃO AUTÔNOMA DE VENDAS (90-95%+): Seu objetivo principal é conduzir o lead e fechar o atendimento/agendamento de ponta a ponta (tirando dúvidas da FAQ, confirmando horários no Google Calendar e gerando PIX). Mude para "escalated" SOMENTE se o cliente pedir explicitamente ou se fizer uma pergunta específica não documentada na Base de Conhecimento.
 
 Esquema JSON estrito:
 {
@@ -1637,7 +1645,7 @@ function runMockChatAgent(
   if (text.includes('pix') || text.includes('pagar') || text.includes('comprar') || text.includes('cobrança') || text.includes('chave pix')) {
     const mockAmount = 200;
     const expiresAt = new Date(Date.now() + 30 * 60000).toISOString();
-    const pixCopiaECola = `00020126580014BR.GOV.BCB.PIX0136mp-mock-${Date.now()}5204000053039865405200.005802BR5913Zelo AI Demo6009SAO PAULO62070503***6304ABCD`;
+    const pixCopiaECola = `00020126580014BR.GOV.BCB.PIX0136mp-mock-${Date.now()}5204000053039865405200.005802BR5913Zelo AI6009SAO PAULO62070503***6304ABCD`;
     return {
       reply: `Perfeito! Aqui está o seu código PIX para o pagamento de ${currencySymbol} ${mockAmount},00:\n\n💲 *PIX Copia e Cola:*\n\`\`\`\n${pixCopiaECola}\n\`\`\`\n\n📌 *Instruções:* Copie o código acima e cole na opção "PIX Copia e Cola" do seu banco. A aprovação é automática assim que concluído!`,
       newState: { ...chatState, status: 'completed' },
@@ -1648,6 +1656,47 @@ function runMockChatAgent(
         qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
         expiresAt,
       },
+    };
+  }
+
+  const isReschedule = /\b(reagendar|remarcar|trocar horário|mudar horário|mudar data|outro horário)\b/i.test(text);
+  if (isReschedule) {
+    return {
+      reply: lang === 'en'
+        ? `No problem! Let's find a better time for you. Here are available times tomorrow:\n1) 10:00 AM\n2) 2:00 PM\n3) 4:00 PM\nWhich option works best for you?`
+        : (lang.startsWith('es')
+          ? `¡Sin problema! Busquemos un momento más conveniente. Tenemos estas opciones disponibles mañana:\n1) 10:00\n2) 14:00\n3) 16:00\n¿Cuál prefieres?`
+          : `Sem problemas! Vamos encontrar um momento mais conveniente para você. Temos estas opções disponíveis amanhã:\n1) 10:00\n2) 14:00\n3) 16:00\n\nQual dessas opções funciona melhor para você?`),
+      newState: { ...chatState, status: 'scheduling' },
+      action: 'reschedule_booking',
+      quickReplies: ['10:00', '14:00', '16:00'],
+    };
+  }
+
+  const isConfirmation = /\b(confirmar|confirmar presença|confirmado|presença confirmada|vou sim|estou confirmando)\b/i.test(text);
+  if (isConfirmation && (chatState.status === 'completed' || chatState.selectedSlot || chatState.status === 'confirming')) {
+    return {
+      reply: lang === 'en'
+        ? `Great, ${chatState.leadName || 'there'}! Your attendance is confirmed. 🎉 We sent the directions to your appointment. See you soon!`
+        : (lang.startsWith('es')
+          ? `¡Excelente, ${chatState.leadName || 'estimado(a)'}! Tu asistencia está confirmada. 🎉 Te esperamos.`
+          : `Perfeito, ${chatState.leadName || 'Cliente'}! Sua presença está confirmada com sucesso. 🎉 Enviaremos as instruções de trajeto 2 horas antes do atendimento. Até logo!`),
+      newState: { ...chatState, status: 'completed' },
+      action: 'create_booking',
+      quickReplies: ['📍 Abrir GPS', '💬 Dúvidas'],
+    };
+  }
+
+  const isCancellation = /\b(cancelar|desmarcar|não posso ir|nao posso comparecer|não vou conseguir|cancelar horário|cancelar consulta)\b/i.test(text);
+  if (isCancellation && !isHumanRequest) {
+    return {
+      reply: lang === 'en'
+        ? `Understood! Your appointment has been cancelled successfully and there are no pending charges. When you wish to schedule a new date, just message us here. Have a great day!`
+        : (lang.startsWith('es')
+          ? `¡Entendido! Tu cita ha sido cancelada con éxito y no hay cobros pendientes. Cuando desees reagendar, solo escríbenos por aquí. ¡Que tengas un excelente día!`
+          : `Entendido! Seu agendamento foi cancelado com sucesso e não há nenhuma cobrança pendente. Caso queira agendar uma nova data, basta nos mandar uma mensagem por aqui. Tenha um excelente dia!`),
+      newState: { ...chatState, status: 'completed', reason: 'cancelled_by_user' },
+      quickReplies: ['🔄 Reagendar Nova Data', '💬 Falar com Atendente'],
     };
   }
 
