@@ -17,6 +17,11 @@ export interface NavbarProps {
 export function Navbar({ currentLocale, onChangeLocale, className = '' }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dict = getDictionary(currentLocale);
+  const publicNav = currentLocale.startsWith('en')
+    ? { capabilities: 'Capabilities', limits: 'Boundaries', evidence: 'Evidence' }
+    : currentLocale.startsWith('es')
+      ? { capabilities: 'Capacidades', limits: 'Límites', evidence: 'Evidencia' }
+      : { capabilities: 'Capacidades', limits: 'Limites', evidence: 'Evidência' };
 
   return (
     <header className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[96%] max-w-7xl flex flex-col items-center transition-all duration-300 ${className}`}>
@@ -33,28 +38,22 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
         {/* Center: Curated Navigation Links (Spacious & Clean Typography) */}
         <nav aria-label="Navegação Principal" className="hidden lg:flex items-center gap-1 xl:gap-1.5 text-[13px] font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
           <Link
-            href="#como-funciona"
+            href="#capacidades"
             className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
           >
-            {dict.nav.solutions}
+            {publicNav.capabilities}
           </Link>
           <Link
-            href="#como-resolve"
+            href="#limites"
             className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
           >
-            {dict.nav.features}
+            {publicNav.limits}
           </Link>
           <Link
-            href="#comparativo"
+            href="#evidencia"
             className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
           >
-            {dict.nav.comparison}
-          </Link>
-          <Link
-            href="#precos"
-            className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
-          >
-            {dict.nav.plans}
+            {publicNav.evidence}
           </Link>
         </nav>
 
@@ -124,53 +123,25 @@ export function Navbar({ currentLocale, onChangeLocale, className = '' }: Navbar
 
           <div className="flex flex-col gap-1">
             <Link
-              href="#como-funciona"
+              href="#capacidades"
               onClick={() => setMobileMenuOpen(false)}
               className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
             >
-              {dict.nav.solutions}
+              {publicNav.capabilities}
             </Link>
             <Link
-              href="#como-resolve"
+              href="#limites"
               onClick={() => setMobileMenuOpen(false)}
               className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
             >
-              {dict.nav.features}
+              {publicNav.limits}
             </Link>
             <Link
-              href="#comparativo"
+              href="#evidencia"
               onClick={() => setMobileMenuOpen(false)}
               className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
             >
-              {dict.nav.comparison}
-            </Link>
-            <Link
-              href="#calculadora"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.calculator}
-            </Link>
-            <Link
-              href="#depoimentos"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.testimonials || 'Depoimentos'}
-            </Link>
-            <Link
-              href="#precos"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.plans}
-            </Link>
-            <Link
-              href="#duvidas"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.faq || 'Dúvidas'}
+              {publicNav.evidence}
             </Link>
           </div>
 

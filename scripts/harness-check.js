@@ -1,8 +1,10 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 /**
- * Zelo.AI - Automated Engineering Harness & Pre-Flight Audit Script
- * 
- * Performs:
+ * Zelo.AI - Local Evidence Harness
+ *
+ * Performs checks selected by an explicit local evidence profile. The harness
+ * is an evidence aggregator, not a production-readiness oracle.
+ *
+ * Checks available:
  * 1. Zelo Static Security & Guardrails Audit (SSRF, Prompt Injection, API Auth)
  * 2. ESLint Validation (npx eslint src/)
  * 3. TypeScript Type Compilation Check (npx tsc --noEmit)
@@ -10,15 +12,29 @@
  * 5. Supabase Postgres Strict Database Type Contracts Audit (database.types.ts)
  * 6. Zelo.AI Exclusive Business Services Contracts Audit (WhatsApp SLA, Canvas $0 Overhead, LP Gate, Meta Webhook)
  * 7. Financial Margin & Tier Gate Protection Audit (Paid LLM Route Access Controls)
- * 8. Playwright E2E Infrastructure Sanity Check (tests/e2e/specs/infra-sanity.spec.ts)
+ * 8. Governance rule audit
+ * 9. Offline environment preflight (no .env loading or network)
+ * 10. Disposable PostgreSQL migration, RLS and concurrency proof
+ * 11. Supabase CLI migration-ledger and controlled-baseline proof
+ * 12. Playwright Unit Suite
+ * 13. Provider contract fixtures with external credentials forcibly disabled
+ * 14. Playwright E2E Infrastructure Sanity Check
+ * 15. Full Playwright E2E Suite (explicit profile)
+ * 16. Visual and textual layout audit
  * 
  * Flags:
  *  --quick     Runs Steps 1 to 7 (bypasses Playwright E2E for fast iteration)
  *  --security  Runs Step 1 only (Security & SSRF Guardrails Audit)
  *  --slop      Runs Step 4 only (Anti-AI-Slop Visual Audit)
  *  --services  Runs Step 6 & 7 only (Business Services & Tier Financial Audit)
- *  --e2e       Runs Step 8 only (Playwright E2E Infrastructure Sanity)
+ *  --e2e       Runs the Playwright E2E Infrastructure Sanity check only
+ *  --e2e-full  Runs the complete local Playwright E2E suite only
+ *  --database  Runs the disposable PostgreSQL integration/security proof only
+ *  --providers Runs provider contract fixtures with real credentials disabled
+ *  --preflight Runs the offline environment preflight only
  *  --visual    Runs Visual & Textual Layout Audit via Playwright
+ *  --skip-e2e-sanity  Omits the E2E sanity subset when a following CI step
+ *                     will run the complete E2E profile
  *  --fix       Runs ESLint with --fix flag before validation
  */
 
@@ -26,6 +42,11 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { auditEvolutionaryLearn } = require('./evolutionary-learn');
+
+const REPOSITORY_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_REPORT_PATH = path.join(REPOSITORY_ROOT, 'artifacts', 'harness', 'latest.json');
+const IMMUTABLE_REPORTS_DIR = path.join(REPOSITORY_ROOT, 'artifacts', 'harness', 'runs');
+const HARNESS_SCHEMA_VERSION = 1;
 
 const COLORS = {
   reset: '\x1b[0m',
@@ -43,8 +64,37 @@ const isSlopOnly = args.includes('--slop');
 const isServicesOnly = args.includes('--services');
 const isUnitOnly = args.includes('--unit');
 const isE2EOnly = args.includes('--e2e');
+const isE2EFullOnly = args.includes('--e2e-full');
 const isVisualOnly = args.includes('--visual');
+const isGovernanceOnly = args.includes('--governance');
+const isDatabaseOnly = args.includes('--database');
+const isProvidersOnly = args.includes('--providers');
+const isPreflightOnly = args.includes('--preflight');
+const skipE2ESanity = args.includes('--skip-e2e-sanity');
 const isAutoFix = args.includes('--fix');
+
+let activeCheck = null;
+const evidenceChecks = [];
+
+const CHECK_METADATA = Object.freeze({
+  'static-security': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P0', proof: 'inventário estático de políticas declaradas', limitations: ['Não prova autorização por objeto, tenant ou SSRF em runtime.'] },
+  lint: { profile: 'local-static', evidenceLevel: 'estático', risk: 'P1', proof: 'ESLint local', limitations: ['Não prova comportamento de runtime.'] },
+  i18n: { profile: 'local-static', evidenceLevel: 'estático', risk: 'P2', proof: 'paridade de chaves local', limitations: ['Não prova qualidade linguística ou copy comercial.'] },
+  typescript: { profile: 'local-static', evidenceLevel: 'estático', risk: 'P1', proof: 'compilação TypeScript sem emissão', limitations: ['Não prova schema ou integração viva.'] },
+  'anti-slop': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P2', proof: 'inventário de placeholders e suppressions', limitations: ['Não substitui revisão funcional ou visual.'] },
+  'db-types': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P1', proof: 'presença de tabelas nos tipos gerados', limitations: ['Não prova replay de migration ou RLS.'] },
+  'business-static': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P1', proof: 'inventário estático de contratos de serviço', limitations: ['Não prova entrega, provider ou efeito externo.'] },
+  'llm-gates-static': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P0', proof: 'inventário estático de gates de LLM', limitations: ['Não prova custo, autorização ou margem em runtime.'] },
+  governance: { profile: 'local-static', evidenceLevel: 'estático', risk: 'P1', proof: 'auditoria read-only de governança', limitations: ['Não prova que uma regra é respeitada pelo runtime.'] },
+  'offline-preflight': { profile: 'local-static', evidenceLevel: 'estático', risk: 'P0', proof: 'inspeção de configuração sem env files ou rede', limitations: ['Não prova conectividade, autorização ou ambiente de provider.'] },
+  'disposable-db': { profile: 'local-db', evidenceLevel: 'integração-local + segurança-local', risk: 'P0', proof: 'replay legado, RLS e concorrência em PostgreSQL descartável de loopback', limitations: ['Não usa ledger nem prova compatibilidade com Supabase CLI, Supabase Auth/API, staging ou produção.'] },
+  'supabase-cli-migrations': { profile: 'local-db', evidenceLevel: 'integração-local + contrato-cli', risk: 'P1', proof: 'falha legada real, baseline controlado e reexecução pelo ledger Supabase CLI em PostgreSQL descartável', limitations: ['Baseline gerado apenas em workdir temporário; histórico remoto, Supabase Auth/API, staging e produção não foram consultados.'] },
+  unit: { profile: 'local-security', evidenceLevel: 'unidade', risk: 'P0', proof: 'suite de unidades Playwright', limitations: ['Não prova integração de provider ou banco real.'] },
+  providers: { profile: 'local-provider-fixture', evidenceLevel: 'contrato-fixture', risk: 'P0', proof: 'fixtures com credenciais externas desabilitadas', limitations: ['Não prova sandbox, entrega ou redelivery de provider.'] },
+  'e2e-sanity': { profile: 'local-e2e-sanity', evidenceLevel: 'E2E-local', risk: 'P1', proof: 'sanidade de servidor, infraestrutura e i18n', limitations: ['Não é a suite E2E completa.'] },
+  'e2e-full': { profile: 'local-e2e', evidenceLevel: 'E2E-local', risk: 'P0', proof: 'suite completa Playwright local', limitations: ['Não prova staging, produção ou entrega externa.'] },
+  visual: { profile: 'local-e2e', evidenceLevel: 'E2E-local', risk: 'P1', proof: 'auditoria visual/textual local', limitations: ['Não prova acessibilidade completa ou dispositivos reais.'] },
+});
 
 function logStep(stepNum, totalSteps, title) {
   console.log(`\n${COLORS.bright}${COLORS.cyan}[Step ${stepNum}/${totalSteps}] ${title}${COLORS.reset}`);
@@ -58,19 +108,231 @@ function logError(msg) {
   console.log(`  ${COLORS.red}✖ ${msg}${COLORS.reset}`);
 }
 
-function logWarning(msg) {
-  console.log(`  ${COLORS.yellow}⚠ ${msg}${COLORS.reset}`);
+function redactOutput(value) {
+  return String(value || '')
+    .replace(/(authorization\s*:\s*bearer\s+)[^\s]+/gi, '$1[REDACTED]')
+    .replace(/((?:password|secret|token|api[_-]?key|private[_-]?key|access[_-]?token)\s*[=:]\s*)[^\s,;}]+/gi, '$1[REDACTED]')
+    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[REDACTED]@')
+    .slice(-8000);
 }
 
-function runCommand(command) {
+function extractTestCounts(output) {
+  const text = String(output || '');
+  const hasPlaywrightSummary = /\b\d+\s+passed\b/i.test(text);
+  const readCount = (label) => {
+    const matches = [...text.matchAll(new RegExp(`(\\d+)\\s+${label}`, 'gi'))];
+    return matches.length > 0 ? Number(matches[matches.length - 1][1]) : null;
+  };
+  const readOutcomeCount = (label) => {
+    const count = readCount(label);
+    if (count !== null) return count;
+    return hasPlaywrightSummary && ['failed', 'skipped', 'flaky'].includes(label) ? 0 : null;
+  };
+  return {
+    passed: readCount('passed'),
+    failed: readOutcomeCount('failed'),
+    skipped: readOutcomeCount('skipped'),
+    flaky: readOutcomeCount('flaky'),
+    retryCount: readCount('retries?'),
+  };
+}
+
+function isCleanPlaywrightResult(result) {
+  if (!result.success || result.counts.passed === null) return false;
+  return result.counts.failed === 0
+    && result.counts.skipped === 0
+    && result.counts.flaky === 0;
+}
+
+function recordCommandResult(result) {
+  if (!activeCheck) return;
+  activeCheck.commands.push({
+    command: result.command,
+    status: result.status,
+    durationMs: result.durationMs,
+    counts: result.counts,
+    output: redactOutput(result.output),
+  });
+}
+
+function runCommand(command, options = {}) {
+  const started = Date.now();
   try {
-    const output = execSync(command, { encoding: 'utf8', stdio: 'pipe', maxBuffer: 50 * 1024 * 1024 });
-    return { success: true, output };
-  } catch (err) {
-    return { 
-      success: false, 
-      output: err.stdout || err.stderr || err.message 
+    const output = execSync(command, {
+      encoding: 'utf8',
+      stdio: 'pipe',
+      maxBuffer: 50 * 1024 * 1024,
+      timeout: options.timeout ?? 300_000,
+      ...options,
+    });
+    const result = {
+      success: true,
+      status: 'passed',
+      command,
+      output,
+      durationMs: Date.now() - started,
+      counts: extractTestCounts(output),
     };
+    recordCommandResult(result);
+    return result;
+  } catch (err) {
+    const output = [err.stdout, err.stderr, err.message]
+      .filter((value) => value !== undefined && value !== null && String(value).length > 0)
+      .map((value) => String(value))
+      .join('\n');
+    const result = {
+      success: false,
+      status: 'failed',
+      command,
+      output,
+      durationMs: Date.now() - started,
+      counts: extractTestCounts(output),
+    };
+    recordCommandResult(result);
+    return result;
+  }
+}
+
+function executeCheck(id, fn) {
+  const metadata = CHECK_METADATA[id];
+  if (!metadata) throw new Error(`Unknown harness check metadata: ${id}`);
+
+  const startedAt = new Date().toISOString();
+  const started = Date.now();
+  const check = {
+    id,
+    ...metadata,
+    status: 'running',
+    startedAt,
+    finishedAt: null,
+    durationMs: null,
+    commands: [],
+    error: null,
+  };
+
+  activeCheck = check;
+  let passed = false;
+  try {
+    passed = fn() === true;
+  } catch (error) {
+    check.error = redactOutput(error instanceof Error ? error.stack || error.message : error);
+    logError(`Unhandled harness check error (${id}).`);
+  } finally {
+    activeCheck = null;
+  }
+
+  check.status = passed ? 'passed' : 'failed';
+  check.finishedAt = new Date().toISOString();
+  check.durationMs = Date.now() - started;
+  evidenceChecks.push(check);
+  return passed;
+}
+
+function getProfile() {
+  if (isE2EFullOnly) return 'local-e2e';
+  if (isDatabaseOnly) return 'local-db';
+  if (isProvidersOnly) return 'local-provider-fixture';
+  if (isPreflightOnly) return 'local-static';
+  if (isSecurityOnly || isSlopOnly || isServicesOnly || isGovernanceOnly || isQuick) return 'local-static';
+  if (isUnitOnly) return 'local-security';
+  if (isE2EOnly) return 'local-e2e-sanity';
+  if (isVisualOnly) return 'local-e2e';
+  return 'local-core';
+}
+
+function getProfileLimitations() {
+  const selectedChecks = new Set(evidenceChecks.map((check) => check.id));
+  const limitations = new Set([
+    'Nenhuma execução local autoriza deploy, produção, SQL remoto ou efeito externo.',
+    'Credenciais e saídas sensíveis não fazem parte do relatório.',
+  ]);
+  if (!isE2EFullOnly) {
+    limitations.add('A suíte E2E completa não foi selecionada; use npm run harness:e2e.');
+  }
+  if (!selectedChecks.has('disposable-db')) {
+    limitations.add('A prova de banco descartável não foi selecionada neste perfil.');
+  }
+  if (!selectedChecks.has('supabase-cli-migrations')) {
+    limitations.add('A prova do ledger Supabase CLI e do baseline controlado não foi selecionada neste perfil.');
+  }
+  if (!selectedChecks.has('providers')) {
+    limitations.add('As fixtures de contrato de provider não foram selecionadas neste perfil.');
+  }
+  if (!selectedChecks.has('e2e-sanity')) {
+    limitations.add('A sanidade E2E não foi selecionada neste perfil; em CI ela deve ser coberta pelo perfil E2E completo executado em seguida.');
+  }
+  return [...limitations];
+}
+
+function writeEvidenceReport({ status, startedAt, finishedAt }) {
+  const customReportPath = process.env.ZELO_HARNESS_REPORT_PATH;
+  const reportPath = path.resolve(customReportPath || DEFAULT_REPORT_PATH);
+  const relativeReportPath = path.relative(REPOSITORY_ROOT, reportPath);
+  if (relativeReportPath.startsWith('..') || path.isAbsolute(relativeReportPath)) {
+    logError('Evidence report path must remain inside the repository.');
+    return false;
+  }
+  const commandResults = evidenceChecks.flatMap((check) => check.commands);
+  const aggregateCount = (key) => {
+    const values = commandResults
+      .map((command) => command.counts?.[key])
+      .filter((value) => Number.isInteger(value));
+    return values.length > 0 ? values.reduce((sum, value) => sum + value, 0) : null;
+  };
+  const runId = `${Date.now()}-${process.pid}`;
+  const immutableReportPath = path.join(IMMUTABLE_REPORTS_DIR, `${runId}.json`);
+  const report = {
+    schemaVersion: HARNESS_SCHEMA_VERSION,
+    harnessVersion: '2.1-immutable-runs',
+    runId,
+    profile: getProfile(),
+    args,
+    status,
+    startedAt,
+    finishedAt,
+    evidenceLevels: [...new Set(evidenceChecks.map(check => check.evidenceLevel))],
+    summary: {
+      checks: {
+        total: evidenceChecks.length,
+        passed: evidenceChecks.filter((check) => check.status === 'passed').length,
+        failed: evidenceChecks.filter((check) => check.status === 'failed').length,
+      },
+      tests: {
+        passed: aggregateCount('passed'),
+        failed: aggregateCount('failed'),
+        skipped: aggregateCount('skipped'),
+        flaky: aggregateCount('flaky'),
+        retryCount: aggregateCount('retryCount'),
+      },
+    },
+    checks: evidenceChecks,
+    limitations: getProfileLimitations(),
+    environment: {
+      node: process.version,
+      platform: process.platform,
+      cwd: process.cwd(),
+      externalEffects: 'disabled-by-profile',
+      credentialsSerialized: false,
+    },
+  };
+
+  try {
+    fs.mkdirSync(IMMUTABLE_REPORTS_DIR, { recursive: true });
+    fs.writeFileSync(immutableReportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    console.log(`  ${COLORS.cyan}Immutable evidence report: ${path.relative(REPOSITORY_ROOT, immutableReportPath)}${COLORS.reset}`);
+
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    console.log(`  ${COLORS.cyan}Evidence report: ${path.relative(REPOSITORY_ROOT, reportPath) || reportPath}${COLORS.reset}`);
+    return true;
+  } catch (error) {
+    if (customReportPath || !fs.existsSync(immutableReportPath)) {
+      logError(`Could not write evidence report: ${redactOutput(error instanceof Error ? error.message : error)}`);
+      return false;
+    }
+
+    console.warn(`  ${COLORS.yellow}Latest-report alias was not updated; immutable run evidence was preserved.${COLORS.reset}`);
+    return true;
   }
 }
 
@@ -112,28 +374,32 @@ function auditStaticSecurity(stepNum, totalSteps) {
       // Check authentication guards
       const hasAuthSession = content.includes('validateApiSession');
       const hasCronSecret = content.includes('validateCronSecret') || content.includes('CRON_SECRET') || content.includes('authorization');
-      const hasWebhookSecret = content.includes('validateWebhookSecret') || content.includes('validateEvolutionSecret') || content.includes('x-evolution-secret') || content.includes('META_APP_SECRET') || content.includes('hub.verify_token') || content.includes('MERCADOPAGO_WEBHOOK_SECRET') || content.includes('ASAAS_WEBHOOK_SECRET') || content.includes('GOOGLE_ADS_WEBHOOK_SECRET');
-      const isPublicMock = file.includes('mock-db') || file.includes('calendar\\book') || file.includes('calendar/book') || file.includes('calendar\\freebusy') || file.includes('calendar/freebusy') || file.includes('content\\render') || file.includes('content/render') || file.includes('healthz') || file.includes('health\\') || file.includes('health/') || file.includes('mercadopago') || file.includes('asaas');
-
-      if (hasAuthSession || hasCronSecret || hasWebhookSecret || isPublicMock) {
+      const hasWebhookSecret = content.includes('validateWebhookSecret') || content.includes('validateEvolutionSecret') || content.includes('validateGoogleAdsWebhookKey') || content.includes('x-evolution-secret') || content.includes('META_APP_SECRET') || content.includes('hub.verify_token') || content.includes('MERCADOPAGO_WEBHOOK_SECRET') || content.includes('ASAAS_WEBHOOK_SECRET');
+      const publicPolicyPath = path.join(path.dirname(file), 'policy.ts');
+      const publicPolicyContent = fs.existsSync(publicPolicyPath) ? fs.readFileSync(publicPolicyPath, 'utf8') : '';
+      const hasPublicPolicy = publicPolicyContent.includes('definePublicApiPolicy')
+        && publicPolicyContent.includes('publicApiPolicy');
+      if (hasAuthSession || hasCronSecret || hasWebhookSecret || hasPublicPolicy) {
         authGuardedRoutes++;
       } else {
-        warnings.push(`Route missing explicit auth guard: ${path.relative(process.cwd(), file)}`);
+        warnings.push(`Route missing explicit auth/public policy marker: ${path.relative(process.cwd(), file)}`);
       }
 
       // SSRF Check if fetch is used
-      if (content.includes('fetch(') && !content.includes('isSafeUrl') && !file.includes('meta-lead-ads') && !file.includes('whatsapp\\webhook') && !file.includes('whatsapp/webhook') && !file.includes('mercadopago') && !file.includes('asaas')) {
-        warnings.push(`Fetch call without isSafeUrl SSRF check in: ${path.relative(process.cwd(), file)}`);
+      if (content.includes('fetch(') && !content.includes('isSafeUrl')) {
+        warnings.push(`Fetch call without an explicit SSRF policy marker in: ${path.relative(process.cwd(), file)}`);
       }
     }
   });
 
-  logSuccess(`Scanned ${checkedRoutes} API route handlers (${authGuardedRoutes} verified with auth/secrets guardrails).`);
+  logSuccess(`Scanned ${checkedRoutes} API route handlers (${authGuardedRoutes} declare a static auth, secret or validated public-policy contract).`);
   
   if (warnings.length > 0) {
-    warnings.forEach(w => logWarning(w));
+    warnings.forEach(w => logError(w));
+    logError('Static security audit failed. A marker is not behavioral proof, and missing policy cannot be waived by route name.');
+    return false;
   } else {
-    logSuccess('Zero security or SSRF guardrail warnings detected in API routes.');
+    logSuccess('No missing static auth/secret/SSRF policy markers detected. Evidence level: static only.');
   }
 
   return true;
@@ -168,7 +434,7 @@ function auditI18nParity(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Auditing i18n & Multi-Locale Copy Consistency (6 Locales)');
   const res = runCommand('node scripts/audit-i18n.js');
   if (res.success) {
-    logSuccess('100% key parity & zero missing translation keys across all 6 locales (pt-BR, en-US, es-ES, es-MX, es-CO, es-AR).');
+    logSuccess('The local i18n parity script completed successfully. Evidence level: static.');
     return true;
   } else {
     logError('i18n parity audit failed:');
@@ -182,7 +448,9 @@ function auditI18nParity(stepNum, totalSteps) {
 // -------------------------------------------------------------
 function checkTypeScript(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Checking TypeScript Strict Compilation (tsc --noEmit)');
-  const res = runCommand('npx tsc --noEmit');
+  // Keep the proof independent of a mutable/in-use incremental cache (common
+  // with OneDrive and concurrent Next dev servers).
+  const res = runCommand('npx tsc --noEmit --incremental false');
   if (res.success) {
     logSuccess('TypeScript compiler checked cleanly with 0 type errors.');
     return true;
@@ -265,7 +533,7 @@ function auditDBTypeContracts(stepNum, totalSteps) {
     return false;
   }
 
-  logSuccess('Database type contracts (database.types.ts) verified against all 7 Supabase SQL schema tables.');
+  logSuccess('Expected table names were found in database.types.ts. This does not prove agreement with migrations or a live database.');
   return true;
 }
 
@@ -319,20 +587,12 @@ function auditZeloBusinessServices(stepNum, totalSteps) {
     }
   }
 
-  // Service 5: Active Learning Loops (FAQ & Tone of Voice)
-  if (fs.existsSync(waWebhookPath)) {
-    const waContent = fs.readFileSync(waWebhookPath, 'utf8');
-    if (!waContent.includes('faq_base')) {
-      serviceErrors.push('WhatsApp Webhook missing automatic FAQ extraction loop trigger!');
-    }
-  }
-
   if (serviceErrors.length > 0) {
     serviceErrors.forEach(err => logError(err));
     return false;
   }
 
-  logSuccess('All 5 Zelo.AI Business Service Contracts verified (WhatsApp SLA, Canvas $0 Overhead, LP Gate, Meta Webhook, Learning Loops).');
+  logSuccess('Expected service markers were found. Automatic memory writes are deliberately not required. Evidence level: static presence only.');
   return true;
 }
 
@@ -374,7 +634,7 @@ function auditFinancialTierGates(stepNum, totalSteps) {
     return false;
   }
 
-  logSuccess('Zero financial margin leak risks detected. All LLM routes enforce authentication or tier gates.');
+  logSuccess('No missing LLM gate markers were found by the static heuristic. Cost, authorization behavior and margin remain unverified.');
   return true;
 }
 
@@ -383,8 +643,8 @@ function auditFinancialTierGates(stepNum, totalSteps) {
 // -------------------------------------------------------------
 function checkUnitTests(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Playwright Unit Test Suite');
-  const res = runCommand('npx playwright test tests/unit');
-  if (res.success) {
+  const res = runCommand('node scripts/run-isolated-tests.cjs tests/unit --zelo-no-web-server');
+  if (isCleanPlaywrightResult(res)) {
     logSuccess('Playwright unit test suite passed cleanly.');
     return true;
   } else {
@@ -395,12 +655,88 @@ function checkUnitTests(stepNum, totalSteps) {
 }
 
 // -------------------------------------------------------------
+// Disposable native PostgreSQL migration/RLS/concurrency proof
+// -------------------------------------------------------------
+function checkDisposableDatabase(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Executing Disposable PostgreSQL Migration, RLS & Concurrency Proof');
+  const res = runCommand('node scripts/run-isolated-node.cjs tests/database/disposable-postgres.mjs');
+  if (res.success) {
+    logSuccess('Preserved legacy empty-schema replay, RLS matrix and real lock contention passed on loopback-only disposable PostgreSQL; Supabase CLI compatibility remains a separate blocked gate.');
+    return true;
+  }
+
+  logError('Disposable PostgreSQL proof failed:');
+  console.log(res.output);
+  return false;
+}
+
+function checkSupabaseCliMigrations(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Executing Supabase CLI Migration Ledger & Controlled Baseline Proof');
+  const res = runCommand('node scripts/run-isolated-node.cjs tests/database/supabase-cli-migrations.mjs');
+  if (res.success) {
+    logSuccess('Supabase CLI reproduced the legacy version collision, applied the controlled baseline once, skipped it on reexecution and matched the legacy catalog.');
+    return true;
+  }
+
+  logError('Supabase CLI migration proof failed:');
+  console.log(res.output);
+  return false;
+}
+
+// -------------------------------------------------------------
+// Offline configuration preflight. It must not load env files or call providers.
+// -------------------------------------------------------------
+function checkOfflinePreflight(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Executing Offline Environment Preflight');
+  const res = runCommand('node scripts/run-isolated-node.cjs node_modules/tsx/dist/cli.mjs scripts/preflight-check.ts');
+  if (res.success) {
+    logSuccess('Offline preflight completed without loading env files or opening provider connections. Evidence level: static local.');
+    return true;
+  }
+
+  logError('Offline preflight failed:');
+  console.log(res.output);
+  return false;
+}
+
+// -------------------------------------------------------------
+// Provider contract fixtures. This deliberately proves no sandbox behavior.
+// -------------------------------------------------------------
+function checkProviderFixtureContracts(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Executing Provider Contract Fixtures (External Credentials Disabled)');
+
+  const command = [
+    'node scripts/run-isolated-tests.cjs',
+    'tests/unit/mercadopago-webhook.test.ts',
+    'tests/unit/payment-provider.test.ts',
+    'tests/unit/google-calendar.test.ts',
+    'tests/unit/webhooks-resilience.test.ts',
+    'tests/unit/agent-policy-memory.test.ts',
+    'tests/unit/admin-notifier.test.ts',
+    'tests/unit/preflight-offline.test.ts',
+    'tests/unit/provider-sandbox.test.ts',
+    '--zelo-no-web-server',
+    '--reporter=list',
+  ].join(' ');
+  const res = runCommand(command);
+
+  if (isCleanPlaywrightResult(res)) {
+    logSuccess('Provider fixtures passed with provider, model and service credentials forcibly disabled. Evidence level: contract-fixture only.');
+    return true;
+  }
+
+  logError('Provider contract fixtures failed:');
+  console.log(res.output);
+  return false;
+}
+
+// -------------------------------------------------------------
 // STEP 9: Playwright E2E Infrastructure Sanity Check
 // -------------------------------------------------------------
 function checkPlaywrightSanity(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Playwright E2E Infrastructure & i18n Sanity Test');
-  const res = runCommand('npx playwright test tests/e2e/specs/infra-sanity.spec.ts tests/e2e/specs/i18n-language-switcher.spec.ts --reporter=list');
-  if (res.success) {
+  const res = runCommand('node scripts/run-isolated-tests.cjs tests/e2e/specs/infra-sanity.spec.ts tests/e2e/specs/i18n-language-switcher.spec.ts --reporter=list');
+  if (isCleanPlaywrightResult(res)) {
     logSuccess('Playwright infra & i18n sanity suite passed cleanly.');
     return true;
   } else {
@@ -411,11 +747,38 @@ function checkPlaywrightSanity(stepNum, totalSteps) {
 }
 
 // -------------------------------------------------------------
-// STEP 10: Playwright Visual & Textual Layout Audit
+// Full local E2E profile. Deliberately separate from the default core profile
+// so a green core run cannot be mistaken for full product-flow coverage.
+// -------------------------------------------------------------
+function checkFullE2E(stepNum, totalSteps) {
+  logStep(stepNum, totalSteps, 'Executing Full Local Playwright E2E Suite');
+  // Invoke Playwright directly so a package-manager wrapper cannot orphan the
+  // Next webServer child on Windows after the suite exits.
+  const res = runCommand(
+    'node scripts/run-e2e-full.cjs',
+    // The full profile intentionally gives every E2E spec its own isolated
+    // Next runtime. On the required sequential Windows runner this takes about
+    // 22 minutes, so the generic five-minute command limit is not applicable.
+    { timeout: 2_400_000 },
+  );
+  if (isCleanPlaywrightResult(res)) {
+    const counts = res.counts;
+    const summary = counts.passed === null ? 'test counts unavailable in reporter output' : `${counts.passed} passed`;
+    logSuccess(`Full local E2E suite completed (${summary}). Evidence level: E2E-local.`);
+    return true;
+  }
+
+  logError('Full local E2E suite failed:');
+  console.log(res.output);
+  return false;
+}
+
+// -------------------------------------------------------------
+// STEP 11: Playwright Visual & Textual Layout Audit
 // -------------------------------------------------------------
 function checkVisualAudit(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Playwright Visual & Textual Layout Audit');
-  const res = runCommand('node tests/visual-audit.js');
+  const res = runCommand('node scripts/run-isolated-node.cjs tests/visual-audit.js');
   if (res.success) {
     logSuccess('Playwright visual & textual audit passed cleanly.');
     return true;
@@ -430,55 +793,84 @@ function checkVisualAudit(stepNum, totalSteps) {
 // Main Harness Runner
 // -------------------------------------------------------------
 function runHarness() {
+  const startedAt = new Date().toISOString();
   console.log(`\n=================================================`);
-  console.log(`${COLORS.bright}${COLORS.green}  Zelo.AI - Master Engineering Harness Audit  ${COLORS.reset}`);
+  console.log(`${COLORS.bright}${COLORS.green}  Zelo.AI - Local Evidence Harness  ${COLORS.reset}`);
   console.log(`=================================================`);
 
   let results = [];
+  const addCheck = (id, fn) => results.push(executeCheck(id, fn));
   
-  if (isSecurityOnly) {
-    results.push(auditStaticSecurity(1, 1));
+  if (isGovernanceOnly) {
+    addCheck('governance', () => auditEvolutionaryLearn(1, 1));
+  } else if (isDatabaseOnly) {
+    addCheck('disposable-db', () => checkDisposableDatabase(1, 2));
+    addCheck('supabase-cli-migrations', () => checkSupabaseCliMigrations(2, 2));
+  } else if (isProvidersOnly) {
+    addCheck('providers', () => checkProviderFixtureContracts(1, 1));
+  } else if (isPreflightOnly) {
+    addCheck('offline-preflight', () => checkOfflinePreflight(1, 1));
+  } else if (isE2EFullOnly) {
+    addCheck('e2e-full', () => checkFullE2E(1, 1));
+  } else if (isSecurityOnly) {
+    addCheck('static-security', () => auditStaticSecurity(1, 1));
   } else if (isSlopOnly) {
-    results.push(auditAntiAISlop(1, 1));
+    addCheck('anti-slop', () => auditAntiAISlop(1, 1));
   } else if (isServicesOnly) {
-    results.push(auditZeloBusinessServices(1, 2));
-    results.push(auditFinancialTierGates(2, 2));
+    addCheck('business-static', () => auditZeloBusinessServices(1, 2));
+    addCheck('llm-gates-static', () => auditFinancialTierGates(2, 2));
   } else if (isUnitOnly) {
-    results.push(checkUnitTests(1, 1));
+    addCheck('unit', () => checkUnitTests(1, 1));
   } else if (isE2EOnly) {
-    results.push(checkPlaywrightSanity(1, 1));
+    addCheck('e2e-sanity', () => checkPlaywrightSanity(1, 1));
   } else if (isVisualOnly) {
-    results.push(checkVisualAudit(1, 1));
+    addCheck('visual', () => checkVisualAudit(1, 1));
   } else if (isQuick) {
-    results.push(auditStaticSecurity(1, 9));
-    results.push(checkLint(2, 9));
-    results.push(auditI18nParity(3, 9));
-    results.push(checkTypeScript(4, 9));
-    results.push(auditAntiAISlop(5, 9));
-    results.push(auditDBTypeContracts(6, 9));
-    results.push(auditZeloBusinessServices(7, 9));
-    results.push(auditFinancialTierGates(8, 9));
-    results.push(auditEvolutionaryLearn(9, 9));
+    addCheck('static-security', () => auditStaticSecurity(1, 9));
+    addCheck('lint', () => checkLint(2, 9));
+    addCheck('i18n', () => auditI18nParity(3, 9));
+    addCheck('typescript', () => checkTypeScript(4, 9));
+    addCheck('anti-slop', () => auditAntiAISlop(5, 9));
+    addCheck('db-types', () => auditDBTypeContracts(6, 9));
+    addCheck('business-static', () => auditZeloBusinessServices(7, 9));
+    addCheck('llm-gates-static', () => auditFinancialTierGates(8, 9));
+    addCheck('governance', () => auditEvolutionaryLearn(9, 9));
   } else {
-    results.push(auditStaticSecurity(1, 12));
-    results.push(checkLint(2, 12));
-    results.push(auditI18nParity(3, 12));
-    results.push(checkTypeScript(4, 12));
-    results.push(auditAntiAISlop(5, 12));
-    results.push(auditDBTypeContracts(6, 12));
-    results.push(auditZeloBusinessServices(7, 12));
-    results.push(auditFinancialTierGates(8, 12));
-    results.push(auditEvolutionaryLearn(9, 12));
-    results.push(checkUnitTests(10, 12));
-    results.push(checkPlaywrightSanity(11, 12));
-    results.push(checkVisualAudit(12, 12));
+    const totalSteps = skipE2ESanity ? 15 : 16;
+    let step = 1;
+    addCheck('static-security', () => auditStaticSecurity(step++, totalSteps));
+    addCheck('lint', () => checkLint(step++, totalSteps));
+    addCheck('i18n', () => auditI18nParity(step++, totalSteps));
+    addCheck('typescript', () => checkTypeScript(step++, totalSteps));
+    addCheck('anti-slop', () => auditAntiAISlop(step++, totalSteps));
+    addCheck('db-types', () => auditDBTypeContracts(step++, totalSteps));
+    addCheck('business-static', () => auditZeloBusinessServices(step++, totalSteps));
+    addCheck('llm-gates-static', () => auditFinancialTierGates(step++, totalSteps));
+    addCheck('governance', () => auditEvolutionaryLearn(step++, totalSteps));
+    addCheck('offline-preflight', () => checkOfflinePreflight(step++, totalSteps));
+    addCheck('disposable-db', () => checkDisposableDatabase(step++, totalSteps));
+    addCheck('supabase-cli-migrations', () => checkSupabaseCliMigrations(step++, totalSteps));
+    addCheck('unit', () => checkUnitTests(step++, totalSteps));
+    addCheck('providers', () => checkProviderFixtureContracts(step++, totalSteps));
+    if (!skipE2ESanity) {
+      addCheck('e2e-sanity', () => checkPlaywrightSanity(step++, totalSteps));
+    }
+    addCheck('visual', () => checkVisualAudit(step++, totalSteps));
   }
 
   const allPassed = results.every(res => res === true);
+  const finishedAt = new Date().toISOString();
+  const reportWritten = writeEvidenceReport({
+    status: allPassed ? 'passed' : 'failed',
+    startedAt,
+    finishedAt,
+  });
+  const finalPassed = allPassed && reportWritten;
 
   console.log(`\n-------------------------------------------------`);
-  if (allPassed) {
-    console.log(`${COLORS.bright}${COLORS.green}✔ ALL HARNESS CHECKS PASSED PERFECTLY! Project is ready.${COLORS.reset}\n`);
+  if (finalPassed) {
+    console.log(`${COLORS.bright}${COLORS.green}✔ Selected local checks completed.${COLORS.reset}`);
+    console.log(`${COLORS.yellow}Evidence is limited to the checks shown above. This is not staging, production, provider delivery, legal compliance or commercial validation.${COLORS.reset}\n`);
     process.exit(0);
   } else {
     console.log(`${COLORS.bright}${COLORS.red}✖ HARNESS AUDIT FAILED. Please review error output above.${COLORS.reset}\n`);
@@ -486,4 +878,11 @@ function runHarness() {
   }
 }
 
-runHarness();
+if (require.main === module) {
+  runHarness();
+}
+
+module.exports = {
+  extractTestCounts,
+  isCleanPlaywrightResult,
+};

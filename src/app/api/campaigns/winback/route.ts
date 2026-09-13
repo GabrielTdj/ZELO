@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { validateApiSession, sanitizePromptInput } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
@@ -124,10 +125,23 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
   );
 
   const dispatched = [];
+  const simulated = [];
+  const skipped = [];
 
   for (const session of sessions) {
     // LGPD Guard Check
     if (session.opted_out || bookedPhones.has(session.lead_phone)) {
+      continue;
+    }
+
+    const claim = await claimDeliveryEffect({
+      clientId,
+      effectType: 'manual_winback',
+      objectId: session.id,
+      channel: 'whatsapp',
+    });
+    if (!claim.claimed) {
+      skipped.push({ sessionId: session.id, disposition: claim.disposition });
       continue;
     }
 
@@ -137,7 +151,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     let winbackMsg = `Olá ${safeLeadName}! Como vão os cuidados? Temos novos horários de atendimento com a ${client.name} disponíveis essa semana!`;
 
-    if (apiKey) {
+    if (apiKey && process.env.REAL_AI === 'true' && !apiKey.includes('placeholder')) {
       try {
         const model = genAI.getGenerativeModel({
           model: 'gemini-2.5-flash-lite',
@@ -163,10 +177,20 @@ Retorne JSON: { "message": "texto da mensagem" }`;
 
     // Dispatch via WhatsApp with pacing
     await new Promise(res => setTimeout(res, 2500));
-    await sendWhatsAppText(session.lead_phone, winbackMsg);
+    const delivery = await sendWhatsAppText(session.lead_phone, winbackMsg, client.slug);
+    if (delivery.status !== 'delivered') {
+      await finishDeliveryEffect({
+        id: claim.id,
+        clientId,
+        status: delivery.status,
+        error: delivery.status === 'failed' ? delivery.error : undefined,
+      });
+      if (delivery.status === 'simulated') simulated.push({ sessionId: session.id, message: winbackMsg });
+      continue;
+    }
 
     const updatedHistory = [...history, { role: 'model', text: winbackMsg }];
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from('chat_sessions')
       .update({
         history: updatedHistory,
@@ -176,6 +200,12 @@ Retorne JSON: { "message": "texto da mensagem" }`;
       })
       .eq('id', session.id);
 
+    if (updateError) {
+      await finishDeliveryEffect({ id: claim.id, clientId, status: 'manual_review', error: 'Message delivered but winback state update failed.' });
+      continue;
+    }
+    await finishDeliveryEffect({ id: claim.id, clientId, status: 'delivered' });
+
     dispatched.push({ sessionId: session.id, phone: session.lead_phone, message: winbackMsg });
   }
 
@@ -183,5 +213,9 @@ Retorne JSON: { "message": "texto da mensagem" }`;
     success: true,
     dispatchedCount: dispatched.length,
     dispatched,
+    simulatedCount: simulated.length,
+    simulated,
+    skippedCount: skipped.length,
+    skipped,
   }, { status: 200 });
 }, { routeName: '/api/campaigns/winback' });

@@ -1,4 +1,6 @@
-# Zelo.AI — Suíte de Prompts de Melhorias & Guia de Ações Manuais
+# Zelo.AI — Suíte de Prompts de Melhorias & Guia de Ações Manuais (ARQUIVADO)
+
+> Status em 2026-08-20: artefato histórico, não executável e não aprovado como plano. Os blocos abaixo preservam contexto de auditoria, mas não autorizam SQL, replay, publicação, deploy ou qualquer efeito externo. O handoff canônico é `docs/handoffs/ZELO_REMEDIATION_HANDOFF.md`.
 
 Este documento reúne:
 1. **Guia Passo a Passo de Ações Manuais** (ações que dependem do usuário em dashboards externos: Supabase, Vercel, Meta, Provedor Fiscal).
@@ -38,7 +40,7 @@ Para garantir que o deploy na Vercel funcione perfeitamente com todas as integra
 | `GEMINI_API_KEY` | Chave de API da Google Gemini AI |
 | `EVOLUTION_API_URL` | URL do servidor Evolution API |
 | `EVOLUTION_API_KEY` | Chave global da Evolution API |
-| `EVOLUTION_WEBHOOK_SECRET` | Secret de validação do webhook WhatsApp |
+| `EVOLUTION_WEBHOOK_SECRETS_JSON` | Mapa JSON de instância Evolution para segredo exclusivo de webhook |
 | `CRON_SECRET` | Secret do Vercel Cron Jobs |
 | `MERCADOPAGO_ACCESS_TOKEN` | Token de produção/sandbox do Mercado Pago |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | E-mail da Service Account do Google Calendar |
@@ -66,7 +68,7 @@ Para garantir que o deploy na Vercel funcione perfeitamente com todas as integra
 
 ## 🚀 PARTE 2: Suíte de Prompts para Execução em Context Window Limpa
 
-Copie e cole os prompts abaixo diretamente em uma nova sessão do agente AI para executar cada melhoria técnica de forma 100% autônoma e segura.
+Não copie nem execute os prompts abaixo sem reescrevê-los contra o contrato atual, os gates humanos e os testes negativos aplicáveis.
 
 ---
 
@@ -77,7 +79,7 @@ Copie e cole os prompts abaixo diretamente em uma nova sessão do agente AI para
 Implementar a Suíte de Benchmark de Avaliação de Agentes (Apex Benchmark Standard Pillar 1) em evals/qualifier-benchmark.ts com tecnica LLM-as-a-Judge para medir a taxa de resolutividade autonoma, precisao e contencao de objeções do motor Zelo.AI.
 
 [CONTEXTO]
-O Zelo.AI busca meta de resolutividade autonoma de 90-95%+. Precisamos de um harness automatizado em evals/qualifier-benchmark.ts que simule 50 cenarios reais de leads PME no Brasil/LatAm (objecoes de preco, horario, localizacao, comparacao com concorrente, pedido de desconto, LGPD opt-out e agendamento direto). A suite deve executar o agente runChatAgent() em modo sandbox, capturar a resposta, passar o par (prompt, resposta) para um juiz Gemini Flash com JSON Schema estrito (score 0-100, atendeu_objetivo: boolean, motivo: string) e gerar um relatorio de analise.
+Não existe taxa de resolutividade comprovada. Um benchmark local mede somente comportamento em fixtures versionadas e deve incluir conjunto humano de referência, casos adversariais e relatório que não seja promovido a resultado operacional.
 
 [REGRAS]
 1. Criar o diretório evals/ se nao existir e o arquivo evals/qualifier-benchmark.ts.
@@ -97,16 +99,16 @@ Arquivo evals/qualifier-benchmark.ts criado e testado, script adicionado ao pack
 
 ```
 [OBJETIVO]
-Implementar a rota de autorrecuperacao autonoma da Dead Letter Queue (Self-Healing DLQ & Auto-Recovery Worker - Apex Pillar 3) em src/app/api/cron/dlq-retry/route.ts.
+Manter a rota de DLQ em análise read-only e preparar reconciliação manual autenticada por classe de risco.
 
 [CONTEXTO]
-A tabela failed_webhooks_dlq no Postgres retém payloads de webhooks que falharam por indisponibilidade temporaria. Precisamos de um cron worker GET/POST em /api/cron/dlq-retry que busque registros com status = 'pending' e attempts < 5, re-execute o dispatcher nativo correspondente (WhatsApp, Instagram, Meta Lead Ads), atualize o status para 'retried' em caso de sucesso ou incremente attempts e atualize last_error em caso de falha. Apos 5 falhas, deve marcar como 'failed_permanent' e notificar o admin via src/lib/admin-notifier.ts.
+A DLQ retém diagnósticos para inspeção. Pagamentos, mensagens e reservas não podem ser reexecutados automaticamente; reconciliação futura exige autenticidade, tenant, estado do provedor, idempotência persistente e aprovação explícita.
 
 [REGRAS]
 1. Validar autorização via Authorization: Bearer <CRON_SECRET> usando a chave do ambiente.
 2. Sanitizar URLs e payloads com isSafeUrl() e sanitizePromptInput().
-3. Registrar eventos de autorrecuperação na tabela system_incidents quando um incidente for resolvido automaticamente (auto_healed = true).
-4. Configurar agendamento no vercel.json para rodar a cada 15 minutos (cron: "*/15 * * * *").
+3. Registrar somente diagnóstico observado; `auto_healed` é campo histórico e não prova mutação segura.
+4. Não configurar scheduler até plano, método HTTP, cadência e orçamento serem aprovados.
 5. Validar via npm run harness:check para garantir zero erros de tipagem.
 
 [SAÍDA ESPERADA]

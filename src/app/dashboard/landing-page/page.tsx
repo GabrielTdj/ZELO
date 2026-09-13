@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import Link from 'next/link';
 import { 
-  Save, RotateCw, Layout, ExternalLink, Plus, Trash2,
-  Type, HelpCircle, Eye, Sparkles, Smartphone, Monitor, Tablet, Lock, ArrowRight
+  Save, RotateCw, Layout, Eye, Smartphone, Monitor, Tablet, Lock, ArrowRight
 } from 'lucide-react';
 
 interface Client {
@@ -28,12 +28,6 @@ interface SectionItem {
   description: string;
 }
 
-interface TestimonialItem {
-  author: string;
-  role: string;
-  text: string;
-}
-
 interface FaqItem {
   question: string;
   answer: string;
@@ -46,11 +40,11 @@ interface LandingPage {
   subheadline: string;
   sections: {
     benefits?: SectionItem[];
-    testimonials?: TestimonialItem[];
     faqs?: FaqItem[];
   };
   cta_destination: string;
   is_published: boolean;
+  claim_review_status?: 'pending' | 'approved' | 'rejected';
 }
 
 function LandingPageEditorContent() {
@@ -62,14 +56,13 @@ function LandingPageEditorContent() {
   const [lp, setLp] = useState<LandingPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'general' | 'benefits' | 'testimonials' | 'faqs'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'benefits' | 'faqs'>('general');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
 
   const [headline, setHeadline] = useState('');
   const [subheadline, setSubheadline] = useState('');
   const [ctaDestination, setCtaDestination] = useState('whatsapp');
   const [benefits, setBenefits] = useState<SectionItem[]>([]);
-  const [testimonials, setTestimonials] = useState<TestimonialItem[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
 
   const loadLpData = useCallback(async (id: string) => {
@@ -90,7 +83,6 @@ function LandingPageEditorContent() {
         setSubheadline(data.subheadline);
         setCtaDestination(data.cta_destination);
         setBenefits(data.sections?.benefits || []);
-        setTestimonials(data.sections?.testimonials || []);
         setFaqs(data.sections?.faqs || []);
       } else {
         setLp(null);
@@ -102,28 +94,12 @@ function LandingPageEditorContent() {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
-      }
-
-      const { data: allClients, error: clientsErr } = await query;
-      
+      if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
-      const clientsList = (allClients || []) as Client[];
-
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadLpData(active.id);
-      }
+      if (!active) return;
+      setClient(active as Client);
+      await loadLpData(profile.client_id);
     } catch (err) {
       console.error('Error loading landing page clients:', err);
     } finally {
@@ -137,11 +113,9 @@ function LandingPageEditorContent() {
       const auth = await checkAuthSession(router);
       if (!auth) return;
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
+      if (auth.profile.client_id && !clientId) {
           router.replace(`/dashboard/landing-page?clientId=${auth.profile.client_id}`);
           return;
-        }
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -156,22 +130,22 @@ function LandingPageEditorContent() {
     try {
       const defaultData = {
         client_id: client.id,
-        headline: `Agendamento e Atendimento Exclusivo ${client.name}`,
-        subheadline: 'Qualifique seus serviços e escolha o melhor horário diretamente pelo nosso assistente 24h.',
+        headline: `Informações da ${client.name}`,
+        subheadline: 'Conteúdo em rascunho para revisão antes da publicação.',
         cta_destination: 'whatsapp',
         sections: {
           benefits: [
-            { title: 'Atendimento Rápido 24/7', description: 'Sem filas de espera ou demora na resposta.' },
-            { title: 'Agendamento Direto no Calendário', description: 'Escolha a data ideal com total transparência.' },
-          ],
-          testimonials: [
-            { author: 'Mariana Silva', role: 'Cliente Frequente', text: 'Atendimento excelente e agendamento instantâneo!' },
+            { title: 'Informações de atendimento', description: 'Descreva somente fatos que possam ser comprovados antes de solicitar publicação.' },
           ],
           faqs: [
-            { question: 'Como funcionar o agendamento?', answer: 'Basta clicar no botão e conversar com nosso assistente virtual.' },
+            { question: 'Como solicitar atendimento?', answer: 'Informe aqui o processo real adotado pela empresa.' },
           ],
         },
-        is_published: true,
+        is_published: false,
+        claim_review_status: 'pending',
+        claim_evidence: {},
+        claim_reviewed_by: null,
+        claim_reviewed_at: null,
       };
 
       const { data, error } = await supabase
@@ -187,7 +161,6 @@ function LandingPageEditorContent() {
       setSubheadline(data.subheadline);
       setCtaDestination(data.cta_destination);
       setBenefits(data.sections?.benefits || []);
-      setTestimonials(data.sections?.testimonials || []);
       setFaqs(data.sections?.faqs || []);
 
     } catch (err) {
@@ -209,17 +182,21 @@ function LandingPageEditorContent() {
         cta_destination: ctaDestination,
         sections: {
           benefits,
-          testimonials,
           faqs
         },
-        is_published: true,
+        is_published: false,
+        claim_review_status: 'pending',
+        claim_evidence: {},
+        claim_reviewed_by: null,
+        claim_reviewed_at: null,
       };
 
       if (lp) {
         const { error } = await supabase
           .from('landing_pages')
           .update(payload)
-          .eq('id', lp.id);
+          .eq('id', lp.id)
+          .eq('client_id', client.id);
         if (error) throw error;
       } else {
         const { data, error } = await supabase
@@ -231,7 +208,7 @@ function LandingPageEditorContent() {
         setLp(data as LandingPage);
       }
 
-      alert('Landing Page salva e publicada com sucesso!');
+      alert('Rascunho salvo. A publicação exige revisão de claims e evidências.');
     } catch (err) {
       console.error('Error saving landing page:', err);
       alert('Erro ao salvar Landing Page.');
@@ -254,15 +231,15 @@ function LandingPageEditorContent() {
   const hasLpUnlocked = client.active_tier === 'premium' || client.has_lp_addon === true;
 
   return (
-    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="w-full min-w-0 overflow-x-hidden p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
           <h1 className="text-3xl font-extrabold font-outfit text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            Gerador de Landing Page & Brand Engine
+            Configuração de rascunho público
             {hasLpUnlocked ? (
               <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                Ativo /lp/{client.slug}
+                Editor habilitado
               </span>
             ) : (
               <span className="text-xs font-mono font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
@@ -270,25 +247,27 @@ function LandingPageEditorContent() {
               </span>
             )}
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Crie e edite Landing Pages conversivas publicadas em /lp/{client.slug}</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Edite rascunhos; a rota pública exige revisão de claims e evidências.</p>
         </div>
 
         <div className="flex items-center gap-3">
           <Link
             href={`/lp/${client.slug}`}
             target="_blank"
-            className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-transparent shadow-sm text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white text-xs font-bold font-outfit flex items-center gap-1.5 transition-colors"
+            rel="noreferrer"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-transparent shadow-sm text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white text-xs font-bold font-outfit flex items-center gap-1.5 transition-colors"
           >
             <Eye className="w-4 h-4 text-amber-500" /> Ver Página Pública
           </Link>
           {hasLpUnlocked && (
             <button
+              type="button"
               onClick={handleSaveLp}
               disabled={saving}
-              className="btn-gold px-6 py-2.5 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg hover:scale-[1.02] transition-all"
+              className="btn-gold min-h-[44px] px-6 py-2.5 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-lg hover:scale-[1.02] transition-all"
             >
               {saving ? <RotateCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {saving ? 'Publicando...' : 'Salvar & Publicar'}
+              {saving ? 'Salvando...' : 'Salvar rascunho'}
             </button>
           )}
         </div>
@@ -300,21 +279,21 @@ function LandingPageEditorContent() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="space-y-2 text-center sm:text-left">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                <Lock className="w-3.5 h-3.5" /> RECURSO DISPONÍVEL NO PLANO PREMIUM OU LP ADDON
+                <Lock className="w-3.5 h-3.5" /> ACESSO NÃO HABILITADO PARA ESTE TENANT
               </div>
               <h3 className="text-xl font-extrabold font-outfit text-zinc-900 dark:text-white">
-                Desbloqueie o Construtor de Landing Pages da {client.name}
+                Construtor de Landing Pages indisponível para {client.name}
               </h3>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
-                Crie Landing Pages personalizadas com SEO ativado, pré-visualização em tempo real e redirecionamento direto para seu WhatsApp Bot.
+                A contratação permanece bloqueada enquanto o catálogo comercial não possui versão aprovada. Nenhuma publicação é criada por este estado.
               </p>
             </div>
 
             <Link
-              href="/checkout?plan=premium"
+              href="/checkout"
               className="btn-gold px-6 py-3.5 rounded-2xl text-xs font-extrabold font-outfit uppercase tracking-wider flex items-center gap-2 shrink-0 shadow-xl cursor-pointer hover:scale-[1.02] transition-all"
             >
-              Fazer Upgrade <ArrowRight className="w-4 h-4" />
+              Ver status comercial <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
@@ -323,11 +302,12 @@ function LandingPageEditorContent() {
       {!lp ? (
         <div className="p-12 text-center space-y-4 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
           <Layout className="w-12 h-12 text-amber-500 mx-auto opacity-80" />
-          <h3 className="text-xl font-bold font-outfit text-zinc-900 dark:text-white">Nenhuma Landing Page Ativa</h3>
+          <h3 className="text-xl font-bold font-outfit text-zinc-900 dark:text-white">Nenhum rascunho de Landing Page</h3>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-            Clique no botão abaixo para gerar a estrutura padrão da Landing Page otimizada para captura de leads.
+            Gere uma estrutura neutra e registre evidências antes de solicitar qualquer publicação.
           </p>
           <button
+            type="button"
             onClick={handleCreateDefaultLp}
             disabled={saving}
             className="btn-gold px-8 py-3 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider"
@@ -342,28 +322,22 @@ function LandingPageEditorContent() {
             {/* Tabs */}
             <div className="flex gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
               <button
+                type="button"
                 onClick={() => setActiveTab('general')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                className={`px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                   activeTab === 'general' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 Geral
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('benefits')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
+                className={`px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
                   activeTab === 'benefits' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 Diferenciais ({benefits.length})
-              </button>
-              <button
-                onClick={() => setActiveTab('testimonials')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
-                  activeTab === 'testimonials' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                Depoimentos ({testimonials.length})
               </button>
             </div>
 
@@ -371,8 +345,10 @@ function LandingPageEditorContent() {
             {activeTab === 'general' && (
               <div className="space-y-4">
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Título Principal (Headline)</label>
+                  <label htmlFor="landing-headline" className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Título Principal (Headline)</label>
                   <input
+                    id="landing-headline"
+                    name="headline"
                     type="text"
                     value={headline}
                     onChange={(e) => setHeadline(e.target.value)}
@@ -380,8 +356,10 @@ function LandingPageEditorContent() {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Subtítulo (Subheadline)</label>
+                  <label htmlFor="landing-subheadline" className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Subtítulo (Subheadline)</label>
                   <textarea
+                    id="landing-subheadline"
+                    name="subheadline"
                     rows={3}
                     value={subheadline}
                     onChange={(e) => setSubheadline(e.target.value)}
@@ -389,8 +367,10 @@ function LandingPageEditorContent() {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Destino do Botão Principal (CTA)</label>
+                  <label htmlFor="landing-cta-destination" className="text-[11px] font-mono text-zinc-700 dark:text-zinc-400 uppercase block mb-1.5 font-bold">Destino do Botão Principal (CTA)</label>
                   <select
+                    id="landing-cta-destination"
+                    name="cta_destination"
                     value={ctaDestination}
                     onChange={(e) => setCtaDestination(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
@@ -409,18 +389,27 @@ function LandingPageEditorContent() {
               <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400 font-bold uppercase">Simulação Viewport</span>
               <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-slate-900 border border-zinc-200 dark:border-white/10">
                 <button
+                  type="button"
+                  aria-label="Pré-visualizar em desktop"
+                  aria-pressed={previewDevice === 'desktop'}
                   onClick={() => setPreviewDevice('desktop')}
                   className={`p-2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg cursor-pointer ${previewDevice === 'desktop' ? 'bg-white dark:bg-white/10 text-zinc-900 dark:text-white shadow-sm' : 'text-zinc-400 dark:text-zinc-500'}`}
                 >
                   <Monitor className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
+                  aria-label="Pré-visualizar em tablet"
+                  aria-pressed={previewDevice === 'tablet'}
                   onClick={() => setPreviewDevice('tablet')}
                   className={`p-2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg cursor-pointer ${previewDevice === 'tablet' ? 'bg-white dark:bg-white/10 text-zinc-900 dark:text-white shadow-sm' : 'text-zinc-400 dark:text-zinc-500'}`}
                 >
                   <Tablet className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
+                  aria-label="Pré-visualizar em celular"
+                  aria-pressed={previewDevice === 'mobile'}
                   onClick={() => setPreviewDevice('mobile')}
                   className={`p-2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg cursor-pointer ${previewDevice === 'mobile' ? 'bg-white dark:bg-white/10 text-zinc-900 dark:text-white shadow-sm' : 'text-zinc-400 dark:text-zinc-500'}`}
                 >
@@ -442,7 +431,7 @@ function LandingPageEditorContent() {
                 <p className="text-xs text-zinc-400 font-sans leading-relaxed">
                   {subheadline || 'Seu subtítulo aparecerá neste local.'}
                 </p>
-                <button className="btn-gold w-full py-3 rounded-xl text-xs font-bold font-outfit uppercase">
+                <button type="button" className="btn-gold w-full py-3 rounded-xl text-xs font-bold font-outfit uppercase">
                   Agendar Agora
                 </button>
               </div>

@@ -8,6 +8,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('@playwright/test');
+const { allowLoopbackPort } = require('../scripts/test-network-guard.cjs');
 
 const VALID_WORDS = new Set([
   'abaixo', 'absolute', 'acabei', 'accent', 'acelere', 'acessar', 'acordo', 'activetab', 'addeventlistener', 'admin',
@@ -101,53 +102,23 @@ const VALID_WORDS = new Set([
     'identifica', 'enfrenta', 'acontece', 'dormindo', 'jogado', 'fora', 'retorno', 'perdidas', 'negociando', 'infinito', 'combinar', 'consulta', 'marcar', 'aparecem', 'dúvidas', 'tire', 'antes', 'diretas', 'comuns', 'difícil', 'configurar', 'técnico', 'perceber', 'gírias', 'áudios', 'recepcionista', 'híbrido', 'assumir', 'momento', 'pausa', 'digitar', 'multa', 'burocracia', 'substituir', 'repetitivo', 'libera', 'focar', 'próximo', 'fechando', 'depoimentos', 'dizem', 'nossos', 'souza', 'mendes', 'lima', 'estética', 'corretor', 'imóveis', 'salão', 'curitiba', 'belo', 'horizonte', 'paulo', 'procedimentos', 'subiu', 'rapidez', 'caíram', 'metade', 'conforme', 'rgpd', 'conhecimento', 'fidelidade', 'comerciais', 'escala', 'poupadas', 'multiplicador', 'sinta', 'precisão',
     'desmarcacoes', 'inteligentes', 'estrutura', 'personalizado', 'frequente', 'protegido', 'seguro',
     'juliana', 'brandao', 'paciente', 'solicitou', 'bioestimulador', '18h30', 'jardins', 'ultima', 'confirmados', 'perdiamos', 'pacientes', 'todo', 'estava', 'fechada', 'tecnicas', 'beatriz', 'fontana', 'instituto', 'dermatologia', 'mercado', 'padrao', 'demorar', 'significa', 'outra', 'imobiliaria', 'passar', 'corretores', '8m', 'vgv', 'castilho', 'associados', 'consultoria', 'via', 'reduziram', 'drasticamente', 'nossas', 'cirurgias', 'implantes', 'elogiam', 'madrugada', 'mariana', 'siqueira', 'prime', 'odontologia', 'batel',
-    'interativo', 'essencial', 'luxo', 'identificado', 'seja', 'vindo', 'deseja', 'toque', 'saber', 'protocolo',
+  'interativo', 'essencial', 'luxo', 'identificado', 'seja', 'vindo', 'deseja', 'toque', 'saber', 'protocolo',
+  // Evidence-bounded homepage vocabulary reviewed with the remediation copy.
+  'capacidades', 'evidencia', 'controle', 'verificaveis', 'organize', 'solicitacoes', 'transformar', 'sugestao',
+  'efeito', 'depende', 'politica', 'provedor', 'tratados', 'confiavel', 'acoes', 'limitadas', 'deterministica',
+  'separada', 'fronteira', 'propoe', 'valida', 'recebida', 'isolada', 'proposta', 'validada', 'schema',
+  'registrado', 'idempotencia', 'estado', 'avanca', 'somente', 'integracoes', 'alegados', 'local', 'fronteiras',
+  'explicitas', 'interface', 'descreve', 'organiza', 'so', 'podem', 'promovidos', 'runtime', 'propostas',
+  'tratar', 'autorizacao', 'data', 'duracao', 'conflito', 'solicitar', 'configurado', 'governados', 'mantem',
+  'derivada', 'quarentena', 'revisao', 'proveniencia', 'rollback', 'permanece', 'condicionado', 'canais',
+  'provedores', 'cadencias', 'dependem', 'scheduler', 'compativel', 'ainda', 'conformidade', 'juridica',
+  'exigem', 'externa', 'publicos', 'fonte', 'aprovada', 'nivel', 'desta', 'versao', 'testes', 'comportamento',
+  'codigo', 'fixtures', 'provam', 'producao', 'aderencia', 'contratual', 'pmf', 'apresentadas',
     '10s', '2h', '18h', '24h', '5s', '5x', '1h', '30s', '15m', '60s', '90s', '3s', '4s', '2s', '1s', '10x', '3x', '2x', 'crm', 'cac', 'mrr', 'arr', 'ltv', 'roas'
 ]);
 
 let serverProcess = null;
 let serverReady = false;
-
-// Helper to check if Next.js port is open and listening on TCP socket
-function isPortListening(port) {
-  return new Promise((resolve) => {
-    const socket = new net.Socket();
-    socket.setTimeout(1500);
-    socket.on('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.on('timeout', () => {
-      socket.destroy();
-      resolve(false);
-    });
-    socket.on('error', () => {
-      socket.destroy();
-      resolve(false);
-    });
-    socket.connect(port, '127.0.0.1');
-  });
-}
-
-function getProcessOnPort(port) {
-  return new Promise((resolve) => {
-    if (process.platform !== 'win32') return resolve(null);
-    exec(`netstat -ano | findstr :${port}`, (err, stdout) => {
-      if (err || !stdout) return resolve(null);
-      const lines = stdout.trim().split('\n');
-      for (const line of lines) {
-        if (line.includes('LISTENING')) {
-          const parts = line.trim().split(/\s+/);
-          const pid = parts[parts.length - 1];
-          if (pid && !isNaN(parseInt(pid, 10))) {
-            return resolve(parseInt(pid, 10));
-          }
-        }
-      }
-      resolve(null);
-    });
-  });
-}
 
 // Kill spawned processes cleanly
 function killServer(pid) {
@@ -196,46 +167,58 @@ async function isServerReady(port) {
 }
 
 async function run() {
-  let port = 3005;
-  let isReady = await isServerReady(3005);
-  if (!isReady) {
-    isReady = await isServerReady(3000);
-    if (isReady) port = 3000;
-  }
+  // Always own the audited runtime. Reusing an arbitrary process on a common
+  // development port can silently validate the wrong configuration; killing
+  // that process would also be an unsafe side effect of a test harness.
+  const port = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      const selectedPort = typeof address === 'object' && address ? address.port : null;
+      probe.close((error) => error ? reject(error) : resolve(selectedPort));
+    });
+  });
+  allowLoopbackPort(port);
 
-  // Ensure screenshots folder exists
-  const screenshotDir = path.join(__dirname, 'screenshots');
+  // Create an immutable, per-run evidence directory outside tracked baselines.
+  const auditRunId = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
+  const screenshotDir = path.join(__dirname, '..', 'artifacts', 'visual-audit', auditRunId);
   if (!fs.existsSync(screenshotDir)) {
     fs.mkdirSync(screenshotDir, { recursive: true });
   }
+  console.log(`Visual evidence directory: ${screenshotDir}`);
 
-  if (!isReady) {
-    console.log(`Server not detected or healthy on port ${port}. Preparing clean Next.js server...`);
-    const stalePid = await getProcessOnPort(port);
-    if (stalePid) {
-      console.log(`Killing stale process ${stalePid} on port ${port}...`);
-      await killServer(stalePid);
-      await new Promise(r => setTimeout(r, 1000));
-    }
-
-    // Clean any stale dev lock file
-    const logPath = path.join(__dirname, '..', '.next', 'dev', 'logs', 'next-development.log');
-    try {
-      if (fs.existsSync(logPath)) {
-        fs.unlinkSync(logPath);
-      }
-    } catch (e) {}
-
-    // Force mock credentials and 4GB memory allocation to prevent module initialization crashes
+  {
+    console.log(`Preparing isolated Next.js test server on port ${port}...`);
+    // Explicit isolated test runtime. Never inherit provider credentials or
+    // select mocks merely because real configuration is absent.
+    process.env.ZELO_TEST_MODE = 'true';
+    process.env.ZELO_NEXT_DIST_DIR = `.next-visual-audit-${process.pid}`;
+    process.env.NEXT_PUBLIC_ZELO_TEST_MODE = 'true';
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://placeholder-supabase-url.supabase.co';
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon-key';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service-role-key';
+    process.env.GEMINI_API_KEY = 'placeholder-gemini-key';
+    process.env.OPENROUTER_API_KEY = '';
+    process.env.MERCADOPAGO_ACCESS_TOKEN = '';
+    process.env.MERCADOPAGO_WEBHOOK_SECRET = 'visual-audit-test-only';
+    process.env.EVOLUTION_API_URL = '';
+    process.env.EVOLUTION_API_KEY = '';
+    process.env.META_ACCESS_TOKEN = '';
+    process.env.INSTAGRAM_ACCESS_TOKEN = '';
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = '';
+    process.env.GOOGLE_PRIVATE_KEY = '';
+    process.env.ADMIN_WHATSAPP_NUMBER = '';
     process.env.NODE_OPTIONS = '--max-old-space-size=4096';
 
-    serverProcess = spawn('npx', ['next', 'dev', '-H', '127.0.0.1', '-p', port.toString()], {
+    const nextBin = require.resolve('next/dist/bin/next');
+    serverProcess = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-H', '127.0.0.1', '-p', port.toString()], {
       cwd: path.join(__dirname, '..'),
       env: { ...process.env, PORT: port.toString(), NODE_OPTIONS: '--max-old-space-size=4096' },
-      shell: true,
+      shell: false,
       detached: process.platform !== 'win32',
+      windowsHide: true,
     });
 
     if (serverProcess.stdout) serverProcess.stdout.pipe(process.stdout);
@@ -258,26 +241,51 @@ async function run() {
       process.exit(1);
     }
     console.log('Next.js dev server is ready!');
-  } else {
-    console.log(`Using already running server on port ${port}`);
   }
 
   const browser = await chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox']
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      // Playwright appends <-loopback> after proxy.bypass when it launches
+      // Chromium. Reapply the exact dynamic-port rule afterwards so the
+      // browser can reach only the isolated Next server while every other
+      // destination still hits the deliberately dead proxy.
+      `--proxy-bypass-list=<-loopback>;127.0.0.1:${port}`,
+    ],
+    proxy: {
+      server: 'http://127.0.0.1:9',
+      bypass: `127.0.0.1:${port}`,
+    },
   });
 
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  page.setDefaultNavigationTimeout(90000);
+  const context = await browser.newContext({
+    extraHTTPHeaders: {
+      'x-zelo-test-user-id': 'mock-user-123',
+    },
+  });
   const url = `http://127.0.0.1:${port}`;
+  let hasErrors = false;
+  const browserErrors = [];
+  const openAuditPage = async () => {
+    const auditPage = await context.newPage();
+    auditPage.setDefaultNavigationTimeout(90000);
+    auditPage.on('pageerror', (error) => browserErrors.push(error.stack || error.message));
+    return auditPage;
+  };
+  let page = await openAuditPage();
 
   // Initial warmup compile
   try {
     console.log(`Warming up Next.js compiler on ${url}...`);
-    await page.goto(`${url}/`, { waitUntil: 'load', timeout: 90000 });
+    const warmupResponse = await page.goto(`${url}/`, { waitUntil: 'load', timeout: 90000 });
+    if (!warmupResponse || warmupResponse.status() >= 400) {
+      throw new Error(`warmup returned HTTP ${warmupResponse?.status() ?? 'no-response'}`);
+    }
   } catch (wErr) {
-    console.log('Warmup info:', wErr.message);
+    throw new Error(`Visual audit warmup failed: ${wErr.message}`);
   }
   
   const viewports = [
@@ -288,7 +296,7 @@ async function run() {
   const routes = [
     { name: 'homepage', path: '/' },
     { name: 'login', path: '/login' },
-    { name: 'experiencia', path: '/experiencia' },
+    // /experiencia is a redirect contract, covered by E2E rather than visual QA.
     { name: 'checkout', path: '/checkout?plan=intermediate' },
     { name: 'termos', path: '/termos' },
     { name: 'privacidade', path: '/privacidade' },
@@ -304,30 +312,26 @@ async function run() {
     { name: 'dashboard-settings', path: '/dashboard/settings?clientId=mock-client-123', requiresAuth: true }
   ];
 
-  let hasErrors = false;
   let isAuthenticated = false;
 
   async function loginAsDemo() {
     if (isAuthenticated) return;
     console.log('Authenticating demo session for dashboard routes...');
     try {
-      await page.goto(`${url}/login`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      // Seed the explicit mock session from a neutral public route. Doing this
+      // on /login races its authenticated redirect with the route under audit
+      // and can manufacture an unhandled navigation rejection.
+      const seedResponse = await page.goto(`${url}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      if (!seedResponse || seedResponse.status() >= 400) {
+        throw new Error(`session seed returned HTTP ${seedResponse?.status() ?? 'no-response'}`);
+      }
       await page.evaluate(() => {
         localStorage.setItem('zelo_mock_session', 'true');
         localStorage.setItem('zelo_mock_user', JSON.stringify({ id: 'mock-user-123', email: 'admin@zelo.ai' }));
         sessionStorage.setItem('zelo_mock_session', 'true');
       });
-      const emailInput = page.locator('[data-testid="login-email"], input[type="email"]');
-      if (await emailInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-        await emailInput.fill('admin@zelo.ai');
-        const passInput = page.locator('[data-testid="login-password"], input[type="password"]');
-        await passInput.fill('admin123');
-        const submitBtn = page.locator('[data-testid="login-submit"], button[type="submit"]');
-        await submitBtn.click();
-        await page.waitForURL(/\/dashboard/, { timeout: 10000 }).catch(() => {});
-      }
     } catch (e) {
-      console.warn('Demo login note:', e.message);
+      throw new Error(`Demo login failed: ${e.message}`);
     }
     isAuthenticated = true;
   }
@@ -335,6 +339,17 @@ async function run() {
   for (const viewport of viewports) {
     console.log(`\n--- Auditing viewport: ${viewport.name} (${viewport.width}x${viewport.height}) ---`);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const resetResponse = await page.goto(`${url}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    if (!resetResponse || resetResponse.status() >= 400) {
+      throw new Error(`viewport session reset returned HTTP ${resetResponse?.status() ?? 'no-response'}`);
+    }
+    await page.evaluate(() => {
+      localStorage.removeItem('zelo_mock_session');
+      localStorage.removeItem('zelo_mock_user');
+      sessionStorage.removeItem('zelo_mock_session');
+    });
+    await page.close();
+    page = await openAuditPage();
     isAuthenticated = false;
 
     for (const route of routes) {
@@ -345,16 +360,31 @@ async function run() {
       }
 
       try {
+        browserErrors.length = 0;
         // Navigate and load with resilient retry
+        let response;
         try {
-          await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+          response = await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
         } catch (navErr) {
           await new Promise((r) => setTimeout(r, 500));
-          await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+          response = await page.goto(`${url}${route.path}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        }
+        if (!response || response.status() >= 400) {
+          throw new Error(`route returned HTTP ${response?.status() ?? 'no-response'}`);
         }
         
         // Constraint: Wait for document web fonts to load to prevent visual mismatch
         await page.evaluate(() => document.fonts.ready).catch(() => {});
+        await page.waitForLoadState('networkidle', { timeout: 15000 });
+        if (route.name === 'dashboard') {
+          await page.waitForFunction(
+            () => !document.body.innerText.includes('Carregando Cockpit de Operações Zelo'),
+            { timeout: 15000 }
+          );
+        }
+        if (browserErrors.length > 0) {
+          throw new Error(`uncaught browser error: ${browserErrors[0]}`);
+        }
 
       // Disable CSS animations and transitions for stable visual calculations
       await page.addStyleTag({
@@ -398,8 +428,10 @@ async function run() {
       await page.evaluate(() => window.scrollTo(0, 0));
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      // Save screenshots inside tests/screenshots/
-      const screenshotPath = path.join(__dirname, 'screenshots', `${route.name}-${viewport.name}.png`);
+      // Save immutable per-run evidence outside the tracked screenshot set.
+      // This avoids OneDrive/AV locks and prevents a visual audit from
+      // overwriting a user's baseline while still printing exact artifact paths.
+      const screenshotPath = path.join(screenshotDir, `${route.name}-${viewport.name}.png`);
       await page.screenshot({ path: screenshotPath });
       console.log(`Captured screenshot: ${screenshotPath}`);
 
@@ -505,6 +537,30 @@ async function run() {
         hasErrors = true;
       }
 
+      const pageOverflow = await page.evaluate(() => {
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        if (overflow <= 4) return null;
+        const offenders = Array.from(document.querySelectorAll('body *'))
+          .filter((element) => {
+            const style = window.getComputedStyle(element);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.position === 'fixed') return false;
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && (rect.right > window.innerWidth + 4 || rect.left < -4);
+          })
+          .slice(0, 5)
+          .map((element) => {
+            const rect = element.getBoundingClientRect();
+            return `${element.tagName.toLowerCase()}.${String(element.className).split(' ').slice(0, 2).join('.')} (${Math.round(rect.left)}..${Math.round(rect.right)})`;
+          });
+        return { overflow: Math.round(overflow), offenders };
+      });
+
+      if (pageOverflow) {
+        console.error(`❌ [FAIL-PAGE-OVERFLOW] Route ${route.name} (${viewport.name}) exceeds viewport by ${pageOverflow.overflow}px:`);
+        pageOverflow.offenders.forEach((offender) => console.error(`   - ${offender}`));
+        hasErrors = true;
+      }
+
       // --- 3. Mobile Touch Target Padding (Mobile Viewport Only) ---
       if (viewport.name === 'mobile') {
         const targets = await page.evaluate(() => {
@@ -542,18 +598,25 @@ async function run() {
           hasErrors = true;
         }
       }
-    } catch (routeErr) {
-      console.warn(`[visual-audit] Warning on route ${route.name}:`, routeErr.message);
+      } catch (routeErr) {
+        console.warn(`[visual-audit] Warning on route ${route.name}:`, routeErr.message);
+        hasErrors = true;
+      } finally {
+        await page.close().catch(() => {});
+        page = await openAuditPage();
+      }
     }
   }
-}
 
   // --- 4. Audit Spelling and Typos (Run once on Desktop viewport text) ---
   console.log(`\n--- Auditing Page Text for Spelling & Typos ---`);
   
   // Re-viewport to desktop
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(url, { waitUntil: 'load' });
+  const copyResponse = await page.goto(url, { waitUntil: 'load' });
+  if (!copyResponse || copyResponse.status() >= 400) {
+    throw new Error(`copy audit returned HTTP ${copyResponse?.status() ?? 'no-response'}`);
+  }
   await page.evaluate(() => document.fonts.ready);
 
   const rawText = await page.evaluate(() => {

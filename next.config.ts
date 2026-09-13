@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
 
+const requestedTestDistDir = process.env.ZELO_TEST_MODE === 'true'
+  ? process.env.ZELO_NEXT_DIST_DIR
+  : undefined;
+
+if (requestedTestDistDir && !/^\.next-[a-z0-9-]+$/.test(requestedTestDistDir)) {
+  throw new Error('ZELO_NEXT_DIST_DIR must be a repository-local .next-* test directory.');
+}
+
 const nextConfig: NextConfig = {
+  distDir: requestedTestDistDir || '.next',
+  typescript: requestedTestDistDir
+    ? { tsconfigPath: 'tsconfig.next-test.json' }
+    : undefined,
   allowedDevOrigins: ['127.0.0.1', 'localhost', '127.0.0.1:3000', 'localhost:3000', '127.0.0.1:3005', 'localhost:3005'],
 
   // Security Headers (CSP, HSTS, X-Frame-Options, etc.)

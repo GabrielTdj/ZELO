@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "applicationState": "unknown",
+  "runnerOrder": "lexical-en",
+  "remoteObservation": {
+    "observedAt": "2026-09-08",
+    "projectName": "Zelo",
+    "environmentClassification": "unconfirmed",
+    "plan": "Free/NANO",
+    "region": "us-west-2",
+    "migrationLedger": "confirmed-empty-via-dashboard",
+    "schemaProvenance": "unreconciled-existing-schema",
+    "scheduledBackups": "unavailable-on-free-plan",
+    "preservationDecision": "preserve-existing-project-do-not-use-as-disposable-staging",
+    "dataObservation": {
+      "authUsersEstimated": 10,
+      "storageBuckets": 0,
+      "tableRows": {
+        "broadcast_campaigns": 0,
+        "calendar_events": 0,
+        "chat_sessions": 0,
+        "clients": 0,
+        "faq_base": 0,
+        "pix_transactions": 0,
+        "user_profiles": 1
+      },
+      "sensitiveValuesRecorded": false
+    },
+    "publicTables": [
+      "ad_budget_pacing_history",
+      "broadcast_campaigns",
+      "broadcast_items",
+      "calendar_events",
+      "chat_sessions",
+      "clients",
+      "failed_webhooks_dlq",
+      "faq_base",
+      "instagram_posts",
+      "landing_pages",
+      "pix_transactions",
+      "system_incidents",
+      "user_profiles"
+    ]
+  },
+  "supabaseCliVerification": {
+    "version": "2.117.0",
+    "controlledBaseline": {
+      "version": "20260908000000",
+      "name": "preserved_legacy_baseline",
+      "source": "manifest-files-in-runner-order",
+      "deploymentStatus": "disposable-candidate-only"
+    }
+  },
+  "snapshot": {
+    "name": "schema.sql",
+    "sha256": "DAA88A9BAB6E0C971E68688699A71F8E58690E263EDD092D5C2D8768AFC1B8C2",
+    "deploymentStatus": "not-a-migration"
+  },
+  "files": [
+    {
+      "name": "20260801_initial_schema_baseline.sql",
+      "sha256": "6A88747DD43A96B01EE5D55E475094D522EE2F17D818DAECB0D1829ACA6CCBE8"
+    },
+    {
+      "name": "20260807_growth_engine_schema.sql",
+      "sha256": "973B4FCBB653F4F48B4353D098FEF17EAB514C6C1077CEDC7D9CFDC52D583005"
+    },
+    {
+      "name": "20260808_fix_pacing_history_rls_and_indexes.sql",
+      "sha256": "07CF70F61439E7BCE8B83632EEBEC2401A427772F79E5DC771BA898A60B1B10B"
+    },
+    {
+      "name": "20260820_agent_action_and_memory_quarantine.sql",
+      "sha256": "CB15D62108C0EBA8C0AC8423F620D90F0478CAD802AAA9D574E3BAE2030DA281"
+    },
+    {
+      "name": "20260820_client_secret_column_privileges.sql",
+      "sha256": "7529A6709675B6319CACE3952582DE6CF5C9DF54A77DA91B470EF4378583832C"
+    },
+    {
+      "name": "20260820_outbound_delivery_integrity.sql",
+      "sha256": "107ED7881760560A70ACE2B40AFB53843EA477229BA68169A68277A9F8A84CEA"
+    },
+    {
+      "name": "20260820_payment_integrity_and_global_rls.sql",
+      "sha256": "954D90257B499E987A26865C39F0F69D3D27047D3A69D907FDF2B44CACC4AC8D"
+    },
+    {
+      "name": "20260820_privacy_request_integrity.sql",
+      "sha256": "6556EC447D5781B5CFBBAE26CF4F2A7FACCF6B52A7FF0823628C1AAE141C5267"
+    },
+    {
+      "name": "20260820_public_claim_review_gate.sql",
+      "sha256": "52069A152C29F69BA5466E8C093F8F3D373683C8B8CA77F245631D4020ADCA85"
+    },
+    {
+      "name": "20260820_z_remove_browser_admin_bypass.sql",
+      "sha256": "1696C0682A8A3E81EB88BBDABD1138246852C00F6B4454C58F644DD4C9378719"
+    },
+    {
+      "name": "20260820_zz_inbound_webhook_integrity.sql",
+      "sha256": "0E68C0553E4ECB0C271FF22B9CE2D9264021F781CD4EC18A324D303FC117C5E6"
+    },
+    {
+      "name": "agent_learnings_schema.sql",
+      "sha256": "9E80FFE20C041F536253304A9F57998ECB64BE33C51CA64E892F1AB0EC5BED52"
+    },
+    {
+      "name": "dlq_schema.sql",
+      "sha256": "29BD3AD73F212BD070187A875E0AE103F260F10D2E06CF1E8BF904B6071136DE"
+    },
+    {
+      "name": "zzzz_20260820_remove_browser_admin_bypass.sql",
+      "sha256": "DDC1EC65D81BFB98BE1103F05BAF2B6B20F81A5882D1D357147FF65762B854C9"
+    },
+    {
+      "name": "zzzzz_20260820_browser_privilege_hardening.sql",
+      "sha256": "1F101A434D52DD91514759C97BA9F42E1C39EB5A800B3AA76AB5055F5DDFCEEA"
+    }
+  ]
+}

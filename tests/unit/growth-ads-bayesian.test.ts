@@ -98,14 +98,12 @@ test.describe('Growth Ads Bayesian Regularization & Pacing Guardrails', () => {
   });
 
   test.describe('Task 4: AI Cost Circuit Breaker in ai-agent.ts', () => {
-    test('identifies when client daily cost exceeds R$ 2.50 threshold', async () => {
-      // For mock-client-123 without override, getClientDailyAiCost returns baseline calculation
+    test('does not fabricate cost when measured usage logs are absent', async () => {
       const isExceeded = await isClientCostCircuitBreakerActive('mock-client-123');
-      expect(typeof isExceeded).toBe('boolean');
+      expect(isExceeded).toBe(false);
 
       const cost = await getClientDailyAiCost('mock-client-123');
-      expect(typeof cost).toBe('number');
-      expect(cost).toBeGreaterThanOrEqual(0);
+      expect(cost).toBeNull();
     });
   });
 

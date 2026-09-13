@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { 
   Lock, 
   Mail, 
@@ -78,6 +78,40 @@ export default function LoginPage() {
   }, []);
 
   const dict = getDictionary(locale);
+  const signupCopy = locale.startsWith('en') ? {
+    badge: 'Guided workspace setup',
+    title: 'Create an isolated workspace',
+    subtitle: 'Connectors and provider effects remain unavailable until configuration, tenant policy, and provider confirmation are valid.',
+    item1Title: 'Controlled conversations',
+    item1Body: 'Model output is a proposal and does not authorize an external action.',
+    item2Title: 'Booking under policy',
+    item2Body: 'Tenant, time, conflict, confirmation, and idempotency are checked before a provider request.',
+    item3Title: 'Evidence-aware records',
+    item3Body: 'Simulated, delivered, and failed states remain distinct.',
+    footer: 'Plans, prices, SLA, and commercial outcomes remain pending approved evidence.',
+  } : locale.startsWith('es') ? {
+    badge: 'Configuración guiada del entorno',
+    title: 'Crea un entorno aislado',
+    subtitle: 'Los conectores y efectos del proveedor permanecen inactivos hasta validar configuración, tenant, políticas y confirmación.',
+    item1Title: 'Conversaciones controladas',
+    item1Body: 'La salida del modelo es una propuesta y no autoriza una acción externa.',
+    item2Title: 'Agenda bajo políticas',
+    item2Body: 'Se validan tenant, fecha, conflicto, confirmación e idempotencia antes de solicitar un efecto.',
+    item3Title: 'Registros con evidencia',
+    item3Body: 'Los estados simulado, entregado y fallido permanecen separados.',
+    footer: 'Planes, precios, SLA y resultados comerciales esperan evidencia aprobada.',
+  } : {
+    badge: 'Configuração guiada do ambiente',
+    title: 'Crie um ambiente isolado',
+    subtitle: 'Conectores e efeitos de provedor permanecem indisponíveis até configuração, tenant, políticas e confirmação válidos.',
+    item1Title: 'Conversas controladas',
+    item1Body: 'A saída do modelo é uma proposta e não autoriza uma ação externa.',
+    item2Title: 'Agenda sob política',
+    item2Body: 'Tenant, data, conflito, confirmação e idempotência são validados antes de solicitar um efeito.',
+    item3Title: 'Registros com evidência',
+    item3Body: 'Estados simulado, entregue e falho permanecem separados.',
+    footer: 'Planos, preços, SLA e resultados comerciais aguardam evidência aprovada.',
+  };
 
   useEffect(() => {
     const handleUrlParams = async () => {
@@ -370,7 +404,7 @@ export default function LoginPage() {
 
             <div className="inline-flex items-center justify-center gap-2 w-full px-3 py-1.5 rounded-full bg-emerald-500/5 border border-emerald-500/15 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{locale.startsWith('es') ? 'Sesión Cifrada y Segura' : locale.startsWith('en') ? 'End-to-End Encrypted Session' : 'Ambiente Criptografado & Sessão Segura'}</span>
+              <span>{locale.startsWith('es') ? 'Acceso protegido por autenticación' : locale.startsWith('en') ? 'Access protected by authentication' : 'Acesso protegido por autenticação'}</span>
             </div>
 
             {successMsg && (
@@ -390,7 +424,7 @@ export default function LoginPage() {
             {/* Social Authentication Multi-Provider */}
             {renderSocialButtons()}
 
-            <form onSubmit={handleLogin} action="javascript:void(0);" className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label htmlFor="login-email-input" className="text-[11px] font-mono text-[var(--fg-secondary)] uppercase block mb-1.5 font-bold">
                   {locale.startsWith('es') ? 'Correo Corporativo' : locale.startsWith('en') ? 'Corporate Email' : 'E-mail Corporativo'}
@@ -464,15 +498,15 @@ export default function LoginPage() {
               <div className="md:col-span-6 space-y-6 text-left border-b md:border-b-0 md:border-r border-[var(--border-color)] pb-6 md:pb-0 md:pr-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-mono font-bold">
                   <Rocket className="w-3.5 h-3.5" />
-                  <span>{locale.startsWith('es') ? 'Listo en menos de 5 minutos' : locale.startsWith('en') ? 'Ready in under 5 minutes' : 'Cadastre sua Empresa em 2 Minutos'}</span>
+                  <span>{signupCopy.badge}</span>
                 </div>
 
                 <div className="space-y-2">
                   <h1 className="text-3xl font-extrabold font-display text-[var(--fg-primary)] tracking-tight">
-                    {dict.plans.title}
+                    {signupCopy.title}
                   </h1>
                   <p className="text-xs text-[var(--fg-secondary)] font-sans leading-relaxed">
-                    {dict.hero.subtitle}
+                    {signupCopy.subtitle}
                   </p>
                 </div>
 
@@ -482,8 +516,8 @@ export default function LoginPage() {
                       <Zap className="w-4 h-4" />
                     </div>
                     <div>
-                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{dict.hero.bullet1}</strong>
-                      <span className="text-[var(--fg-secondary)] text-[11px]">{dict.solutions.card1Desc}</span>
+                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{signupCopy.item1Title}</strong>
+                      <span className="text-[var(--fg-secondary)] text-[11px]">{signupCopy.item1Body}</span>
                     </div>
                   </div>
 
@@ -492,8 +526,8 @@ export default function LoginPage() {
                       <Calendar className="w-4 h-4" />
                     </div>
                     <div>
-                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{dict.hero.bullet3}</strong>
-                      <span className="text-[var(--fg-secondary)] text-[11px]">{dict.comparison.zelo4Desc || 'Sincronização com Google Calendar'}</span>
+                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{signupCopy.item2Title}</strong>
+                      <span className="text-[var(--fg-secondary)] text-[11px]">{signupCopy.item2Body}</span>
                     </div>
                   </div>
 
@@ -502,15 +536,15 @@ export default function LoginPage() {
                       <Sparkles className="w-4 h-4" />
                     </div>
                     <div>
-                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{dict.hero.bullet4}</strong>
-                      <span className="text-[var(--fg-secondary)] text-[11px]">{dict.bento.card4Title}</span>
+                      <strong className="block text-[var(--fg-primary)] font-display text-sm">{signupCopy.item3Title}</strong>
+                      <span className="text-[var(--fg-secondary)] text-[11px]">{signupCopy.item3Body}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="p-3 rounded-xl bg-zinc-500/5 border border-[var(--border-color)] flex items-center gap-2 text-[11px] font-mono text-[var(--fg-secondary)]">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>{dict.plans.badge}</span>
+                  <span>{signupCopy.footer}</span>
                 </div>
               </div>
 
@@ -535,7 +569,7 @@ export default function LoginPage() {
                 {/* Social Authentication Multi-Provider */}
                 {renderSocialButtons()}
 
-                <form onSubmit={handleLogin} action="javascript:void(0);" className="space-y-4 text-left">
+                <form onSubmit={handleLogin} className="space-y-4 text-left">
                   <div>
                     <label htmlFor="signup-email-input" className="text-[11px] font-mono text-[var(--fg-secondary)] uppercase block mb-1.5 font-bold">
                       {locale.startsWith('es') ? 'Correo Corporativo' : locale.startsWith('en') ? 'Corporate Email' : 'E-mail Corporativo'}

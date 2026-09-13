@@ -1,8 +1,9 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { sanitizePromptInput, sanitizeObjectForPrompt } from './security';
 import { notifyAdmin } from './admin-notifier';
-import { getPaymentProvider, PaymentChargeResponse } from './payment/payment-provider';
-import { supabaseAdmin } from './supabase';
+import { supabaseAdmin } from './supabase-admin';
+import { parseChatAgentModelOutput } from './agent-action-policy';
+import { isExplicitTestMode } from './runtime-mode';
 
 const geminiApiKey = process.env.GEMINI_API_KEY || 'placeholder-gemini-key';
 const genAI = new GoogleGenerativeAI(geminiApiKey);
@@ -40,7 +41,6 @@ export interface ChatAgentResult {
   newState: ChatState;
   action?: 'create_booking' | 'reschedule_booking' | 'escalate' | 'generate_pix';
   booking?: { start: string; end: string; attendeeEmail?: string };
-  pixInfo?: PaymentChargeResponse;
   scoreLabel?: 'frio' | 'morno' | 'quente';
   leadProfileSummary?: LeadProfileSummary;
   quickReplies?: string[];
@@ -129,12 +129,11 @@ export interface CallAiOptions {
 }
 
 /**
- * AI Cost Circuit Breaker Safeguard:
- * Measures daily AI consumption per client. If consumption >= R$ 2,50/day,
- * temporarily downgrades modeling to `gemini-2.5-flash-lite`.
+ * AI Cost Circuit Breaker Safeguard. It activates only when both measured
+ * usage logs and an explicitly approved positive daily limit are available.
  */
-export async function getClientDailyAiCost(clientId: string): Promise<number> {
-  if (!clientId) return 0;
+export async function getClientDailyAiCost(clientId: string): Promise<number | null> {
+  if (!clientId) return null;
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
@@ -147,48 +146,24 @@ export async function getClientDailyAiCost(clientId: string): Promise<number> {
       .gte('created_at', todayStart.toISOString());
 
     if (usageLogs && usageLogs.length > 0) {
-      return usageLogs.reduce((acc: number, item: { cost_amount?: number | string | null }) => acc + (Number(item.cost_amount) || 0), 0);
-    }
-
-    // 2. Check clients table stored daily_ai_cost or metadata
-    const { data: client } = await supabaseAdmin
-      .from('clients')
-      .select('daily_ai_cost, metadata')
-      .eq('id', clientId)
-      .maybeSingle();
-
-    if (client?.daily_ai_cost !== undefined && client.daily_ai_cost !== null) {
-      return Number(client.daily_ai_cost);
-    }
-
-    if (client?.metadata?.daily_ai_cost !== undefined && client.metadata.daily_ai_cost !== null) {
-      return Number(client.metadata.daily_ai_cost);
-    }
-
-    // 3. Fallback estimation from today's chat interactions
-    const { data: sessions } = await supabaseAdmin
-      .from('chat_sessions')
-      .select('history, updated_at')
-      .eq('client_id', clientId)
-      .gte('updated_at', todayStart.toISOString());
-
-    if (sessions && sessions.length > 0) {
-      let totalMsgs = 0;
-      for (const s of sessions) {
-        totalMsgs += (s.history || []).length;
-      }
-      return Math.round(totalMsgs * 0.05 * 100) / 100;
+      const measuredCosts = usageLogs
+        .map((item: { cost_amount?: number | string | null }) => Number(item.cost_amount))
+        .filter((cost: number) => Number.isFinite(cost) && cost >= 0);
+      if (measuredCosts.length !== usageLogs.length) return null;
+      return measuredCosts.reduce((total: number, cost: number) => total + cost, 0);
     }
   } catch (err) {
     console.warn('[AI Cost Circuit Breaker] Error querying daily AI cost:', err);
   }
 
-  return 0;
+  return null;
 }
 
 export async function isClientCostCircuitBreakerActive(clientId: string): Promise<boolean> {
   const dailyCost = await getClientDailyAiCost(clientId);
-  return dailyCost >= 2.50; // Threshold R$ 2,50/day
+  const configuredLimit = Number(process.env.AI_DAILY_COST_LIMIT);
+  if (!Number.isFinite(configuredLimit) || configuredLimit <= 0) return false;
+  return dailyCost !== null && dailyCost >= configuredLimit;
 }
 
 /**
@@ -249,12 +224,12 @@ export async function callOpenRouterOrGemini(options: CallAiOptions): Promise<st
     return null;
   }
 
-  // Circuit Breaker Model Downgrade Check (Cost > R$ 2.50/day -> gemini-2.5-flash-lite)
+  // Circuit breaker downgrade based only on measured cost and an approved configured limit.
   const effectiveOptions = { ...options };
   if (options.clientId) {
     const isCostExceeded = await isClientCostCircuitBreakerActive(options.clientId);
     if (isCostExceeded || options.forceFlashLite) {
-      console.warn(`[AI Cost Circuit Breaker] Daily cost for client "${options.clientId}" >= R$ 2,50. Downgrading model to gemini-2.5-flash-lite.`);
+      console.warn(`[AI Cost Circuit Breaker] Configured daily limit reached for client "${options.clientId}". Downgrading model.`);
       effectiveOptions.model = 'google/gemini-2.5-flash-lite';
       effectiveOptions.fallbackGeminiModel = 'gemini-2.5-flash-lite';
     }
@@ -364,9 +339,9 @@ export async function generatePost(
   },
   postType: 'carousel' | 'video_script' = 'carousel'
 ) {
-  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
-    console.warn('Warning: Neither OPENROUTER_API_KEY nor GEMINI_API_KEY is set. Returning mock post.');
-    return getMockPost(client.locale);
+  if (!isRealAiConfigured()) {
+    if (isExplicitTestMode(process.env)) return { ...getMockPost(client.locale), simulation_status: 'simulated' };
+    throw new Error('Provedor de IA real não configurado para geração de conteúdo.');
   }
 
   // V-06: Sanitize brand data before LLM prompt interpolation (Prompt Injection Defense)
@@ -487,17 +462,21 @@ Você DEVE retornar estritamente um objeto JSON com o seguinte formato:
       responseFormatJson: true,
     });
 
-    if (!rawText) return getMockPost(client.locale);
+    if (!rawText) {
+      if (isExplicitTestMode(process.env)) return { ...getMockPost(client.locale), simulation_status: 'simulated' };
+      throw new Error('Provedor de IA não retornou conteúdo.');
+    }
     return cleanAndParseJson(rawText);
   } catch (error) {
     console.error('Error generating post copy with AI:', error);
-    return getMockPost(client.locale);
+    if (isExplicitTestMode(process.env)) return { ...getMockPost(client.locale), simulation_status: 'simulated' };
+    throw error;
   }
 }
 
 /**
  * 1.1 PIPELINE DE GERAÇÃO DE ANÚNCIOS (PAID ADS COPYWRITING)
- * Generates 3 high-converting Meta Ads & Google Ads copy variations with visual creative styling.
+ * Generates ad-copy drafts for human review with visual creative styling.
  */
 export async function generateAdsCopy(
   client: {
@@ -510,9 +489,9 @@ export async function generateAdsCopy(
   },
   campaignObjective: string = 'Agendamentos via WhatsApp'
 ) {
-  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
-    console.warn('Warning: Neither OPENROUTER_API_KEY nor GEMINI_API_KEY is set. Returning mock ads copy.');
-    return getMockAdsCopy(client.name, client.locale);
+  if (!isRealAiConfigured()) {
+    if (isExplicitTestMode(process.env)) return { ...getMockAdsCopy(client.name, client.locale), simulation_status: 'simulated' };
+    throw new Error('Provedor de IA real não configurado para geração de anúncios.');
   }
 
   // V-06: Sanitize brand data before LLM prompt interpolation (Prompt Injection Defense)
@@ -549,12 +528,14 @@ Visual Identity & Tone: ${JSON.stringify(sanitizeObjectForPrompt(client.brand_id
 Accumulated Feedback Rules:
 ${feedbackRulesStr}
 
-Generate exactly 3 high-converting ad copy variations designed to drive immediate WhatsApp bookings or traffic to the landing page.
+Generate exactly 3 ad copy drafts for human review, with a clear next step on WhatsApp or the landing page.
 Recommended Colors: ${JSON.stringify(colors)}
+
+Do not invent testimonials, ratings, prices, savings, response times, guarantees, scarcity, or commercial results. Use only facts supplied in the brand data and phrase uncertain benefits as proposals that require human review.
 
 Variations must follow these strategic angles:
 1. Variation 1: Direct Hook + Core Pain Point & Direct Solution.
-2. Variation 2: Social Proof + Urgency/Scarcity.
+2. Variation 2: Explain the process and the next action without social proof or artificial scarcity.
 3. Variation 3: Transformational Storytelling + Exclusive Benefits.
 
 You MUST strictly return a JSON object with this format:
@@ -596,9 +577,11 @@ ${feedbackRulesStr}
 Genera exactamente 3 variaciones de anuncios de alta conversión enfocadas en generar citas/consultas inmediatas en WhatsApp o tráfico a la página de destino.
 Colores recomendados: ${JSON.stringify(colors)}
 
+No inventes testimonios, calificaciones, precios, ahorros, tiempos de respuesta, garantías, escasez ni resultados comerciales. Usa solo hechos presentes en los datos de marca y deja todo beneficio incierto sujeto a revisión humana.
+
 Las variaciones deben seguir los siguientes ángulos estratégicos:
 1. Variación 1: Gancho Directo + Solución al Problema Principal.
-2. Variación 2: Prueba Social + Urgencia/Escasez.
+2. Variación 2: Explicación del proceso y de la próxima acción, sin prueba social ni escasez artificial.
 3. Variación 3: Storytelling Transformacional + Beneficios Exclusivos.
 
 Debes devolver strictly un objeto JSON con el formato:
@@ -637,17 +620,15 @@ Identidade Visual e Tom: ${JSON.stringify(sanitizeObjectForPrompt(client.brand_i
 Regras de Feedback Acumuladas:
 ${feedbackRulesStr}
 
-Gere exatamente 3 variações de anúncios de alta conversão focadas em gerar agendamentos imediatos no WhatsApp ou tráfego qualificado para a Landing Page.
+Gere exatamente 3 variações de rascunhos de anúncio para revisão humana, focadas em conversa no WhatsApp ou visita à Landing Page.
 Cores recomendadas: ${JSON.stringify(colors)}
 
-As variações devem incorporar obrigatoriamente:
-- Posicionamento de Marca: "De Clique a Cliente no Calendário"
-- ROI Comparativo: Zelo (R$ 399/mês) vs Agência Tradicional (R$ 3.500+/mês)
+Não invente depoimentos, notas, preços, economia, tempo de resposta, garantias, escassez ou resultados comerciais. Use apenas fatos presentes nos dados da marca e sinalize qualquer benefício incerto como hipótese para revisão humana.
 
 As variações devem seguir os seguintes ângulos estratégicos:
-1. Variação 1: Gancho Direto "De Clique a Cliente no Calendário" + Solução em 5s.
-2. Variação 2: Prova Social + Comparativo de ROI (Zelo R$399 vs Agência R$3.500+).
-3. Variação 3: Storytelling Transformacional + Benefícios Exclusivos de Automação 24/7.
+1. Variação 1: Dor descrita nos dados + próxima ação clara.
+2. Variação 2: Explicação do processo, sem prova social fabricada.
+3. Variação 3: Narrativa baseada apenas nos diferenciais fornecidos pela empresa.
 
 Você DEVE retornar estritamente um objeto JSON com o formato:
 {
@@ -687,11 +668,15 @@ Você DEVE retornar estritamente um objeto JSON com o formato:
       responseFormatJson: true,
     });
 
-    if (!rawText) return getMockAdsCopy(client.name, client.locale);
+    if (!rawText) {
+      if (isExplicitTestMode(process.env)) return { ...getMockAdsCopy(client.name, client.locale), simulation_status: 'simulated' };
+      throw new Error('Provedor de IA não retornou rascunhos de anúncio.');
+    }
     return cleanAndParseJson(rawText);
   } catch (error) {
     console.error('Error generating ads copy with AI:', error);
-    return getMockAdsCopy(client.name, client.locale);
+    if (isExplicitTestMode(process.env)) return { ...getMockAdsCopy(client.name, client.locale), simulation_status: 'simulated' };
+    throw error;
   }
 }
 
@@ -708,8 +693,9 @@ export async function reviewPost(
     locale?: string;
   }
 ): Promise<{ score: number; feedback: string }> {
-  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
-    return { score: 85, feedback: 'Revisão simulada bem-sucedida (API Key ausente).' };
+  if (!isRealAiConfigured()) {
+    if (isExplicitTestMode(process.env)) return { score: 0, feedback: 'Revisão simulada: requer revisão humana.' };
+    throw new Error('Provedor de IA real não configurado para revisão de conteúdo.');
   }
 
   const lang = getLanguageCategory(client.locale);
@@ -870,8 +856,8 @@ export async function extractBrandRuleFromDiff(
   edited: Record<string, unknown>,
   clientName: string
 ): Promise<string | null> {
-  if (process.env.REAL_AI !== 'true' || (!process.env.OPENROUTER_API_KEY && (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.includes('placeholder')))) {
-    return "Regra extraída: Evitar termos informais e focar nos benefícios reais.";
+  if (!isRealAiConfigured()) {
+    return null;
   }
 
   const prompt = `
@@ -977,13 +963,15 @@ Retorne estritamente o objeto JSON editado.
       responseFormatJson: true,
     });
 
-    return cleanAndParseJson(rawText || '');
+    if (!rawText) {
+      if (isExplicitTestMode(process.env)) return { ...currentDraft, simulation_status: 'simulated' };
+      throw new Error('Provedor de IA não retornou edição do rascunho.');
+    }
+    return cleanAndParseJson(rawText);
   } catch (error) {
     console.error('Error editing post draft with AI:', error);
-    return {
-      ...currentDraft,
-      caption: `${currentDraft.caption}\n\n[Editado: ${instruction}]`
-    };
+    if (isExplicitTestMode(process.env)) return { ...currentDraft, simulation_status: 'simulated' };
+    throw error;
   }
 }
 
@@ -1000,7 +988,6 @@ export async function runChatAgent(
     currency_symbol?: string | null;
     timezone?: string | null;
     payment_gateway?: 'mercadopago' | 'asaas' | 'none' | string | null;
-    gateway_api_key?: string | null;
     pix_expiration_minutes?: number | null;
   },
   chatHistory: ChatMessage[],
@@ -1011,7 +998,8 @@ export async function runChatAgent(
 ): Promise<ChatAgentResult> {
   const safeMessageText = sanitizePromptInput(messageText);
   const currencySymbol = client.currency_symbol || 'R$';
-  const timezone = client.timezone || 'America/Sao_Paulo';
+  const timezone = client.timezone || (isExplicitTestMode(process.env) ? 'America/Sao_Paulo' : null);
+  if (!timezone) throw new Error('Timezone do tenant não configurado.');
 
   // Slice last 14 messages for optimal multi-message WhatsApp safety & token economy
   const safeChatHistory = chatHistory.slice(-14).map((h) => ({
@@ -1027,7 +1015,7 @@ export async function runChatAgent(
 
   if (isPlainOptOut) {
     return {
-      reply: 'Seus dados foram removidos da nossa lista de contatos conforme a LGPD. Você não receberá mais mensagens automáticas.',
+      reply: 'Registramos seu pedido para interromper mensagens automáticas. Solicitações de acesso ou eliminação de dados seguem o canal de privacidade da empresa.',
       newState: {
         ...chatState,
         status: 'opted_out',
@@ -1037,6 +1025,7 @@ export async function runChatAgent(
   }
 
   if (!isRealAiConfigured()) {
+    if (!isExplicitTestMode(process.env)) throw new Error('Provedor de IA real não configurado para atendimento.');
     const mockRes = runMockChatAgent(client as any, chatState, safeMessageText, faqList);
     triggerAdminNotificationIfNeeded(client, chatState, mockRes);
     return mockRes;
@@ -1101,7 +1090,7 @@ Instructions:
    b) Direct binary/choice selection requested by the lead (e.g. ["In-Person", "Online"]).
    c) Booking confirmation or change choice (e.g. ["Confirm", "Change Slot"]).
    In all other open conversations, omit "quickReplies" completely and speak naturally.
-8. MAXIMUM AUTONOMOUS CLOSURE: Your goal is to guide the lead and close bookings or transactions autonomously. Escalate to human ("escalated") ONLY when the lead explicitly requests a human or asks something not covered in the Knowledge Base.
+8. SAFE PROPOSAL BOUNDARY: Guide the lead, but treat every action as a proposal. Runtime policy independently validates tenant, confirmation, time and idempotency before a booking effect. Payment requests must be escalated for a human-controlled catalog and confirmation; never claim that payment or booking succeeded from this JSON alone.
 
 Strict JSON return schema:
 {
@@ -1246,7 +1235,7 @@ Instruções de UX e Agendamento:
    📩 **Convite Enviado:** Enviamos um convite para o e-mail *[e-mail do lead]*. Basta aceitar na sua caixa de entrada para sincronizar com sua agenda (Google/Apple Calendar).
 
    *(Caso o lead tenha recusado informar o e-mail, mantenha a reserva com a linha: 📩 **Convite Enviado:** Não enviado por e-mail a pedido. Enviaremos lembretes diretamente por este WhatsApp.)*
-6. Se o lead pedir para comprar, pagar via PIX ou solicitar cobrança/chave PIX, mude a action para "generate_pix" e informe os detalhes da cobrança.
+6. Se o lead pedir para comprar, pagar via PIX ou solicitar cobrança/chave PIX, use "generate_pix" somente como proposta de encaminhamento. Não invente valor, chave, QR code ou confirmação; informe que a cobrança exige catálogo, valor e confirmação humana validados fora do modelo.
 7. Se pedir atendente humano, mude para "escalated".
 8. CONFIRMAÇÃO DE PRESENÇA: Se o cliente estiver respondendo a um lembrete ou confirmando sua presença ("confirmar", "confirmar presença", "vou comparecer"), agradeça cordialmente, confirme o horário e envie as orientações de chegada.
 9. REAGENDAMENTO AUTÔNOMO: Se o lead já tiver agendamento ou pedir para remarcar / trocar horário ("remarcar", "reagendar", "mudar horário", "mudar data"), ofereça os novos horários e mude a action para "reschedule_booking". Nunca cancele a vaga anterior antes de apresentar as novas opções.
@@ -1259,7 +1248,7 @@ Instruções de UX e Agendamento:
     b) Em perguntas de escolha direta ou binária (ex: ["Presencial", "Online"]).
     c) Na confirmação final, alteração ou cancelamento de agendamento (ex: ["Confirmar", "Reagendar", "Cancelar"]).
     Em todos os outros momentos da conversa, omita "quickReplies" (ou envie vazio) e converse em texto 100% humanizado, natural e empático.
-13. MÁXIMA RESOLUÇÃO AUTÔNOMA DE VENDAS (90-95%+): Seu objetivo principal é conduzir o lead e fechar o atendimento/agendamento de ponta a ponta (tirando dúvidas da FAQ, confirmando horários no Google Calendar e gerando PIX). Mude para "escalated" SOMENTE se o cliente pedir explicitamente ou se fizer uma pergunta específica não documentada na Base de Conhecimento.
+13. FRONTEIRA SEGURA DE PROPOSTA: Seu objetivo é orientar o lead e propor o próximo passo. O runtime valida de forma independente tenant, confirmação, horários, conflitos e idempotência antes de qualquer reserva. PIX/cobrança sempre exige revisão humana e dados de catálogo validados. Nunca declare que uma ação ocorreu apenas porque foi incluída neste JSON.
 
 Esquema JSON estrito:
 {
@@ -1322,56 +1311,16 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
     });
 
     if (!rawText) {
-      const fallbackRes = runMockChatAgent(client as any, chatState, messageText, faqList);
-      triggerAdminNotificationIfNeeded(client, chatState, fallbackRes);
-      return fallbackRes;
-    }
-
-    const data = cleanAndParseJson(rawText);
-
-    let pixInfo: PaymentChargeResponse | undefined = undefined;
-    let finalReply = data.reply;
-
-    if (data.action === 'generate_pix' || data.action === 'generatePixCharge') {
-      try {
-        const gateway = client.payment_gateway || 'mercadopago';
-        const apiKey = client.gateway_api_key || (gateway === 'asaas' ? 'TEST-ASAAS-KEY' : 'TEST-MERCADOPAGO-KEY');
-        const provider = getPaymentProvider(gateway);
-        const amount = Number(data.pixRequest?.amount) || 200;
-        const description = data.pixRequest?.description || `Serviço ${client.name}`;
-
-        pixInfo = await provider.createPixCharge(
-          {
-            customerName: data.collectedDetails?.leadName || chatState.leadName || 'Cliente',
-            phone: chatState.leadPhone || '',
-            amount,
-            description,
-            expirationMinutes: client.pix_expiration_minutes || 30,
-          },
-          apiKey
-        );
-
-        if (client.id) {
-          await supabaseAdmin.from('pix_transactions').insert({
-            client_id: client.id,
-            lead_phone: chatState.leadPhone || 'desconhecido',
-            payment_id: pixInfo.paymentId,
-            gateway,
-            amount,
-            description,
-            status: 'pending',
-            pix_copia_e_cola: pixInfo.pixCopiaECola,
-            qr_code_base64: pixInfo.qrCodeBase64 || null,
-            expires_at: pixInfo.expiresAt,
-          });
-        }
-
-        finalReply = `${data.reply}\n\n💲 *PIX Copia e Cola Gerado:*\n\`\`\`\n${pixInfo.pixCopiaECola}\n\`\`\`\n\n📌 *Instruções:* Copie o código acima e cole no aplicativo do seu banco. A aprovação é automática assim que o pagamento for concluído.`;
-      } catch (pixErr) {
-        console.error('Error generating PIX charge in runChatAgent:', pixErr);
-        finalReply = `${data.reply}\n\n⚠️ Não foi possível gerar o código PIX no momento. Por favor, tente novamente em instantes.`;
+      if (isExplicitTestMode(process.env)) {
+        const fallbackRes = runMockChatAgent(client as any, chatState, messageText, faqList);
+        triggerAdminNotificationIfNeeded(client, chatState, fallbackRes);
+        return fallbackRes;
       }
+      throw new Error('Provedor de IA não retornou uma resposta de chat.');
     }
+
+    const data = parseChatAgentModelOutput(cleanAndParseJson(rawText), chatState.status);
+    const finalReply = data.reply;
 
     const scoreLabel: 'frio' | 'morno' | 'quente' =
       data.scoreLabel === 'quente' || data.scoreLabel === 'frio' || data.scoreLabel === 'morno'
@@ -1409,7 +1358,6 @@ ${safeChatHistory.map((h) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.
         end: data.booking.end,
         attendeeEmail: data.collectedDetails?.attendeeEmail || chatState.attendeeEmail,
       } : undefined,
-      pixInfo,
       scoreLabel,
       leadProfileSummary,
       quickReplies: parsedQuickReplies?.length ? parsedQuickReplies : undefined,
@@ -1643,19 +1591,10 @@ function runMockChatAgent(
   }
 
   if (text.includes('pix') || text.includes('pagar') || text.includes('comprar') || text.includes('cobrança') || text.includes('chave pix')) {
-    const mockAmount = 200;
-    const expiresAt = new Date(Date.now() + 30 * 60000).toISOString();
-    const pixCopiaECola = `00020126580014BR.GOV.BCB.PIX0136mp-mock-${Date.now()}5204000053039865405200.005802BR5913Zelo AI6009SAO PAULO62070503***6304ABCD`;
     return {
-      reply: `Perfeito! Aqui está o seu código PIX para o pagamento de ${currencySymbol} ${mockAmount},00:\n\n💲 *PIX Copia e Cola:*\n\`\`\`\n${pixCopiaECola}\n\`\`\`\n\n📌 *Instruções:* Copie o código acima e cole na opção "PIX Copia e Cola" do seu banco. A aprovação é automática assim que concluído!`,
-      newState: { ...chatState, status: 'completed' },
-      action: 'generate_pix',
-      pixInfo: {
-        paymentId: `mock-pix-${Date.now()}`,
-        pixCopiaECola,
-        qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        expiresAt,
-      },
+      reply: `Posso encaminhar seu pedido de pagamento, mas o valor e o item precisam ser confirmados antes de gerar uma cobrança em ${currencySymbol}. Vou chamar um atendente para concluir com segurança.`,
+      newState: { ...chatState, status: 'escalated' },
+      action: 'escalate',
     };
   }
 
@@ -1857,25 +1796,25 @@ export function getMockAdsCopy(clientName: string, locale?: string) {
           id: 'var_1',
           angle: 'Direct Hook & Solution',
           metaCopy: {
-            hook: `🚀 Tired of waiting for customer support at ${clientName}?`,
-            body: `Discover our exclusive fast scheduling service. Book your session today with zero hassle.`,
-            cta: `👇 Click below and chat with our team on WhatsApp now!`
+            hook: `Learn how ${clientName} handles new requests.`,
+            body: `Ask the team about services, availability, and the next step.`,
+            cta: `Talk to the team on WhatsApp.`
           },
           googleCopy: {
             headlines: [
               `${clientName} | Easy Booking`,
-              `Fast WhatsApp Support`,
-              `Reserve Your Slot Today`
+              `Talk to the Team`,
+              `Check Available Options`
             ],
             descriptions: [
-              `Book your appointment with ${clientName} in under 2 minutes on WhatsApp.`,
-              `Personalized support and expert team ready to help.`
+              `Contact ${clientName} on WhatsApp to review services and availability.`,
+              `Ask the team for details before making a decision.`
             ]
           },
           visualCreative: {
-            headline: `Fast & Exclusive Support`,
-            subtitle: `Book your slot directly on WhatsApp`,
-            ctaText: `Chat on WhatsApp 👉`,
+            headline: `Talk to ${clientName}`,
+            subtitle: `Review services and availability with the team`,
+            ctaText: `Open WhatsApp`,
             themeColor: '#0f172a',
             textColor: '#f8fafc',
             accentColor: '#38bdf8'
@@ -1892,25 +1831,25 @@ export function getMockAdsCopy(clientName: string, locale?: string) {
           id: 'var_1',
           angle: 'Gancho Directo & Solución',
           metaCopy: {
-            hook: `🚀 ¿Cansado de esperar atención en ${clientName}?`,
-            body: `Descubre nuestro servicio exclusivo con atención rápida y personalizada. Agenda hoy mismo tu cita.`,
-            cta: `👇 ¡Haz clic abajo y habla con nuestro equipo en WhatsApp!`
+            hook: `Conoce cómo ${clientName} recibe nuevas solicitudes.`,
+            body: `Consulta servicios, disponibilidad y próximos pasos con el equipo.`,
+            cta: `Habla con el equipo por WhatsApp.`
           },
           googleCopy: {
             headlines: [
               `${clientName} | Agenda Fácil`,
-              `Atención Rápida en WhatsApp`,
-              `Reserva tu Horario Hoy`
+              `Habla con el Equipo`,
+              `Consulta Opciones Disponibles`
             ],
             descriptions: [
-              `Agenda tu cita con ${clientName} en menos de 2 minutos por WhatsApp.`,
-              `Atención personalizada y equipo calificado listo para ayudarte.`
+              `Contacta a ${clientName} por WhatsApp para consultar servicios y disponibilidad.`,
+              `Aclara tus dudas con el equipo antes de decidir.`
             ]
           },
           visualCreative: {
-            headline: `Atención Rápida y Exclusiva`,
-            subtitle: `Agenda tu horario directamente en WhatsApp`,
-            ctaText: `Hablar por WhatsApp 👉`,
+            headline: `Habla con ${clientName}`,
+            subtitle: `Consulta servicios y disponibilidad con el equipo`,
+            ctaText: `Abrir WhatsApp`,
             themeColor: '#0f172a',
             textColor: '#f8fafc',
             accentColor: '#38bdf8'
@@ -1926,25 +1865,25 @@ export function getMockAdsCopy(clientName: string, locale?: string) {
         id: 'var_1',
         angle: 'Gancho Direto & Solução',
         metaCopy: {
-          hook: `🚀 Cansado de perder tempo buscando atendimento na ${clientName}?`,
-          body: `Conheça nossa metodologia exclusiva com atendimento agilizado e personalizado. Agende hoje mesmo sua sessão sem filas ou complicações.`,
-          cta: `👇 Clique no botão abaixo e fale agora com nossa equipe no WhatsApp!`
+          hook: `Conheça como a ${clientName} recebe novas solicitações.`,
+          body: `Consulte serviços, disponibilidade e próximos passos com a equipe.`,
+          cta: `Fale com a equipe pelo WhatsApp.`
         },
         googleCopy: {
           headlines: [
             `${clientName} | Agendamento Fácil`,
-            `Atendimento Rápido no WhatsApp`,
-            `Garanta seu Horário Hoje`
+            `Fale com a Equipe`,
+            `Consulte Opções Disponíveis`
           ],
           descriptions: [
-            `Agende sua consulta com a ${clientName} em menos de 2 minutos pelo WhatsApp.`,
-            `Atendimento personalizado e equipe qualificada pronta para ajudar.`
+            `Entre em contato com a ${clientName} para consultar serviços e disponibilidade.`,
+            `Tire dúvidas com a equipe antes de decidir.`
           ]
         },
         visualCreative: {
-          headline: `Atendimento Rápido & Exclusivo`,
-          subtitle: `Agende seu horário diretamente no WhatsApp`,
-          ctaText: `Chamar no WhatsApp 👉`,
+          headline: `Fale com a ${clientName}`,
+          subtitle: `Consulte serviços e disponibilidade com a equipe`,
+          ctaText: `Abrir WhatsApp`,
           themeColor: '#0f172a',
           textColor: '#f8fafc',
           accentColor: '#38bdf8'
@@ -1984,40 +1923,41 @@ export async function runBrandAutoGrill(client: {
   const fallback: BrandIdentityResult = {
     primary_pain_points: [
       `Demora no atendimento de mensagens de potenciais clientes`,
-      `Perda de agendamentos fora do horário comercial`,
-      `Incerteza sobre o retorno real de investimento em marketing`
+      `Necessidade de organizar solicitações recebidas em canais digitais`,
+      `Incerteza sobre quais informações o cliente precisa antes de decidir`
     ],
     common_objections: [
-      `Será que a equipe responde rápido o suficiente?`,
-      `O agendamento é realmente sem complicação?`,
-      `Tenho garantia de atendimento qualificado?`
+      `Qual é o prazo de retorno informado pela empresa?`,
+      `Como a empresa confirma disponibilidade?`,
+      `Quais condições precisam ser esclarecidas antes da contratação?`
     ],
-    unique_value_proposition: `Atendimento 24/7 e agendamento instantâneo sem filas na ${client.name}`,
+    unique_value_proposition: `Hipótese para revisão: organizar o primeiro contato e encaminhar solicitações para a equipe da ${client.name}.`,
     brand_angles: [
       {
-        name: 'Provocação & Dor Secreta',
-        headline: `Por que 80% dos clientes trocam de fornecedor após aguardar 15 minutos?`,
-        subheadline: `Na ${client.name}, você é atendido em segundos diretamente no WhatsApp.`,
+        name: 'Hipótese de dor',
+        headline: `O que seus clientes precisam saber no primeiro contato?`,
+        subheadline: `Mapeie as perguntas recorrentes antes de publicar esta mensagem da ${client.name}.`,
         angle_type: 'pain'
       },
       {
-        name: 'Autoridade & Proposta Única',
-        headline: `Atendimento de Alta Performance sem Espera na ${client.name}`,
-        subheadline: `Conecte-se com nossa equipe 24 horas por dia e garanta seu horário de forma automática.`,
+        name: 'Hipótese de proposta',
+        headline: `Converse com a equipe da ${client.name}`,
+        subheadline: `Consulte serviços, condições e disponibilidade antes de decidir.`,
         angle_type: 'uvp'
       },
       {
-        name: 'Quebra de Objeção / Risco Zero',
-        headline: `Sem Espera, Sem Burocracia: Agende em 2 Cliques`,
-        subheadline: `Experimente a agilidade da ${client.name} diretamente no seu celular.`,
+        name: 'Hipótese de objeção',
+        headline: `Tire suas dúvidas antes de solicitar um horário`,
+        subheadline: `A confirmação depende da disponibilidade informada pela ${client.name}.`,
         angle_type: 'risk_free'
       }
     ],
-    tone_attributes: `Direto, persuasivo, focado em facilidade e alta conversão.`
+    tone_attributes: `Direto, claro e sujeito a revisão humana antes da publicação.`
   };
 
-  if (!process.env.OPENROUTER_API_KEY && !process.env.GEMINI_API_KEY) {
-    return fallback;
+  if (!isRealAiConfigured()) {
+    if (isExplicitTestMode(process.env)) return fallback;
+    throw new Error('Provedor de IA real não configurado para análise de marca.');
   }
 
   try {
@@ -2063,11 +2003,15 @@ FORMATO JSON OBRIGATÓRIO (sem texto fora do JSON):
       responseFormatJson: true,
     });
 
-    if (!rawText) return fallback;
+    if (!rawText) {
+      if (isExplicitTestMode(process.env)) return fallback;
+      throw new Error('Provedor de IA não retornou análise de marca.');
+    }
     return cleanAndParseJson<BrandIdentityResult>(rawText);
   } catch (err) {
     console.error('Error running AI Auto-Grill-Me:', err);
-    return fallback;
+    if (isExplicitTestMode(process.env)) return fallback;
+    throw err;
   }
 }
 

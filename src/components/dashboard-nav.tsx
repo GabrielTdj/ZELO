@@ -139,9 +139,12 @@ export function DashboardNav({
             onChangeLocale={onChangeLocale}
           />
           <button
+            type="button"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0 cursor-pointer"
-            aria-label="Toggle Menu"
+            className="min-h-[44px] min-w-[44px] p-2 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0 cursor-pointer inline-flex items-center justify-center"
+            aria-label={isMobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-dashboard-navigation"
           >
             {isMobileMenuOpen ? (
               <X className="w-5 h-5 text-rose-500" />
@@ -154,6 +157,8 @@ export function DashboardNav({
 
       {/* Sidebar Navegável (Largura Fixa 260px) */}
       <aside
+        id="mobile-dashboard-navigation"
+        aria-label="Navegação principal do dashboard"
         className={`w-full md:w-[260px] shrink-0 z-20 sticky top-0 h-auto md:h-screen ${
           isMobileMenuOpen ? 'flex' : 'hidden md:flex'
         } flex-col justify-between p-4 bg-white dark:bg-zinc-950 border-r border-zinc-200 dark:border-zinc-800 transition-colors`}
@@ -179,6 +184,9 @@ export function DashboardNav({
                   <ChevronDown className="w-3 h-3 text-emerald-500" /> Selecionar Empresa
                 </label>
                 <select
+                  id="active-client"
+                  name="active_client"
+                  aria-label="Empresa ativa"
                   value={activeClient.id}
                   onChange={onClientChange}
                   className="w-full px-3 py-2 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none focus:border-zinc-300 dark:focus:border-zinc-700 cursor-pointer"
@@ -203,7 +211,7 @@ export function DashboardNav({
           </div>
 
           {/* Lista de Links */}
-          <nav className="space-y-1">
+          <nav className="space-y-1" aria-label="Seções do dashboard">
             {navLinks.map((link) => {
               const isActive = pathname === link.match;
               const Icon = link.icon;
@@ -212,7 +220,7 @@ export function DashboardNav({
                   key={link.match}
                   href={link.href}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-md text-xs font-semibold transition-colors ${
+                  className={`flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-md text-xs font-semibold transition-colors ${
                     isActive
                       ? 'bg-zinc-100 dark:bg-zinc-900 text-emerald-600 dark:text-emerald-400 font-bold border border-zinc-200 dark:border-zinc-800'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/60'
@@ -243,9 +251,11 @@ export function DashboardNav({
             </div>
 
             <button
+              type="button"
               onClick={onSignOut}
               data-testid="sidebar-logout-btn"
-              className="p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-400 hover:text-rose-500 transition-colors cursor-pointer"
+              aria-label="Sair da conta"
               title="Sair"
             >
               <LogOut className="w-4 h-4" />

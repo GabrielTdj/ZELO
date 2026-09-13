@@ -21,6 +21,7 @@ export class LoginPage {
 
   async goto() {
     await this.page.goto('/login', { waitUntil: 'load' });
+    await this.page.waitForLoadState('networkidle');
     // Wait for fonts to be fully loaded (AGENTS.md §5 — Font Readiness)
     await this.page.evaluate(() => document.fonts.ready);
     // Wait for the email input to be visible — React hydration guard (no static timeout)
@@ -44,10 +45,15 @@ export class LoginPage {
   }
 
   async bypassHtmlValidationAndSubmit() {
-    await this.page.evaluate(() => {
-      document.querySelectorAll('input').forEach(input => input.removeAttribute('required'));
+    await this.submitButton.evaluate((button: HTMLButtonElement) => {
+      const form = button.form;
+      if (!form) throw new Error('Login submit button is not attached to a form.');
+      form.dispatchEvent(new SubmitEvent('submit', {
+        bubbles: true,
+        cancelable: true,
+        submitter: button,
+      }));
     });
-    await this.submitButton.click();
   }
 
   async loginAsDemo() {

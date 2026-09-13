@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isExplicitTestMode } from './lib/runtime-mode';
+
+export function hasApiBearerCredential(request: NextRequest): boolean {
+  return Boolean(request.headers.get('authorization')?.match(/^Bearer [^\s,]+$/));
+}
 
 /**
  * Zelo.AI Global Proxy — Deny-by-Default Edge Protection
  *
  * Ensures that all protected API routes and dashboard pages require
- * at minimum an auth header or session cookie before reaching the handler.
+ * a Bearer credential before reaching the handler.
  * Routes with their own specialized auth (webhooks, cron) are allowlisted.
  *
  * Deep validation (token verification, profile lookup) remains in each route handler.
@@ -27,14 +32,9 @@ export function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/')) {
     const isPublicRoute = publicApiPrefixes.some(prefix => pathname.startsWith(prefix));
 
-    if (!isPublicRoute && process.env.REAL_DB === 'true') {
-      // Check for presence of auth credentials (header or cookie)
-      const authHeader = request.headers.get('authorization');
-      const hasSupabaseCookie = request.cookies.getAll().some(
-        c => c.name.startsWith('sb-') && c.name.endsWith('-auth-token')
-      );
-
-      if (!authHeader && !hasSupabaseCookie) {
+    if (!isPublicRoute && !isExplicitTestMode(process.env)) {
+      // Presence check only. Auth and profile validation stay in the handler.
+      if (!hasApiBearerCredential(request)) {
         return NextResponse.json(
           { error: 'Unauthorized. Authentication credentials are required.' },
           { status: 401 }

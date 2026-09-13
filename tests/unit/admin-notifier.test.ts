@@ -21,7 +21,8 @@ test.describe('Admin Notifier Utility Unit Tests (src/lib/admin-notifier.ts)', (
       triggerReason: 'hot_lead',
     });
 
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.status).toBe('simulated');
     expect(result.skipped).toBe(true);
     expect(result.reason).toContain('No admin notification webhook URL or phone number configured');
   });
@@ -35,24 +36,17 @@ test.describe('Admin Notifier Utility Unit Tests (src/lib/admin-notifier.ts)', (
     });
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('SSRF protection blocked URL');
+    expect(result.status).toBe('failed');
+    expect(result.error).toMatch(/protocol|non-public|local/i);
   });
 
   test('should format and dispatch payload to valid webhook URL using ADMIN_NOTIFIER_WEBHOOK_URL', async () => {
     let capturedUrl = '';
-    let capturedOptions: any = null;
+    let capturedBody = '';
 
     process.env.ADMIN_NOTIFIER_WEBHOOK_URL = 'https://discord.com/api/webhooks/p0-channel';
 
-    const originalFetch = global.fetch;
-    global.fetch = (async (url: string, options?: any) => {
-      capturedUrl = url;
-      capturedOptions = options;
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }) as any;
-
-    try {
-      const result = await notifyAdmin({
+    const result = await notifyAdmin({
         clientName: 'Clínica Exemplo',
         leadName: 'Maria Silva',
         leadPhone: '+5511988887777',
@@ -60,13 +54,20 @@ test.describe('Admin Notifier Utility Unit Tests (src/lib/admin-notifier.ts)', (
         reason: 'Solicitação de agendamento VIP',
         triggerReason: 'escalated',
         sessionId: 'session-uuid-123',
+      }, {
+        httpRequest: async (input) => {
+          capturedUrl = input.url;
+          capturedBody = input.body || '';
+          return { status: 204, headers: {}, body: Buffer.alloc(0), finalUrl: input.url };
+        },
       });
 
-      expect(result.success).toBe(true);
-      expect(result.webhookSent).toBe(true);
-      expect(capturedUrl).toBe('https://discord.com/api/webhooks/p0-channel');
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('delivered');
+    expect(result.webhookSent).toBe(true);
+    expect(capturedUrl).toBe('https://discord.com/api/webhooks/p0-channel');
 
-      const payload = JSON.parse(capturedOptions.body);
+      const payload = JSON.parse(capturedBody);
       expect(payload.event).toBe('escalated');
       expect(payload.priority).toBe('P0');
       expect(payload.title).toContain('P0 CRÍTICO');
@@ -77,76 +78,64 @@ test.describe('Admin Notifier Utility Unit Tests (src/lib/admin-notifier.ts)', (
       expect(payload.embeds).toBeDefined();
       expect(payload.embeds[0].color).toBe(16711680); // Red color for P0
       expect(payload.attachments).toBeDefined();
-      expect(payload.attachments[0].color).toBe('#EF4444');
-    } finally {
-      global.fetch = originalFetch;
-    }
+    expect(payload.attachments[0].color).toBe('#EF4444');
   });
 
   test('should format P0 DLQ exhaustion alert correctly and redact credentials', async () => {
-    let capturedOptions: any = null;
+    let capturedBody = '';
 
     process.env.ADMIN_NOTIFIER_WEBHOOK_URL = 'https://hooks.slack.com/services/test/p0-dlq';
 
-    const originalFetch = global.fetch;
-    global.fetch = (async (_url: string, options?: any) => {
-      capturedOptions = options;
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }) as any;
-
-    try {
-      const result = await notifyAdmin({
+    const result = await notifyAdmin({
         clientName: 'Zelo Corp',
         leadName: 'Bot Engine',
         leadPhone: '+5511900000000',
         channel: 'meta_lead_ads',
         reason: 'Erro de token: api_key="secret_token_abcdef12345"',
-        triggerReason: 'failed_permanent' as any,
+        triggerReason: 'failed_permanent',
         details: {
           token: 'secret_token_abcdef12345',
           secretHeader: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
         },
+      }, {
+        httpRequest: async (input) => {
+          capturedBody = input.body || '';
+          return { status: 200, headers: {}, body: Buffer.alloc(0), finalUrl: input.url };
+        },
       });
 
       expect(result.success).toBe(true);
-      const payload = JSON.parse(capturedOptions.body);
+      const payload = JSON.parse(capturedBody);
       expect(payload.event).toBe('failed_permanent');
       expect(payload.priority).toBe('P0');
       expect(payload.title).toContain('Exaustão de DLQ');
       expect(payload.reason).not.toContain('secret_token_abcdef12345');
       expect(payload.reason).toContain('[REDACTED]');
       expect(payload.details.token).toBe('[REDACTED]');
-      expect(payload.details.secretHeader).toBe('[REDACTED]');
-    } finally {
-      global.fetch = originalFetch;
-    }
+    expect(payload.details.secretHeader).toBe('[REDACTED]');
   });
 
   test('should dispatch via adminNotifier.sendAlert helper', async () => {
-    let capturedOptions: any = null;
+    let capturedBody = '';
     process.env.ADMIN_NOTIFIER_WEBHOOK_URL = 'https://discord.com/api/webhooks/alerts';
 
-    const originalFetch = global.fetch;
-    global.fetch = (async (_url: string, options?: any) => {
-      capturedOptions = options;
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }) as any;
-
-    try {
-      const result = await adminNotifier.sendAlert(
+    const result = await adminNotifier.sendAlert(
         'DLQ Webhook Falha Permanente (Apex Pillar 3)',
         'Tentativas esgotadas para o canal whatsapp',
-        { channel: 'whatsapp', itemId: 'dlq-item-99' }
+        { channel: 'whatsapp', itemId: 'dlq-item-99' },
+        {
+          httpRequest: async (input) => {
+            capturedBody = input.body || '';
+            return { status: 200, headers: {}, body: Buffer.alloc(0), finalUrl: input.url };
+          },
+        }
       );
 
       expect(result.success).toBe(true);
-      const payload = JSON.parse(capturedOptions.body);
+      const payload = JSON.parse(capturedBody);
       expect(payload.priority).toBe('P0');
       expect(payload.event).toBe('failed_permanent');
-      expect(payload.title).toContain('Exaustão de DLQ');
-    } finally {
-      global.fetch = originalFetch;
-    }
+    expect(payload.title).toContain('Exaustão de DLQ');
   });
 
   test('should handle WhatsApp admin dispatch when ADMIN_PHONE_NUMBER is configured', async () => {
@@ -161,8 +150,8 @@ test.describe('Admin Notifier Utility Unit Tests (src/lib/admin-notifier.ts)', (
       triggerReason: 'escalated',
     });
 
-    expect(result.success).toBe(true);
-    expect(result.whatsappSent).toBe(true);
+    expect(result.success).toBe(false);
+    expect(result.status).toBe('simulated');
+    expect(result.whatsappSent).toBe(false);
   });
 });
-

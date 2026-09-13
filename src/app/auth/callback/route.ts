@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, supabaseAdmin, isMockMode } from '@/lib/supabase';
+import { supabase, isMockMode } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const dbClient = supabaseAdmin || supabase;
+    const dbClient = supabaseAdmin;
     let userId: string | null = null;
 
     if (isMockMode) {

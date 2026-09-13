@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { interpolateTemplate, extractTemplateVariables } from '@/lib/broadcast-templates';
+import { authenticatedFetch } from '@/lib/auth';
 
 interface ParsedContact {
   phone: string;
@@ -28,7 +29,7 @@ interface ParsedContact {
 interface Campaign {
   id: string;
   name: string;
-  status: 'draft' | 'scheduled' | 'processing' | 'completed' | 'failed' | 'paused';
+  status: 'draft' | 'scheduled' | 'processing' | 'completed' | 'failed' | 'paused' | 'simulated';
   template_text: string;
   total_contacts: number;
   sent_count: number;
@@ -39,7 +40,7 @@ interface Campaign {
 
 export default function CampaignsPage() {
   const searchParams = useSearchParams();
-  const clientId = searchParams.get('clientId') || 'mock-client-123';
+  const clientId = searchParams.get('clientId');
 
   const [activeTab, setActiveTab] = useState<'create' | 'active' | 'history'>('create');
   
@@ -60,9 +61,17 @@ export default function CampaignsPage() {
 
   // Fetch campaigns from backend
   const fetchCampaigns = useCallback(async () => {
+    if (!clientId) {
+      setCampaigns([]);
+      setLoadingCampaigns(false);
+      return;
+    }
+
     try {
       setLoadingCampaigns(true);
-      const res = await fetch(`/api/broadcast/dispatch?clientId=${clientId}`);
+      // The API derives the tenant from the authenticated session. The query
+      // parameter is intentionally not sent as an authority hint.
+      const res = await authenticatedFetch('/api/broadcast/dispatch');
       if (res.ok) {
         const data = await res.json();
         setCampaigns(data.campaigns || []);
@@ -179,7 +188,7 @@ export default function CampaignsPage() {
       setIsSubmitting(true);
 
       // Step 1: Create campaign
-      const createRes = await fetch('/api/broadcast/dispatch', {
+      const createRes = await authenticatedFetch('/api/broadcast/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -199,7 +208,7 @@ export default function CampaignsPage() {
       const newCampaignId = createData.campaign.id;
 
       // Step 2: Trigger dispatch
-      const dispatchRes = await fetch('/api/broadcast/dispatch', {
+      const dispatchRes = await authenticatedFetch('/api/broadcast/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -209,11 +218,16 @@ export default function CampaignsPage() {
       });
 
       const dispatchData = await dispatchRes.json();
-      if (!dispatchRes.ok) {
-        console.warn('Disparo em background iniciado:', dispatchData);
+      if (!dispatchRes.ok || !dispatchData.success) {
+        throw new Error(dispatchData.error || dispatchData.message || 'Falha ao processar a campanha.');
       }
 
-      alert('🚀 Campanha criada e disparos iniciados com sucesso!');
+      const userMessage = dispatchData.status === 'simulated'
+        ? 'Campanha processada em simulação local; nenhuma mensagem foi enviada.'
+        : dispatchData.status === 'delivered'
+          ? 'Campanha processada; entregas registradas pelo provedor.'
+          : 'Campanha criada; nenhum envio foi confirmado neste lote.';
+      alert(userMessage);
       setCampaignName('');
       setParsedContacts([]);
       setCsvFile(null);
@@ -230,7 +244,7 @@ export default function CampaignsPage() {
   const handleCampaignAction = async (campaignId: string, action: 'pause' | 'resume' | 'cancel') => {
     try {
       setActionLoading(campaignId);
-      const res = await fetch('/api/broadcast/dispatch', {
+      const res = await authenticatedFetch('/api/broadcast/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, campaignId }),
@@ -247,32 +261,34 @@ export default function CampaignsPage() {
   };
 
   const activeCampaigns = campaigns.filter((c) => c.status === 'processing' || c.status === 'paused' || c.status === 'scheduled');
-  const historyCampaigns = campaigns.filter((c) => c.status === 'completed' || c.status === 'failed' || c.status === 'draft');
+  const historyCampaigns = campaigns.filter((c) => c.status === 'completed' || c.status === 'failed' || c.status === 'draft' || c.status === 'simulated');
 
   return (
-    <div className="p-4 md:p-8 space-y-8 font-sans text-zinc-900 dark:text-zinc-100 max-w-7xl mx-auto">
+    <div className="w-full min-w-0 overflow-x-hidden p-4 md:p-8 space-y-8 font-sans text-zinc-900 dark:text-zinc-100 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-white/10 pb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-xl shadow-emerald-500/10">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="w-12 h-12 shrink-0 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-xl shadow-emerald-500/10">
             <Radio className="w-6 h-6 animate-pulse" />
           </div>
-          <div>
-            <h1 className="text-2xl md:text-3xl font-extrabold font-syne tracking-tight text-zinc-900 dark:text-white flex items-center gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl md:text-3xl font-extrabold font-syne tracking-tight text-zinc-900 dark:text-white flex flex-wrap items-center gap-2 md:gap-3">
               Transmissões & Disparos em Massa
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-mono font-bold">
-                Antispam Shield Active
+                Pacing configurável
               </span>
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 font-mono">
-              Envio automatizado de listas WhatsApp com pacing antispam (2–5s jitter) e interpolação de CSV.
+              Campanhas em rascunho com intervalo configurável; envio depende do provedor e do estado de entrega registrado.
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={fetchCampaigns}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-all shadow-sm cursor-pointer"
+          className="min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 text-xs font-bold text-zinc-700 dark:text-zinc-300 transition-all shadow-sm cursor-pointer"
+          aria-label="Atualizar dados das campanhas"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingCampaigns ? 'animate-spin' : ''}`} />
           Atualizar Dados
@@ -280,11 +296,14 @@ export default function CampaignsPage() {
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 max-w-xl overflow-x-auto no-scrollbar shadow-sm">
+      <div className="w-full max-w-xl flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar shadow-sm" role="tablist" aria-label="Visualizações de campanhas">
         <button
           id="tab-new-campaign"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'create'}
           onClick={() => setActiveTab('create')}
-          className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[120px] min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'create'
               ? 'bg-white dark:bg-gradient-to-r dark:from-emerald-500/20 dark:to-violet-500/10 border border-emerald-500/40 text-zinc-900 dark:text-white shadow-sm'
               : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
@@ -295,8 +314,11 @@ export default function CampaignsPage() {
         </button>
         <button
           id="tab-active-campaigns"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'active'}
           onClick={() => setActiveTab('active')}
-          className={`flex-1 min-w-[130px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[130px] min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'active'
               ? 'bg-white dark:bg-gradient-to-r dark:from-emerald-500/20 dark:to-violet-500/10 border border-emerald-500/40 text-zinc-900 dark:text-white shadow-sm'
               : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
@@ -307,8 +329,11 @@ export default function CampaignsPage() {
         </button>
         <button
           id="tab-history"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
           onClick={() => setActiveTab('history')}
-          className={`flex-1 min-w-[110px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
+          className={`flex-1 min-w-[110px] min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
             activeTab === 'history'
               ? 'bg-white dark:bg-gradient-to-r dark:from-emerald-500/20 dark:to-violet-500/10 border border-emerald-500/40 text-zinc-900 dark:text-white shadow-sm'
               : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
@@ -331,11 +356,12 @@ export default function CampaignsPage() {
                 Identificação & Nome da Campanha
               </h2>
               <div>
-                <label className="text-xs font-mono text-zinc-700 dark:text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
+                <label htmlFor="campaign-name-input" className="text-xs font-mono text-zinc-700 dark:text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
                   Nome da Campanha
                 </label>
                 <input
                   id="campaign-name-input"
+                  name="campaign_name"
                   type="text"
                   placeholder="Ex: Disparo Clientes VIP - Oferta Julho"
                   value={campaignName}
@@ -355,6 +381,7 @@ export default function CampaignsPage() {
               <div className="border-2 border-dashed border-zinc-200 dark:border-white/10 hover:border-emerald-500/40 rounded-2xl p-6 text-center transition-all bg-zinc-50/50 dark:bg-zinc-950/40">
                 <input
                   id="csv-file-input"
+                  name="contacts_csv"
                   type="file"
                   accept=".csv"
                   onChange={handleFileUpload}
@@ -431,6 +458,7 @@ export default function CampaignsPage() {
               <div>
                 <textarea
                   id="template-text-input"
+                  name="template_text"
                   rows={4}
                   value={templateText}
                   onChange={(e) => setTemplateText(e.target.value)}
@@ -444,11 +472,11 @@ export default function CampaignsPage() {
               </div>
             </div>
 
-            {/* Step 4: Pacing & Antispam Selector */}
+            {/* Step 4: pacing selector */}
             <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm space-y-4">
               <h2 className="text-base font-bold font-syne text-zinc-900 dark:text-white flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center text-xs font-mono font-bold">4</span>
-                Pacing de Envio Antispam (Jitter Protegido)
+                Intervalo entre tentativas de envio
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -507,7 +535,7 @@ export default function CampaignsPage() {
               <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-white/5 text-[11px] text-zinc-600 dark:text-zinc-400 font-mono flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
-                  O Zelo.AI adiciona automaticamente um <strong>jitter aleatório de ±1s</strong> entre mensagens para simular digitação humana e evitar bloqueios da Meta.
+                  O runtime aplica uma <strong>variação local de ±1s</strong> ao intervalo. Isso reduz rajadas, mas não garante entrega nem evita bloqueios do provedor.
                 </span>
               </div>
             </div>
@@ -566,7 +594,7 @@ export default function CampaignsPage() {
                 </div>
                 <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                   <span>Intervalo Selecionado:</span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">{delaySeconds}s (±1s jitter)</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">{delaySeconds}s (variação local ±1s)</span>
                 </div>
                 <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                   <span>Tempo Estimado:</span>
@@ -703,7 +731,7 @@ export default function CampaignsPage() {
                 {historyCampaigns.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-zinc-500 dark:text-zinc-400">
-                      Nenhuma campanha concluída no histórico.
+                      Nenhuma campanha processada no histórico.
                     </td>
                   </tr>
                 ) : (
@@ -717,6 +745,8 @@ export default function CampaignsPage() {
                           className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase ${
                             c.status === 'completed'
                               ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                              : c.status === 'simulated'
+                                ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/30'
                               : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/30'
                           }`}
                         >

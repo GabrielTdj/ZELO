@@ -63,18 +63,23 @@ test.describe('Dashboard Portal', () => {
     await expect(dashboardPage.clientHeading).toContainText(/Visão Geral|Overview|General/i);
   });
 
-  test('Test 2.2: Verify KPI metrics cards exist and render calculations', async ({ page }) => {
+  test('Test 2.2: Verify KPI cards distinguish observed data from unavailable evidence', async ({ page }) => {
     const requiredKeywords = [
-      'RECUPERADA',
-      'LEADS',
-      'AGENDAMENTOS',
-      'STATUS'
+      'RECEITA CONCILIADA',
+      'SEM FONTE FINANCEIRA CONCILIADA',
+      'LEADS QUALIFICADOS',
+      'REUNIÕES AGENDADAS',
+      'NÃO VERIFICADO',
     ];
 
     const pageContent = await page.textContent('main');
+    const normalizedContent = pageContent?.toUpperCase() || '';
     for (const kw of requiredKeywords) {
-      expect(pageContent?.toUpperCase()).toContain(kw);
+      expect(normalizedContent).toContain(kw);
     }
+    expect(normalizedContent).not.toContain('RECEITA RECUPERADA');
+    expect(normalizedContent).not.toContain('R$ 48.500');
+    expect(normalizedContent).not.toContain('CONECTADO');
   });
 
   test('Test 2.3: Verify recent attendances table renders', async ({ page }) => {

@@ -1,151 +1,114 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Zap, Star, ChevronDown } from 'lucide-react';
-import NeuralBrainVisualizer from '@/components/NeuralBrainVisualizer';
-import { getDictionary, SupportedLocale } from '@/lib/i18n';
+import { ArrowRight, CheckCircle2, LockKeyhole, Route, ShieldCheck } from 'lucide-react';
+import { SupportedLocale } from '@/lib/i18n';
 
 interface HomeHeroProps {
   locale?: SupportedLocale;
 }
 
-export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
-  const dict = getDictionary(locale);
+const copy = {
+  pt: {
+    title: 'Atendimento comercial com contexto, controle e estados verificáveis.',
+    subtitle: 'Organize conversas, qualificação e solicitações de agenda sem transformar uma sugestão da IA em ação automática. Cada efeito depende de política, tenant e confirmação do provedor.',
+    primary: 'Acessar ambiente',
+    secondary: 'Ver capacidades',
+    items: ['Dados tratados como entrada não confiável', 'Ações limitadas por política determinística', 'Simulação separada de entrega real'],
+    panelTitle: 'Fronteira de ação',
+    panelDescription: 'O modelo propõe. O sistema valida. O provedor confirma.',
+    steps: ['Entrada recebida e isolada por tenant', 'Proposta validada por schema e limites', 'Efeito registrado com idempotência', 'Estado avança somente com confirmação'],
+    evidence: 'Resultados comerciais, SLA e disponibilidade de integrações não são alegados por esta evidência local.',
+  },
+  en: {
+    title: 'Commercial conversations with context, control, and verifiable states.',
+    subtitle: 'Organize conversations, qualification, and booking requests without turning an AI suggestion into an automatic action. Every effect depends on policy, tenant, and provider confirmation.',
+    primary: 'Access workspace',
+    secondary: 'View capabilities',
+    items: ['Data is treated as untrusted input', 'Actions are bounded by deterministic policy', 'Simulation is distinct from real delivery'],
+    panelTitle: 'Action boundary',
+    panelDescription: 'The model proposes. The system validates. The provider confirms.',
+    steps: ['Input received and isolated by tenant', 'Proposal checked against schema and limits', 'Effect recorded with idempotency', 'State advances only after confirmation'],
+    evidence: 'Commercial outcomes, SLA, and integration availability are not claimed by this local evidence.',
+  },
+  es: {
+    title: 'Atención comercial con contexto, control y estados verificables.',
+    subtitle: 'Organiza conversaciones, calificación y solicitudes de agenda sin convertir una sugerencia de IA en una acción automática. Cada efecto depende de políticas, tenant y confirmación del proveedor.',
+    primary: 'Acceder al entorno',
+    secondary: 'Ver capacidades',
+    items: ['Los datos se tratan como entrada no confiable', 'Las acciones están limitadas por políticas deterministas', 'La simulación se separa de la entrega real'],
+    panelTitle: 'Límite de acción',
+    panelDescription: 'El modelo propone. El sistema valida. El proveedor confirma.',
+    steps: ['Entrada recibida y aislada por tenant', 'Propuesta validada por esquema y límites', 'Efecto registrado con idempotencia', 'El estado avanza solo con confirmación'],
+    evidence: 'Esta evidencia local no afirma resultados comerciales, SLA ni disponibilidad de integraciones.',
+  },
+} as const;
 
-  const checklistItems = [
-    dict.hero.bullet1,
-    dict.hero.bullet2,
-    dict.hero.bullet3,
-    dict.hero.bullet4,
-  ];
+export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
+  const language = locale.startsWith('en') ? copy.en : locale.startsWith('es') ? copy.es : copy.pt;
 
   return (
-    <section className="relative overflow-hidden min-h-[100dvh] flex flex-col justify-between pt-20 sm:pt-22 lg:pt-20 pb-2 sm:pb-3 bg-transparent transition-colors duration-300">
-      {/* Background Subtle Gradient Glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-emerald-500/10 dark:bg-emerald-500/15 blur-[120px] rounded-full pointer-events-none -z-10 animate-pulse-glow" />
-
-      {/* Main Hero Container - Vertically Centered Across Any Viewport */}
-      <div className="container max-w-7xl relative z-10 px-4 sm:px-6 lg:px-8 mx-auto my-auto">
-        
-        {/* Asymmetric Split Layout: Left Impact Copy (7 cols) + Right Live Bot Visualizer (5 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 items-center py-2 sm:py-3">
-          
-          {/* Left Column: Epic.new Style Bold Headline & Value Pitch */}
-          <div className="lg:col-span-7 text-left space-y-3.5 sm:space-y-4 lg:space-y-4.5">
-            
-            {/* Top Monospaced Pill Tag */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-mono font-bold tracking-tight">
-              <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-500 animate-pulse" />
-              <span>{dict.hero.badge}</span>
-            </div>
-            
-            {/* Direct Impact Headline */}
-            <h1 className="text-3xl sm:text-4xl lg:text-[2.85rem] xl:text-[3.4rem] font-black font-display tracking-[-0.03em] leading-[1.1] sm:leading-[1.06] text-zinc-900 dark:text-zinc-50">
-              {dict.hero.titleLine1}{' '}
-              <span className="text-emerald-600 dark:text-emerald-400 underline decoration-emerald-500/30 underline-offset-4 sm:underline-offset-6">
-                {dict.hero.titleGradient}
-              </span>
-              {dict.hero.titleLine2}
+    <section className="relative min-h-[100dvh] flex items-center pt-28 pb-16 bg-transparent">
+      <div className="container max-w-7xl px-4 sm:px-6 lg:px-8 mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+          <div className="lg:col-span-7 min-w-0 space-y-7">
+            <h1 className="max-w-4xl text-4xl sm:text-5xl lg:text-6xl font-black font-display tracking-[-0.035em] leading-[1.04] text-zinc-900 dark:text-zinc-50 text-balance">
+              {language.title}
             </h1>
-
-            {/* Sub-headline */}
-            <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-xl leading-relaxed font-sans font-normal">
-              {dict.hero.subtitle}
+            <p className="max-w-2xl text-base sm:text-lg text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              {language.subtitle}
             </p>
 
-            {/* Grid de 4 Bullets Táticos em Cards Neomórficos com Texto Completo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 max-w-xl text-left pt-1">
-              {checklistItems.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2.5 text-xs lg:text-[12.5px] font-bold text-zinc-800 dark:text-zinc-200 bg-white/90 dark:bg-[#1C1C20] py-2 px-3 rounded-xl border border-zinc-200/90 dark:border-zinc-800 shadow-xs backdrop-blur-sm">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <ul className="max-w-2xl grid gap-3" aria-label="Limites do produto">
+              {language.items.map((item) => (
+                <li key={item} className="flex items-start gap-3 text-sm text-zinc-700 dark:text-zinc-300">
+                  <CheckCircle2 className="w-5 h-5 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   <span>{item}</span>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
 
-            {/* Soft Lux Dual Pill CTAs */}
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center pt-1.5">
-              <Link
-                href="/login?signup=true"
-                className="btn btn-primary text-xs sm:text-[13px] font-extrabold uppercase tracking-wider py-3 px-6 sm:px-7 rounded-full shadow-lg flex items-center justify-center gap-2 hover:scale-105 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <span>{dict.hero.ctaPrimary}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-white" />
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link href="/login" className="btn btn-primary px-7 py-3.5 text-sm">
+                {language.primary}
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
-
-              <Link
-                href="#precos"
-                className="btn btn-secondary text-xs sm:text-[13px] font-bold uppercase tracking-wider py-3 px-5 sm:px-6 rounded-full border border-zinc-300 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/50 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <span>{dict.hero.ctaSecondary}</span>
+              <Link href="#capacidades" className="btn btn-secondary px-7 py-3.5 text-sm">
+                {language.secondary}
               </Link>
-            </div>
-
-            {/* Social Proof Strip Inspired by epic.new */}
-            <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-wrap items-center gap-3.5 sm:gap-5">
-              <div className="flex items-center -space-x-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_1.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_2.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_3.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                <div className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 font-mono font-black text-[10px] flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
-                  +500
-                </div>
-              </div>
-              
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-1 text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                  <span className="text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-zinc-100 ml-1">4.9/5.0</span>
-                </div>
-                <p className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400">
-                  {dict.hero.rating}
-                </p>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Right Column: Interactive Zelo Robot Simulator (5 cols) */}
-          <div className="lg:col-span-5 relative">
-            <div className="relative z-10">
-              <NeuralBrainVisualizer locale={locale} />
             </div>
           </div>
 
+          <div className="lg:col-span-5 min-w-0 rounded-3xl bg-white dark:bg-[#1C1C20] border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-[0_18px_50px_-24px_rgba(24,24,27,0.35)]">
+            <div className="flex items-start gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-50">{language.panelTitle}</h2>
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{language.panelDescription}</p>
+              </div>
+            </div>
+
+            <ol className="mt-6 space-y-5">
+              {language.steps.map((step, index) => (
+                <li key={step} className="flex items-start gap-4 min-w-0">
+                  <span className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center text-xs font-bold shrink-0">
+                    {index + 1}
+                  </span>
+                  <span className="pt-1 text-sm text-zinc-700 dark:text-zinc-300 break-words">{step}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="mt-7 pt-6 border-t border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+              <LockKeyhole className="w-4 h-4 mt-0.5 text-zinc-500 shrink-0" aria-hidden="true" />
+              <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{language.evidence}</p>
+            </div>
+          </div>
         </div>
-
       </div>
-
-      {/* Scroll Down Indicator with Pulsing Scale Animation */}
-      <div className="relative z-10 flex flex-col items-center justify-center pt-1 pb-1 shrink-0">
-        <Link
-          href="#problema"
-          aria-label="Rolar para baixo"
-          className="group flex flex-col items-center gap-1 text-zinc-400 dark:text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-all duration-300 cursor-pointer"
-        >
-          <div className="w-8 h-8 min-w-[32px] min-h-[32px] rounded-full border border-zinc-200/90 dark:border-zinc-800/90 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md flex items-center justify-center shadow-xs group-hover:border-emerald-500/50 group-hover:bg-emerald-500/10 group-hover:shadow-md transition-all duration-300 animate-scroll-pulse">
-            <ChevronDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 transition-transform duration-300 group-hover:translate-y-0.5" />
-          </div>
-        </Link>
-      </div>
+      <Route className="absolute right-[8%] bottom-8 w-16 h-16 text-emerald-500/10 pointer-events-none" aria-hidden="true" />
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
-import { validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
+import { queueMemoryCandidate } from '@/lib/memory-quarantine';
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,16 +18,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'ID do cliente é obrigatório.' }, { status: 400 });
     }
 
-    // Verify ownership or admin role
-    if (profile.role !== 'admin' && profile.client_id !== clientId) {
-      return NextResponse.json({ error: 'Acesso negado a este cliente.' }, { status: 403 });
-    }
+    const tenant = authorizeTenant(profile, clientId);
+    if (!tenant.authorized) return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
+    const authorizedClientId = tenant.clientId;
 
     // 2. Fetch existing client data
     const { data: existingClient, error: fetchErr } = await supabaseAdmin
       .from('clients')
       .select('id, brand_identity')
-      .eq('id', clientId)
+      .eq('id', authorizedClientId)
       .single();
 
     if (fetchErr || !existingClient) {
@@ -61,38 +61,27 @@ export async function POST(request: NextRequest) {
     const { error: updateErr } = await supabaseAdmin
       .from('clients')
       .update(updatePayload)
-      .eq('id', clientId);
+      .eq('id', authorizedClientId);
 
     if (updateErr) {
       console.error('[Onboarding Complete] Error updating client:', updateErr);
       return NextResponse.json({ error: 'Falha ao atualizar dados da marca no banco de dados.' }, { status: 500 });
     }
 
-    // 4. Save FAQs in faq_base table
+    // 4. Queue FAQ candidates. Onboarding output may originate from web/model data and is not auto-activated.
     if (Array.isArray(faqs) && faqs.length > 0) {
-      // Clear previous FAQs for this client to prevent duplication on re-onboarding
-      await supabaseAdmin
-        .from('faq_base')
-        .delete()
-        .eq('client_id', clientId);
-
       const faqRows = faqs
         .filter((f: { question?: string; answer?: string }) => f.question && f.question.trim() && f.answer && f.answer.trim())
         .slice(0, 10)
-        .map((f: { question: string; answer: string }) => ({
-          client_id: clientId,
-          question: f.question.trim(),
-          answer: f.answer.trim()
-        }));
+        .map((f: { question: string; answer: string }) => ({ question: f.question.trim(), answer: f.answer.trim() }));
 
-      if (faqRows.length > 0) {
-        const { error: faqErr } = await supabaseAdmin
-          .from('faq_base')
-          .insert(faqRows);
-
-        if (faqErr) {
-          console.error('[Onboarding Complete] Error inserting FAQs:', faqErr);
-        }
+      for (const faq of faqRows) {
+        await queueMemoryCandidate({
+          clientId: authorizedClientId,
+          type: 'faq',
+          source: 'onboarding_submission',
+          content: faq,
+        });
       }
     }
 

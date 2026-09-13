@@ -3,8 +3,9 @@
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
-import { checkAuthSession } from '@/lib/auth';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
+import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import PreviewCarousel from '@/components/PreviewCarousel';
 import InteractiveStudioCanvas from '@/components/InteractiveStudioCanvas';
 import { renderSlidesClientSide } from '@/lib/client-renderer';
@@ -90,29 +91,15 @@ function PostsContent() {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
-      }
-
-      const { data: allClients, error: clientsErr } = await query;
-      
+      if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
-      const clientsList = (allClients || []) as Client[];
+      const clientsList = active ? [active as Client] : [];
       setClients(clientsList);
 
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadPosts(active.id);
-      }
+      if (!active) return;
+      setClient(active as Client);
+      await loadPosts(profile.client_id);
     } catch (err) {
       console.error('Error loading posts data:', err);
     } finally {
@@ -128,11 +115,9 @@ function PostsContent() {
 
       setUserProfile(auth.profile);
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
+      if (auth.profile.client_id && !clientId) {
           router.replace(`/dashboard/posts?clientId=${auth.profile.client_id}`);
           return;
-        }
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -153,7 +138,7 @@ function PostsContent() {
 
       const renderedSlides = await renderSlidesClientSide(updatedDraft, client.name);
 
-      const response = await fetch('/api/content/update', {
+      const response = await authenticatedFetch('/api/content/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -195,7 +180,7 @@ function PostsContent() {
     if (!client) return;
     setGenerating(true);
     try {
-      const response = await fetch('/api/content/generate', {
+      const response = await authenticatedFetch('/api/content/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId: client.id }),

@@ -4,6 +4,7 @@ node_modules/
 
 # Next.js build output & cache
 .next/
+.next-*/
 out/
 build/
 dist/
@@ -18,6 +19,8 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+artifacts/harness/
+artifacts/visual-audit/
 
 # Antigravity IDE / Brain / Scratch files
 .gemini/

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import LandingPageTemplate, { Client, LandingPage } from '@/components/LandingPageTemplate';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
@@ -28,12 +28,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     const { data: lpData } = await supabaseAdmin
       .from('landing_pages')
-      .select('headline, subheadline')
+      .select('headline, subheadline, is_published, claim_review_status')
       .eq('client_id', clientData.id)
-      .single();
+      .maybeSingle();
 
-    const title = lpData?.headline || `${clientData.name} - Atendimento & Agendamento`;
-    const description = lpData?.subheadline || `Agende sua consulta ou atendimento com ${clientData.name}.`;
+    const isApproved = lpData?.is_published === true && lpData?.claim_review_status === 'approved';
+    const title = isApproved ? lpData.headline : `${clientData.name} | Conteúdo indisponível`;
+    const description = isApproved ? lpData.subheadline : 'Esta página ainda não possui conteúdo público aprovado.';
     const imageUrl = clientData.logo_url || 'https://zelo.ai/og-default.png';
 
     return {
@@ -64,14 +65,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         description,
         images: [imageUrl],
       },
+      robots: isApproved ? undefined : { index: false, follow: false },
     };
   } catch {
     return {
-      title: 'Zelo.AI - Automação & Agendamento',
-      description: 'Plataforma de inteligência e automação para agendamentos.',
+      title: 'Página indisponível | Zelo.AI',
+      description: 'Não foi possível confirmar conteúdo público aprovado para esta página.',
       alternates: {
         canonical: `https://zelo.ai/lp/${slug}`,
       },
+      robots: { index: false, follow: false },
     };
   }
 }
@@ -106,7 +109,9 @@ export default async function TenantLandingPage({ params }: PageProps) {
           .from('landing_pages')
           .select('*')
           .eq('client_id', client!.id)
-          .single();
+          .eq('is_published', true)
+          .eq('claim_review_status', 'approved')
+          .maybeSingle();
 
         if (lpErr || !lpData) {
           console.warn(`Landing Page configuration not found for client: ${client!.name}`);

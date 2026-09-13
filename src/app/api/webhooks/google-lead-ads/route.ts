@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
 import { sanitizePromptInput } from '@/lib/security';
 import { runChatAgent } from '@/lib/ai-agent';
@@ -10,14 +10,17 @@ import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
 import { GoogleLeadAdsPayload } from '@/types/webhooks';
 import { Client } from '@/types/database.types';
+import { validateGoogleAdsWebhookKey } from '@/lib/google-ads-webhook-auth';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 /**
  * POST /api/webhooks/google-lead-ads
- * Receives Google Ads Lead Form Extension webhooks and triggers autonomous WhatsApp qualification in < 10s.
+ * Receives Google Ads Lead Form webhooks and proposes an initial qualification response.
  */
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
   let payload: GoogleLeadAdsPayload = {};
   let client: any = null;
+  let deliveryClaimId: string | null = null;
 
   try {
     const rawBody = await request.text();
@@ -28,19 +31,25 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }
 
     const { searchParams } = new URL(request.url);
-    const expectedSecret = process.env.GOOGLE_ADS_WEBHOOK_SECRET || 'zelo_google_ads_secret';
+    const slugParam = searchParams.get('slug');
 
-    // 1. Authentication Check
-    const incomingKey = payload.google_key || searchParams.get('secret') || searchParams.get('google_key');
-    if (incomingKey !== expectedSecret) {
+    // 1. Authenticate the official google_key and bind it to the requested tenant.
+    // Query-string secrets are rejected because URLs are routinely logged.
+    const auth = validateGoogleAdsWebhookKey({
+      slug: slugParam,
+      incomingKey: payload.google_key ? String(payload.google_key) : null,
+    });
+    if (!auth.authorized) {
+      if (auth.reason === 'misconfigured') {
+        console.error('[Google Lead Ads Webhook] Per-tenant key map is not configured.');
+        return NextResponse.json({ error: 'Webhook Google Ads não configurado.' }, { status: 503 });
+      }
       console.warn('[Google Lead Ads Webhook] Authentication failed: Secret key mismatch.');
       return NextResponse.json(
         { error: 'Chave secreta Google Ads (google_key) inválida.' },
-        { status: 401 }
+        { status: auth.reason === 'invalid_request' ? 400 : 401 }
       );
     }
-
-    console.log('[Google Lead Ads Webhook] Received payload:', JSON.stringify(payload, null, 2));
 
     // 2. Data Extraction from Google Lead Form Payload
     const userColumnData = Array.isArray(payload.user_column_data) ? payload.user_column_data : [];
@@ -49,6 +58,13 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const campaignId = payload.campaign_id ? String(payload.campaign_id) : null;
     const adgroupId = payload.adgroup_id ? String(payload.adgroup_id) : null;
     const rawGclid = payload.gclid ? String(payload.gclid) : null;
+
+    console.log('[Google Lead Ads Webhook] Authenticated event received.', {
+      leadId: leadId || null,
+      formId: formId || null,
+      campaignId: campaignId || null,
+      isTest: payload.is_test === true,
+    });
 
     const payloadRec: Record<string, any> = (payload || {}) as Record<string, any>;
     let rawLeadName: string | null = (payloadRec.full_name ? String(payloadRec.full_name) : null) || (payloadRec.lead_name ? String(payloadRec.lead_name) : null) || (payloadRec.name ? String(payloadRec.name) : null);
@@ -92,6 +108,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       );
     }
 
+    if (!leadId) {
+      return NextResponse.json({ error: 'lead_id é obrigatório para idempotência.' }, { status: 400 });
+    }
+
     const utmSource = sanitizePromptInput(rawUtmSource || 'google_ads');
     const utmMedium = sanitizePromptInput(rawUtmMedium || 'cpc');
     const utmCampaign = sanitizePromptInput(
@@ -100,29 +120,32 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const gclid = sanitizePromptInput(rawGclid || leadId || '');
 
     // 3. Resolve Client
-    const slugParam = searchParams.get('slug');
-    if (slugParam) {
-      const { data: foundClient } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', slugParam)
-        .single();
-      client = foundClient;
-    }
+    const { data: foundClient } = await supabaseAdmin
+      .from('clients')
+      .select('id, name, slug, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
+      .eq('slug', slugParam)
+      .single();
+    client = foundClient;
 
     if (!client) {
-      const { data: defaultClient } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .limit(1)
-        .maybeSingle();
-      client = defaultClient;
-    }
-
-    if (!client) {
-      console.error('[Google Lead Ads Webhook] Client not found for slug or fallback.');
+      console.error('[Google Lead Ads Webhook] Client not found for explicit slug.');
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
+
+    const deliveryClaim = await claimDeliveryEffect({
+      clientId: client.id,
+      effectType: 'google_lead_initial_response',
+      objectId: leadId,
+      channel: 'whatsapp',
+    });
+    if (!deliveryClaim.claimed) {
+      return NextResponse.json({
+        processed: true,
+        duplicate: true,
+        delivery_status: deliveryClaim.disposition,
+      }, { status: 200 });
+    }
+    deliveryClaimId = deliveryClaim.id;
 
     // 4. Create or Update Chat Session with Google Ads UTM Attribution
     const { data: sessionData } = await supabaseAdmin
@@ -231,16 +254,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       { role: 'user', text: initialUserMessage },
       { role: 'model', text: agentResult.reply }
     ].slice(-20);
+    const delivery = await sendWhatsAppText(leadPhone, agentResult.reply, client.slug);
 
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from('chat_sessions')
       .update({
         history: updatedHistory,
         state: {
           ...chatState,
           ...agentResult.newState,
+          outbound_delivery_status: delivery.status,
         },
-        last_interaction_by: 'model',
+        last_interaction_by: delivery.status === 'delivered' ? 'model' : 'user',
         last_message_at: new Date().toISOString(),
         followup_status: 'none',
         followup_count: 0,
@@ -248,10 +273,26 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
-    // Dispatch WhatsApp message via Evolution API
-    await sendWhatsAppText(leadPhone, agentResult.reply);
+    if (updateError) {
+      await finishDeliveryEffect({
+        id: deliveryClaimId,
+        clientId: client.id,
+        status: delivery.status === 'delivered' ? 'manual_review' : delivery.status,
+        error: 'Initial response transport completed but session state update failed.',
+      });
+      deliveryClaimId = null;
+      throw new Error('Failed to persist Google Lead Ads delivery state.');
+    }
 
-    console.log(`[Google Lead Ads Webhook] Dispatched initial AI response to ${leadPhone} in <10s: "${agentResult.reply}"`);
+    await finishDeliveryEffect({
+      id: deliveryClaimId,
+      clientId: client.id,
+      status: delivery.status,
+      error: delivery.status === 'failed' ? delivery.error : undefined,
+    });
+    deliveryClaimId = null;
+
+    console.log('[Google Lead Ads Webhook] Initial response transport completed.', { status: delivery.status });
 
     return NextResponse.json({
       success: true,
@@ -260,10 +301,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       reply: agentResult.reply,
       status: agentResult.newState.status,
       action: agentResult.action,
+      delivery_status: delivery.status,
     }, { status: 200 });
 
   } catch (error) {
     console.error('[Google Lead Ads Webhook] Error processing webhook:', error);
+    if (deliveryClaimId && client?.id) {
+      try {
+        await finishDeliveryEffect({ id: deliveryClaimId, clientId: client.id, status: 'failed', error: String(error) });
+      } catch (ledgerError) {
+        console.error('[Google Lead Ads Webhook] Failed to finalize delivery ledger.', ledgerError);
+      }
+    }
     if (payload) {
       await saveWebhookToDlq({
         clientId: client?.id || null,

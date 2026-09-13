@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateApiSession } from '@/lib/security';
-import { supabaseAdmin } from '@/lib/supabase';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { processCampaignDispatch } from '@/lib/broadcast';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
 
@@ -10,7 +10,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
-  const clientId = auth.profile.client_id || 'mock-client-123';
+  const tenant = authorizeTenant(auth.profile);
+  if (!tenant.authorized) return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
+  const clientId = tenant.clientId;
 
   try {
     const body = await req.json();
@@ -100,9 +102,25 @@ export async function POST(req: NextRequest) {
         maxBatch: body.maxBatch || 100,
       });
 
+      const status = result.failedCount > 0
+        ? 'failed'
+        : result.simulatedCount > 0
+          ? 'simulated'
+          : result.sentCount > 0
+            ? 'delivered'
+            : 'accepted';
+      const message = status === 'simulated'
+        ? 'Processamento concluído em simulação local; nenhuma mensagem foi enviada.'
+        : status === 'delivered'
+          ? (result.isCompleted ? 'Disparo concluído com entregas registradas.' : 'Lote processado com entregas registradas.')
+          : status === 'failed'
+            ? 'Processamento concluído com falhas registradas para revisão.'
+            : 'Solicitação aceita; nenhum item foi processado neste lote.';
+
       return NextResponse.json({
-        success: true,
-        message: result.isCompleted ? 'Disparo da campanha concluído!' : 'Lote disparado com sucesso.',
+        success: status !== 'failed',
+        status,
+        message,
         result,
       });
     }
@@ -173,7 +191,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
-  const clientId = auth.profile.client_id || 'mock-client-123';
+  const tenant = authorizeTenant(auth.profile);
+  if (!tenant.authorized) return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
+  const clientId = tenant.clientId;
   const url = new URL(req.url);
   const campaignId = url.searchParams.get('campaignId');
 

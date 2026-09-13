@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bot, Sparkles, X, Send, Loader2 } from 'lucide-react';
 import { getDictionary, SupportedLocale } from '@/lib/i18n';
+import { authenticatedFetch } from '@/lib/auth';
 
 export interface CopilotMessage {
   id: string;
@@ -94,7 +95,7 @@ export function ZeloCopilotWidget({ currentLocale }: ZeloCopilotWidgetProps) {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/copilot/chat', {
+      const response = await authenticatedFetch('/api/copilot/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

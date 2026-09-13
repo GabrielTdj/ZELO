@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Growth Ads Pacing & Bayesian Efficiency E2E Tests', () => {
+test.describe('Growth Ads evidence and pacing gate', () => {
   test.beforeEach(async ({ page }) => {
     // Set authenticated mock session
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -9,7 +9,7 @@ test.describe('Growth Ads Pacing & Bayesian Efficiency E2E Tests', () => {
     });
   });
 
-  test('Verify Bayesian Pacing Status Card, Ceiling Caps & Sampling Badge on Desktop', async ({ page }) => {
+  test('desktop shows pacing disabled and no fabricated budget or return metrics', async ({ page }, testInfo) => {
     // Set Desktop viewport
     await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -23,34 +23,24 @@ test.describe('Growth Ads Pacing & Bayesian Efficiency E2E Tests', () => {
     const titleLocator = page.locator('h1');
     await expect(titleLocator).toContainText('Dashboard de Ads');
 
-    const pacingHeader = page.locator('h3', { hasText: 'Motor Bayesian de Growth & Pacing' });
+    const pacingHeader = page.locator('h3', { hasText: 'Pacing automático desativado' });
     await expect(pacingHeader).toBeVisible();
 
     // 3. Validate Sampling Status Badge
     const samplingBadge = page.locator('[data-testid="pacing-sampling-badge"]');
     await expect(samplingBadge).toBeVisible();
-    await expect(samplingBadge).toContainText('Amostragem');
+    await expect(samplingBadge).toContainText('conversas atribuídas');
 
-    // 4. Validate Channel Budget Caps & Ceiling Rules
-    const metaCard = page.locator('[data-testid="channel-card-meta"]');
-    await expect(metaCard).toBeVisible();
-    const metaCap = page.locator('[data-testid="meta-budget-cap"]');
-    await expect(metaCap).toContainText('Teto: R$ 1500/mês');
-
-    const googleCard = page.locator('[data-testid="channel-card-google"]');
-    await expect(googleCard).toBeVisible();
-    const googleCap = page.locator('[data-testid="google-budget-cap"]');
-    await expect(googleCap).toContainText('Teto: R$ 1200/mês');
-
-    // 5. Validate Funnel Efficiency Chart
-    const funnelHeader = page.locator('h3', { hasText: 'Funil de Atribuição & Eficiência Bayesiana' });
+    // 4. Validate observed-only funnel and absence of fabricated FinOps figures.
+    const funnelHeader = page.locator('h3', { hasText: 'Funil observado por UTM' });
     await expect(funnelHeader).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/ROAS Global|R\$ 1\.500|R\$ 1\.200|12\.4x|840%/i);
 
     // 6. Capture Desktop visual audit screenshot
-    await page.screenshot({ path: 'tests/screenshots/pacing-desktop.png', fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath('pacing-desktop.png'), fullPage: true });
   });
 
-  test('Verify Responsive Mobile Layout & No Text Truncation Trap (375x812)', async ({ page }) => {
+  test('mobile keeps the evidence gate visible without horizontal overflow', async ({ page }, testInfo) => {
     // Set Mobile Viewport (iPhone X / 375x812)
     await page.setViewportSize({ width: 375, height: 812 });
 
@@ -64,14 +54,10 @@ test.describe('Growth Ads Pacing & Bayesian Efficiency E2E Tests', () => {
     const samplingBadge = page.locator('[data-testid="pacing-sampling-badge"]');
     await expect(samplingBadge).toBeVisible();
 
-    // Verify channel budget caps on mobile
-    const metaCap = page.locator('[data-testid="meta-budget-cap"]');
-    await expect(metaCap).toBeVisible();
-
-    const googleCap = page.locator('[data-testid="google-budget-cap"]');
-    await expect(googleCap).toBeVisible();
+    await expect(page.locator('h3', { hasText: 'Pacing automático desativado' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
     // Capture Mobile visual audit screenshot
-    await page.screenshot({ path: 'tests/screenshots/pacing-mobile.png', fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath('pacing-mobile.png'), fullPage: true });
   });
 });

@@ -9,11 +9,13 @@ tags:
   - active-learning
   - unit-economics
 date: 2026-08-03
-status: active
+status: historical-hypothesis
 category: estrategia
 ---
 
 # 🔒 Estratégia de Lock-in, Retenção & Mineração de Objeções
+
+> Status em 2026-08-20: hipótese de estratégia, não claim comercial nem evidência de resultado. Memória ativa exige revisão; retenção, conversão e autonomia não foram medidas.
 
 Este documento estabelece a inteligência de produto e os mecanismos de defensabilidade do **Zelo.AI**, focados em maximizar o Lifetime Value (LTV), criar barreiras de saída intransponíveis (**Knowledge & Data Lock-in**), minerar objeções de clientes em tempo real e desarmar o churn preventivamente.
 
@@ -58,9 +60,9 @@ Se um cliente decidir cancelar o Zelo.AI para migrar para uma ferramenta genéri
 3. **Queda Imediata de Conversão:** O novo bot sem histórico voltará a parecer mecânico e falhará nas objeções de nicho que o Zelo já resolvia de forma autônoma.
 
 ### 3. Loop de Aprendizado Ativo (Active Learning Loop)
-Quando um atendente humano assume uma conversa escalada (`status = 'escalated'`), a resposta dada ao lead no WhatsApp/Instagram é processada em segundo plano. O motor Gemini identifica o par Pergunta-Resposta inédito e sugere a gravação síncrona no `faq_base`. 
+Quando um atendente humano assume uma conversa escalada, conteúdo potencialmente reutilizável pode gerar uma proposta isolada por tenant em `memory_candidates`. A proposta não altera `faq_base` sem revisão autenticada, proveniência e possibilidade de rollback.
 
-> **Resultado:** O robô fica mais inteligente a cada intervenção humana, reduzindo a taxa de escalação mês a mês (rumo a 90-95%+ de autonomia).
+> **Hipótese não comprovada:** a revisão de propostas pode melhorar cobertura de dúvidas. A taxa de escalação e o efeito causal ainda precisam ser medidos.
 
 ---
 

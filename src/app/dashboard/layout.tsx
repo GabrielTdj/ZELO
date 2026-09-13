@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase, isMockMode } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
 import Link from 'next/link';
 import { 
@@ -19,6 +19,8 @@ import { Client, getPlanPermissions } from '@/lib/plan-gates';
 import { DashboardNav } from '@/components/dashboard-nav';
 import { SupportedLocale } from '@/lib/i18n';
 import { ZeloCopilotWidget } from '@/components/zelo-copilot-widget';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
+import { resolveDashboardTenantAccess } from '@/lib/dashboard-tenant';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
@@ -31,6 +33,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [userProfile, setUserProfile] = useState<{ client_id: string | null; role: string } | null>(null);
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
+  const [tenantAccessDenied, setTenantAccessDenied] = useState(false);
 
   useEffect(() => {
     const stored = typeof window !== 'undefined' ? (localStorage.getItem('zelo_locale') as SupportedLocale) : null;
@@ -43,13 +46,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
+      if (!profile.client_id) {
+        setClients([]);
+        setClient(null);
+        return;
       }
+
+      const query = supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id);
 
       const { data: allClients, error: clientsErr } = await query;
       
@@ -57,34 +60,34 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       const clientsList = (allClients || []) as Client[];
       setClients(clientsList);
 
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-      }
+      setClient(clientsList.length === 1 ? clientsList[0] : null);
     } catch (err) {
       console.error('Error loading dashboard clients in layout:', err);
     } finally {
       setLoading(false);
     }
-  }, [clientId]);
+  }, []);
 
   useEffect(() => {
     const initLayout = async () => {
       setLoading(true);
+      setTenantAccessDenied(false);
       const auth = await checkAuthSession(router);
       if (!auth) return;
 
       setUserProfile(auth.profile);
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
-          router.replace(`${pathname}?clientId=${auth.profile.client_id}`);
-          return;
-        }
+      const tenantResolution = resolveDashboardTenantAccess(auth.profile.client_id, clientId);
+      if (tenantResolution.kind === 'denied' && tenantResolution.reason === 'tenant_mismatch') {
+        setTenantAccessDenied(true);
+        setClients([]);
+        setClient(null);
+        setLoading(false);
+        return;
+      }
+      if (tenantResolution.kind === 'redirect') {
+        router.replace(`${pathname}?clientId=${tenantResolution.clientId}`);
+        return;
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -108,6 +111,33 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-[var(--bg-primary)] flex flex-col items-center justify-center text-[var(--fg-secondary)] gap-4 transition-colors">
         <div className="w-10 h-10 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 animate-spin" />
         <span className="text-xs uppercase tracking-wider font-mono font-bold">Iniciando Zelo Spatial HUD...</span>
+      </div>
+    );
+  }
+
+  if (tenantAccessDenied) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--fg-primary)] flex flex-col transition-colors duration-300">
+        <header className="border-b border-zinc-200 dark:border-zinc-800/80 px-6 py-4 flex items-center justify-between bg-white/50 dark:bg-zinc-950/50 backdrop-blur-md">
+          <span className="font-display font-bold text-base tracking-tight">Zelo.AI</span>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors px-3 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair</span>
+          </button>
+        </header>
+        <main className="flex-grow flex items-center justify-center p-6" role="alert">
+          <div className="w-full max-w-md p-8 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 shadow-xl text-center space-y-3">
+            <Shield className="w-10 h-10 mx-auto text-rose-500" aria-hidden="true" />
+            <h1 className="text-xl font-extrabold font-display">Cliente não encontrado</h1>
+            <p className="text-xs text-[var(--fg-secondary)] leading-relaxed">
+              Esta conta não tem acesso ao recurso solicitado. Nenhum dado de outro cliente foi carregado.
+            </p>
+          </div>
+        </main>
       </div>
     );
   }
@@ -158,15 +188,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200/60 dark:border-zinc-800/60 text-left space-y-2 text-xs">
                 <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Qualificação de leads 24/7 no WhatsApp</span>
+                  <span>Organização do primeiro contato no WhatsApp</span>
                 </div>
                 <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Agendamento e sincronização automática</span>
+                  <span>Proposta de agendamento sujeita à política e confirmação</span>
                 </div>
                 <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-medium">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Dashboard executivo em tempo real</span>
+                  <span>Dashboard baseado nos registros disponíveis do tenant</span>
                 </div>
               </div>
             )}
@@ -230,7 +260,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const userInitial = isAdmin ? 'A' : 'U';
 
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--fg-primary)] flex flex-col md:flex-row font-sans transition-colors duration-300">
+    <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-clip bg-[var(--bg-primary)] text-[var(--fg-primary)] flex flex-col md:flex-row font-sans transition-colors duration-300">
       <DashboardNav
         activeClient={activeClient}
         clients={clients}
@@ -244,7 +274,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       />
 
       {/* Main Content Pane */}
-      <main id="main-content" className="flex-grow flex flex-col min-w-0 bg-[var(--bg-primary)] transition-colors">
+      <main id="main-content" className="flex-grow flex flex-col min-w-0 max-w-full overflow-x-clip bg-[var(--bg-primary)] transition-colors">
+        {isMockMode && (
+          <div className="px-4 sm:px-6 py-2 text-[11px] font-mono text-sky-800 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/30 border-b border-sky-200 dark:border-sky-900">
+            Ambiente de teste: dados simulados; nenhum estado exibido comprova operação externa.
+          </div>
+        )}
         {pathname !== '/dashboard' && (
           <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs font-mono border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-10">
             <div className="flex items-center gap-2 flex-wrap">

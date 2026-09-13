@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin, isMockMode } from '@/lib/supabase';
-import { validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { ChatSessionState } from '@/types/database.types';
 
@@ -11,28 +11,15 @@ export const GET = withApiErrorHandler(async function GET(request: NextRequest) 
   const { searchParams } = new URL(request.url);
   const requestedClientId = searchParams.get('clientId');
 
-  const clientId = requestedClientId || auth.profile?.client_id || auth.userId;
-
-  if (!auth.authorized && !isMockMode && !requestedClientId) {
+  if (!auth.authorized || !auth.profile) {
     return NextResponse.json({ error: 'Não autorizado. Token de sessão ausente ou inválido.' }, { status: 401 });
   }
 
-  // 2. Fallback for Mock Mode or unauthenticated demo runs
-  if (isMockMode || !clientId) {
-    return NextResponse.json({
-      success: true,
-      client_id: clientId || 'mock-client-1',
-      learnedFaqsCount: 42,
-      topLostReasons: [
-        { category: 'preco', label: 'Preço / Orçamento fora da faixa', count: 18, percentage: 40 },
-        { category: 'horario', label: 'Horários indisponíveis na agenda', count: 12, percentage: 26 },
-        { category: 'localizacao', label: 'Distância ou localização física', count: 7, percentage: 15 },
-        { category: 'concorrente', label: 'Opção por outro concorrente', count: 5, percentage: 11 },
-        { category: 'outro', label: 'Lead não respondeu ao follow-up', count: 3, percentage: 8 },
-      ],
-      totalObjectionsExtracted: 45,
-    }, { status: 200 });
+  const tenant = authorizeTenant(auth.profile, requestedClientId);
+  if (!tenant.authorized) {
+    return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
   }
+  const clientId = tenant.clientId;
 
   // 3. Fetch count of learned FAQs from faq_base table
   const { count: faqCount, error: faqErr } = await supabaseAdmin

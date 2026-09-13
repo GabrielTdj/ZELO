@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
 import { runChatAgent } from '@/lib/ai-agent';
-import { validateMetaSignature, sanitizePromptInput } from '@/lib/security';
+import { validateMetaSignature, sanitizePromptInput, timingSafeEqualText } from '@/lib/security';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
 import { sendInstagramMessage } from '@/lib/instagram-notifier';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
@@ -12,6 +12,9 @@ import { notifyAdmin } from '@/lib/admin-notifier';
 import { InstagramWebhookPayload } from '@/types/webhooks';
 import { Client } from '@/types/database.types';
 import { BrandIdentity } from '@/types/brand';
+import { buildAgentActionKey, evaluateAgentActionPolicy } from '@/lib/agent-action-policy';
+import { claimAgentActionEffect, finishAgentActionEffect } from '@/lib/agent-action-ledger';
+import { queueMemoryCandidate } from '@/lib/memory-quarantine';
 
 /**
  * GET /api/webhooks/instagram
@@ -23,13 +26,16 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get('hub.verify_token');
   const challenge = searchParams.get('hub.challenge');
 
-  const expectedToken =
-    process.env.META_VERIFY_TOKEN ||
-    process.env.META_WEBHOOK_VERIFY_TOKEN ||
-    process.env.INSTAGRAM_VERIFY_TOKEN ||
-    'zelo_meta_verify_token';
+  const expectedToken = process.env.META_VERIFY_TOKEN
+    || process.env.META_WEBHOOK_VERIFY_TOKEN
+    || process.env.INSTAGRAM_VERIFY_TOKEN;
 
-  if (mode === 'subscribe' && token === expectedToken) {
+  if (!expectedToken) {
+    console.error('[Instagram Webhook] Verification token is not configured.');
+    return NextResponse.json({ error: 'Webhook não configurado.' }, { status: 503 });
+  }
+
+  if (mode === 'subscribe' && timingSafeEqualText(token, expectedToken)) {
     console.log('[Instagram Webhook] GET Verification successful.');
     return new Response(challenge || '', {
       status: 200,
@@ -71,8 +77,6 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       return NextResponse.json({ error: 'Payload JSON malformado.' }, { status: 400 });
     }
 
-    console.log('[Instagram Webhook] Received payload:', JSON.stringify(payload, null, 2));
-
     // Ensure object is instagram or page
     if (payload.object !== 'instagram' && payload.object !== 'page') {
       return NextResponse.json({ message: 'Ignore: Non-instagram webhook object.' }, { status: 200 });
@@ -92,6 +96,14 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const targetUserId = isEcho ? recipientId : senderId;
     const rawMessageText = messaging.message?.text || '';
 
+    console.log('[Instagram Webhook] Authenticated event received.', {
+      object: payload.object,
+      entryId: entry?.id || null,
+      recipientId: recipientId || null,
+      isEcho,
+      hasText: Boolean(rawMessageText),
+    });
+
     // Optional phone normalization if phone metadata is present in payload
     const rawPhone = (messaging.sender as any)?.phone_number || (messaging as any).user_phone || (messaging as any).phone || null;
     const normalizedUserPhone = rawPhone ? normalizePhoneNumber(String(rawPhone)) : null;
@@ -107,47 +119,40 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     const messageText = sanitizePromptInput(rawMessageText);
     const isTerminationCommand = /(?:^|\s|\b)(\/fim|\/encerra|finalizar|encerrar|tchau|obrigado|obrigada|resolvido|concluido|concluído|valeu)(?:\b|\s|$)/i.test(messageText);
 
-    // 3. Resolve Client (via query ?slug=..., recipient ID matching, or fallback)
+    // 3. Resolve the tenant only from the provider identity inside the signed body.
+    // The URL slug is not signed and therefore can only narrow the resolved tenant.
     const { searchParams } = new URL(request.url);
     const slugParam = searchParams.get('slug');
 
     client = null;
 
-    if (slugParam) {
-      const { data: foundClient } = await supabaseAdmin
+    if (recipientId) {
+      const [instagramMatch, metaMatch] = await Promise.all([
+        supabaseAdmin
+          .from('clients')
+          .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone')
+          .contains('brand_identity', { instagram_page_id: recipientId })
+          .limit(2),
+        supabaseAdmin
         .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', slugParam)
-        .single();
-      client = foundClient;
-    }
+          .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone')
+          .contains('brand_identity', { meta_page_id: recipientId })
+          .limit(2),
+      ]);
 
-    if (!client && recipientId) {
-      const { data: allClients } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone');
-
-      if (allClients && allClients.length > 0) {
-        client = (allClients as Client[]).find((c: Client) => {
-          const brand = c.brand_identity as { instagram_page_id?: string; meta_page_id?: string } | null;
-          return brand?.instagram_page_id === recipientId || brand?.meta_page_id === recipientId;
-        }) || null;
+      const matches = [...(instagramMatch.data || []), ...(metaMatch.data || [])]
+        .filter((candidate, index, list) => list.findIndex((item) => item.id === candidate.id) === index);
+      if (matches.length === 1) {
+        client = matches[0];
       }
     }
 
-    if (!client) {
-      const { data: defaultClient } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .limit(1)
-        .maybeSingle();
-      client = defaultClient;
-    }
-
-    if (!client) {
-      console.error('[Instagram Webhook] Client not found for slug or fallback.');
+    if (!client || (slugParam && client.slug !== slugParam)) {
+      console.error('[Instagram Webhook] Client not found for explicit provider identity.');
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
+    if (!client.id) return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
+    const resolvedClientId = client.id;
 
     // 4. Check or Create Chat Session
     const { data: existingSession } = await supabaseAdmin
@@ -201,12 +206,13 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
             const faq = await extractFAQFromConversation(lastUserMsg.text, messageText, client?.name || 'Zelo Client');
 
             if (faq && client?.id) {
-              await supabaseAdmin.from('faq_base').insert({
-                client_id: client.id,
-                question: faq.question,
-                answer: faq.answer,
+              await queueMemoryCandidate({
+                clientId: client.id,
+                type: 'faq',
+                source: 'instagram_human_resolution',
+                content: { question: faq.question, answer: faq.answer },
               });
-              console.log(`[Instagram FAQ Loop] Extracted new FAQ pair: ${faq.question}`);
+              console.log('[Instagram FAQ Loop] Candidate queued for review.');
             }
           } catch (faqErr) {
             console.error('[Instagram FAQ Loop] Error extracting FAQ pair:', faqErr);
@@ -240,7 +246,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     if (isEscalated) {
       if (isTerminationCommand) {
-        console.log(`[Dynamic Pause - IG] Lead sent termination phrase "${messageText}". Un-escalating session ${session.id}.`);
+        console.log('[Dynamic Pause - IG] Termination phrase received; session returned to qualification.');
         isEscalated = false;
         session.state = { ...session.state, status: 'qualifying' };
       } else {
@@ -252,7 +258,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
           isEscalated = false;
           session.state = { ...session.state, status: 'qualifying' };
         } else {
-          console.log(`[Dynamic Pause - IG] AI is paused for IG user ${targetUserId} due to ongoing human session.`);
+          console.log('[Dynamic Pause - IG] AI remains paused for an active human session.');
           const history = session.history || [];
           const updatedHistory = [...history, { role: 'user', text: messageText }].slice(-20);
 
@@ -377,15 +383,44 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       faqList
     );
 
+    const actionDecision = evaluateAgentActionPolicy({
+      result: agentResult,
+      authenticatedClientId: resolvedClientId,
+      resolvedClientId,
+      leadPhone: targetUserId,
+      currentState: chatState,
+      messageText,
+      busySlots,
+    });
+    if (!actionDecision.allowed) {
+      agentResult.action = 'escalate';
+      agentResult.booking = undefined;
+      agentResult.newState.status = 'escalated';
+      agentResult.reply = actionDecision.reason.startsWith('payment_')
+        ? 'Para sua segurança, um atendente precisa confirmar o item e o valor antes de gerar a cobrança.'
+        : 'Vou encaminhar esta solicitação para confirmação humana antes de realizar qualquer alteração.';
+    }
+
     // 9. Handle Agent Actions (Calendar Booking Creation)
     let googleEventId: string | null | undefined;
 
     if (agentResult.action === 'create_booking' && agentResult.booking) {
+      let actionClaimId: string | null = null;
       try {
         const start = new Date(agentResult.booking.start);
         const end = new Date(agentResult.booking.end);
+        const actionKey = buildAgentActionKey({ clientId: resolvedClientId, leadPhone: targetUserId, action: 'create_booking', start: start.toISOString(), end: end.toISOString() });
+        const claim = await claimAgentActionEffect({ clientId: resolvedClientId, actionKey, actionType: 'create_booking' });
+        if (!claim.claimed) {
+          if (claim.disposition === 'manual_review') throw new Error('Booking action requires manual review.');
+          agentResult.action = undefined;
+          agentResult.booking = undefined;
+        } else {
+          actionClaimId = claim.id;
+        }
 
-        if (client.google_calendar_id && !client.google_calendar_id.includes('placeholder')) {
+        let calendarEffectStatus: 'simulated' | 'scheduled' = 'scheduled';
+        if (agentResult.booking && client.google_calendar_id) {
           try {
             const googleEvent = await createCalendarEvent(client.google_calendar_id, {
               summary: `Consulta - ${agentResult.newState.leadName || 'Lead Instagram'}`,
@@ -395,12 +430,16 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
               attendeeEmail: agentResult.newState.attendeeEmail,
             });
             googleEventId = googleEvent.id;
+            calendarEffectStatus = googleEvent.status === 'simulated' ? 'simulated' : 'scheduled';
           } catch (calError) {
             console.error('Error creating Google Calendar booking:', calError);
+            throw calError;
           }
+        } else if (agentResult.booking) {
+          throw new Error('Client calendar is not configured.');
         }
 
-        await supabaseAdmin
+        if (agentResult.booking) await supabaseAdmin
           .from('calendar_events')
           .insert({
             client_id: client.id,
@@ -409,12 +448,14 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
             start_time: start.toISOString(),
             end_time: end.toISOString(),
             google_event_id: googleEventId || null,
-            status: 'scheduled',
+            status: calendarEffectStatus,
             is_recovered: wasFollowedUp,
           });
+        if (actionClaimId) await finishAgentActionEffect({ clientId: resolvedClientId, id: actionClaimId, status: calendarEffectStatus === 'simulated' ? 'simulated' : 'completed' });
 
       } catch (bookingErr) {
         console.error('Error handling booking creation in Instagram Webhook:', bookingErr);
+        if (actionClaimId) await finishAgentActionEffect({ clientId: resolvedClientId, id: actionClaimId, status: 'failed', error: bookingErr });
         agentResult.reply = 'Desculpe, tive um problema ao salvar seu horário no calendário. Mas o atendente irá te ajudar em breve!';
         agentResult.newState.status = 'escalated';
         agentResult.action = 'escalate';
@@ -439,10 +480,16 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       { role: 'model', text: agentResult.reply }
     ].slice(-20);
 
+    const pageToken = (client?.brand_identity as any)?.instagram_access_token || (client?.brand_identity as any)?.instagram_page_token;
+    const delivery = targetUserId
+      ? await sendInstagramMessage(targetUserId, agentResult.reply, pageToken, agentResult.quickReplies)
+      : { success: false, status: 'failed' as const, error: 'Instagram recipient missing.' };
+
     const finalState = {
       ...agentResult.newState,
       channel: 'instagram',
-      recovered_pending: wasFollowedUp && agentResult.action !== 'create_booking'
+      recovered_pending: wasFollowedUp && agentResult.action !== 'create_booking',
+      outbound_delivery_status: delivery.status,
     };
 
     await supabaseAdmin
@@ -450,7 +497,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       .update({
         history: updatedHistory,
         state: finalState,
-        last_interaction_by: 'model',
+        last_interaction_by: delivery.status === 'delivered' ? 'model' : 'user',
         last_message_at: new Date().toISOString(),
         followup_status: 'none',
         followup_count: 0,
@@ -458,18 +505,13 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
-    // 11. Send Reply DM via Meta Graph API (with Quick Replies support)
-    if (targetUserId) {
-      const pageToken = (client?.brand_identity as any)?.instagram_access_token || (client?.brand_identity as any)?.instagram_page_token;
-      await sendInstagramMessage(targetUserId, agentResult.reply, pageToken, agentResult.quickReplies);
-    }
-
     return NextResponse.json({
       success: true,
       reply: agentResult.reply,
       status: agentResult.newState.status,
       action: agentResult.action,
       quickReplies: agentResult.quickReplies,
+      delivery_status: delivery.status,
     }, { status: 200 });
 
   } catch (error) {
@@ -499,4 +541,3 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     }, { status: 200 });
   }
 }, { channel: 'instagram', routeName: '/api/webhooks/instagram' });
-

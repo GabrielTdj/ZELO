@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { isExplicitTestMode } from './runtime-mode';
 
 const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '';
 const privateKey = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g, '\n');
@@ -7,7 +8,7 @@ const SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 export interface CalendarEventResponse {
   id: string;
-  status: string;
+  status: 'simulated' | 'delivered';
   htmlLink?: string | null;
   icsContent?: string;
 }
@@ -71,9 +72,8 @@ export function generateIcsContent(details: {
 }
 
 function getAuthClient() {
-  if (process.env.REAL_DB !== 'true' || !serviceAccountEmail || !privateKey) {
-    return null;
-  }
+  if (isExplicitTestMode(process.env)) return null;
+  if (!serviceAccountEmail || !privateKey) throw new Error('Google Calendar is not configured.');
   return new google.auth.JWT({
     email: serviceAccountEmail,
     key: privateKey,
@@ -110,7 +110,7 @@ export async function getCalendarBusySlots(
     }));
   } catch (error) {
     console.error('Error fetching freebusy data:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -137,10 +137,10 @@ export async function createCalendarEvent(
 
   const auth = getAuthClient();
   if (!auth) {
-    // Return mock ID for testing if not configured
+    // Explicit local test mode only. Callers must not treat this as provider delivery.
     return { 
       id: 'mock-google-event-id-' + Date.now(), 
-      status: 'confirmed',
+      status: 'simulated',
       htmlLink: 'https://calendar.google.com',
       icsContent,
     };
@@ -166,7 +166,7 @@ export async function createCalendarEvent(
 
     return {
       id: response.data.id || '',
-      status: response.data.status || 'confirmed',
+      status: 'delivered',
       htmlLink: response.data.htmlLink,
       icsContent,
     };
@@ -194,7 +194,7 @@ export async function updateCalendarEvent(
   if (!auth) {
     return {
       id: eventId,
-      status: 'confirmed',
+      status: 'simulated',
       htmlLink: 'https://calendar.google.com',
     };
   }
@@ -216,7 +216,7 @@ export async function updateCalendarEvent(
 
     return {
       id: response.data.id || eventId,
-      status: response.data.status || 'confirmed',
+      status: 'delivered',
       htmlLink: response.data.htmlLink,
     };
   } catch (error) {
@@ -231,9 +231,9 @@ export async function updateCalendarEvent(
 export async function deleteCalendarEvent(
   calendarId: string,
   eventId: string
-): Promise<boolean> {
+): Promise<{ status: 'simulated' | 'delivered' | 'failed'; error?: string }> {
   const auth = getAuthClient();
-  if (!auth) return true;
+  if (!auth) return { status: 'simulated' };
 
   const calendar = google.calendar({ version: 'v3', auth });
 
@@ -242,10 +242,9 @@ export async function deleteCalendarEvent(
       calendarId,
       eventId,
     });
-    return true;
+    return { status: 'delivered' };
   } catch (error) {
     console.error('Error deleting calendar event:', error);
-    return false;
+    return { status: 'failed', error: error instanceof Error ? error.message : 'Calendar deletion failed.' };
   }
 }
-

@@ -42,8 +42,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = constructMetadata({
-  title: "Zelo.AI — Motor de Growth & Atendimento Comercial com IA",
-  description: "Atenda leads de anúncios em <10 segundos no WhatsApp e Instagram DM, 24h por dia. A IA qualifica compradores reais e faz agendamentos automáticos no Google Calendar.",
+  title: "Zelo.AI — Atendimento comercial com IA e controle humano",
+  description: "Software para organizar conversas, qualificação de leads e solicitações de agenda com políticas e estados verificáveis.",
   path: "/",
 });
 

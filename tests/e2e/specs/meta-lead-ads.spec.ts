@@ -67,7 +67,7 @@ test.describe('Meta Lead Ads Webhook Integration', () => {
     }
 
     const startTime = Date.now();
-    const res = await request.post('/api/webhooks/meta-lead-ads?slug=zelo-demo', {
+    const res = await request.post('/api/webhooks/meta-lead-ads', {
       data: payload,
       headers,
     });
@@ -125,8 +125,18 @@ test.describe('Meta Lead Ads Webhook Integration', () => {
       ]
     };
 
+    const rawBody = JSON.stringify(invalidPayload);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (metaAppSecret) {
+      headers['x-hub-signature-256'] = `sha256=${crypto
+        .createHmac('sha256', metaAppSecret)
+        .update(rawBody)
+        .digest('hex')}`;
+    }
+
     const res = await request.post('/api/webhooks/meta-lead-ads?slug=zelo-demo', {
       data: invalidPayload,
+      headers,
     });
 
     expect(res.status()).toBe(400);

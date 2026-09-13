@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, MessageSquare, ArrowRight, Star, HelpCircle, ChevronDown, Calendar, Sparkles } from 'lucide-react';
+import { CheckCircle, MessageSquare, ArrowRight, HelpCircle, ChevronDown, Calendar, Sparkles } from 'lucide-react';
 import RevealOnScroll from '@/components/RevealOnScroll';
-import RoiComparisonBlock from '@/components/RoiComparisonBlock';
 
 function localToUtc(year: number, monthZeroIndexed: number, day: number, hour: number, timezone: string): Date {
   const guessUtc = new Date(Date.UTC(year, monthZeroIndexed, day, hour, 0, 0));
@@ -33,9 +32,8 @@ function localToUtc(year: number, monthZeroIndexed: number, day: number, hour: n
     
     const diff = targetLocalTime - tzLocalTime;
     return new Date(guessUtc.getTime() + diff);
-  } catch (e) {
-    // Fallback to America/Sao_Paulo (UTC-3)
-    return new Date(Date.UTC(year, monthZeroIndexed, day, hour + 3, 0, 0));
+  } catch {
+    throw new Error(`Timezone inválido: ${timezone}`);
   }
 }
 
@@ -67,7 +65,6 @@ export interface LandingPage {
   subheadline: string;
   sections: {
     benefits?: SectionItem[];
-    testimonials?: { author: string; role: string; text: string }[];
     faqs?: { question: string; answer: string }[];
   };
   cta_destination: string; // 'whatsapp' | 'calendar'
@@ -78,7 +75,6 @@ interface LandingPageTemplateProps {
   landingPage: LandingPage;
 }
 
-import ZeloThemeBackground from '@/components/ZeloThemeBackground';
 
 export default function LandingPageTemplate({ client, landingPage }: LandingPageTemplateProps) {
   const isSpanish = client.locale?.startsWith('es');
@@ -89,6 +85,16 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
+  const whatsappDestination = (() => {
+    try {
+      const parsed = new URL(landingPage.cta_destination);
+      return parsed.protocol === 'https:' && parsed.hostname === 'wa.me' && !parsed.search && /^\/\d{10,15}$/.test(parsed.pathname)
+        ? parsed.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  })();
   const [utmParams, setUtmParams] = useState({
     utm_source: '',
     utm_medium: '',
@@ -117,7 +123,7 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
   // Fetch real available slots for selected date
   useEffect(() => {
     const fetchSlots = async () => {
-      if (!selectedDate || landingPage.cta_destination !== 'calendar') {
+      if (!selectedDate || landingPage.cta_destination !== 'calendar' || !client.timezone) {
         setAvailableSlots([]);
         return;
       }
@@ -125,11 +131,15 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
       try {
         const response = await fetch(`/api/calendar/freebusy?slug=${client.slug}&date=${selectedDate}`);
         const data = await response.json();
-        const busySlots = data.success ? data.busy || [] : [];
+        if (!response.ok || !data.success || data.status !== 'delivered') {
+          setAvailableSlots([]);
+          return;
+        }
+        const busySlots = data.busy || [];
 
         const [year, month, day] = selectedDate.split('-').map(Number);
         const generated: typeof availableSlots = [];
-        const clientTz = client.timezone || 'America/Sao_Paulo';
+        const clientTz = client.timezone;
 
         for (let hour = 9; hour < 18; hour++) {
           const slotStart = localToUtc(year, month - 1, day, hour, clientTz);
@@ -158,30 +168,16 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
         setAvailableSlots(generated);
       } catch (err) {
         console.error('Error fetching available slots:', err);
-        const [year, month, day] = selectedDate.split('-').map(Number);
-        const fallbackSlots = [];
-        const clientTz = client.timezone || 'America/Sao_Paulo';
-        for (let hour = 9; hour < 18; hour++) {
-          const slotStart = localToUtc(year, month - 1, day, hour, clientTz);
-          const slotEnd = localToUtc(year, month - 1, day, hour + 1, clientTz);
-          const padHour = (h: number) => String(h).padStart(2, '0');
-          fallbackSlots.push({
-            id: `slot_${hour}`,
-            description: `${padHour(hour)}:00 - ${padHour(hour + 1)}:00`,
-            start: slotStart.toISOString(),
-            end: slotEnd.toISOString(),
-          });
-        }
-        setAvailableSlots(fallbackSlots);
+        setAvailableSlots([]);
       }
     };
 
     fetchSlots();
-  }, [selectedDate, landingPage.cta_destination, client.slug]);
+  }, [selectedDate, landingPage.cta_destination, client.slug, client.timezone]);
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.phone || !selectedSlot) {
+    if (!formData.name || !formData.phone || !formData.email || !selectedSlot) {
       alert(isSpanish ? 'Por favor complete todos los campos y seleccione un horario.' : 'Por favor preencha todos os campos e selecione um horário.');
       return;
     }
@@ -215,6 +211,12 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
         throw new Error(result.error || (isSpanish ? 'Error al realizar el agendamiento.' : 'Erro ao realizar agendamento.'));
       }
 
+      if (result.status !== 'scheduled') {
+        alert(isSpanish
+          ? 'La solicitud fue registrada, pero el proveedor todavía no confirmó la cita.'
+          : 'A solicitação foi registrada, mas o provedor ainda não confirmou o agendamento.');
+        return;
+      }
       setBookingSuccess(true);
     } catch (err) {
       console.error(err);
@@ -224,21 +226,9 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
     }
   };
 
-  const benefits = landingPage.sections?.benefits || [
-    { title: 'Atendimento Personalizado 24/7', description: 'Soluções sob medida com qualificação por Inteligência Artificial.' },
-    { title: 'Agendamento Executivo', description: 'Integração direta com o Google Calendar sem atrito ou filas de espera.' },
-    { title: 'Resultados Comprovados', description: 'Metodologias focadas em retenção, alta conversão e inteligência de marca.' }
-  ];
+  const benefits = landingPage.sections?.benefits || [];
 
-  const testimonials = landingPage.sections?.testimonials || [
-    { author: 'Dra. Juliana Brandão', role: 'Paciente VIP • Dermatologia & Estética', text: 'Excelente experiência. O agendamento no WhatsApp foi instantâneo, escolhi meu horário e a confirmação com lembrete no Google Calendar foi impecável.' },
-    { author: 'Eduardo Guimarães', role: 'Cliente Exclusivo • Consultoria Executiva', text: 'Atendimento de altíssimo padrão. Resposta imediata em menos de 10 segundos e acompanhamento técnico que transmite total segurança e credibilidade.' }
-  ];
-
-  const faqs = landingPage.sections?.faqs || [
-    { question: 'Como funciona o primeiro agendamento?', answer: 'Selecione uma data e horário no calendário oficial acima. Nossa IA enviará a confirmação imediata pelo WhatsApp.' },
-    { question: 'Quais os horários de atendimento disponíveis?', answer: 'Nosso sistema de atendimento IA opera 24 horas por dia, 7 dias por semana.' }
-  ];
+  const faqs = landingPage.sections?.faqs || [];
 
   return (
     <div className="min-h-screen text-white flex flex-col font-sans bg-zinc-950">
@@ -277,7 +267,7 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
         <div className="container text-center max-w-3xl px-4">
           <RevealOnScroll direction="scale">
             <span className="badge mb-6 inline-flex text-xs font-mono font-semibold px-4 py-1.5 rounded-full uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <Sparkles className="w-3.5 h-3.5 mr-1.5 animate-pulse" /> {client.name} Experiência Oficial
+              <Sparkles className="w-3.5 h-3.5 mr-1.5" /> Página de agendamento — {client.name}
             </span>
           </RevealOnScroll>
           <RevealOnScroll direction="up" delay={100}>
@@ -296,7 +286,7 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
                 href="#agendar" 
                 className="btn-primary px-8 py-4 text-xs font-extrabold font-syne uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 shadow-2xl"
               >
-                Iniciar Agendamento <ArrowRight className="w-4 h-4" />
+                Solicitar horário <ArrowRight className="w-4 h-4" />
               </a>
               <a href="#beneficios" className="px-8 py-4 text-xs font-bold font-syne uppercase tracking-wider rounded-xl border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10">
                 Saber Mais
@@ -313,7 +303,7 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
             <div className="text-center max-w-2xl mx-auto mb-16">
               <span className="text-xs font-mono text-emerald-400 uppercase tracking-widest font-bold mb-2 block">Diferenciais</span>
               <h2 className="text-3xl md:text-4xl font-extrabold font-syne text-white mb-4">Por que nos escolher?</h2>
-              <p className="text-zinc-400 text-sm">Oferecemos atendimento executivo com padrão e precisão total.</p>
+              <p className="text-zinc-400 text-sm">Informações publicadas pela empresa para este fluxo de atendimento.</p>
             </div>
           </RevealOnScroll>
           
@@ -335,51 +325,6 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
         </div>
       </section>
 
-      {/* ROI Comparison Section */}
-      <section className="relative py-20 z-10 border-t border-white/10 bg-zinc-950">
-        <div className="container max-w-6xl px-4">
-          <RevealOnScroll direction="up">
-            <RoiComparisonBlock ctaHref="#agendar" ctaText={isSpanish ? 'Reservar con Zelo Autopilot' : 'Agendar com Zelo Autopilot'} />
-          </RevealOnScroll>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="relative py-24 z-10 border-t border-white/10 bg-zinc-950">
-        <div className="container px-4">
-          <RevealOnScroll direction="up">
-            <div className="text-center max-w-2xl mx-auto mb-16">
-              <span className="text-xs font-mono text-violet-400 uppercase tracking-widest font-bold mb-2 block">Depoimentos</span>
-              <h2 className="text-3xl md:text-4xl font-extrabold font-syne text-white mb-4">O que dizem nossos clientes</h2>
-            </div>
-          </RevealOnScroll>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {testimonials.map((t, idx) => (
-              <RevealOnScroll key={idx} direction={idx % 2 === 0 ? 'left' : 'right'} delay={idx * 100}>
-                <div className="p-8 flex flex-col justify-between h-full rounded-2xl border border-white/10 bg-zinc-900/40 backdrop-blur-xl">
-                  <div>
-                    <div className="flex gap-1 mb-5 text-amber-400">
-                      {[...Array(5)].map((_, i) => <Star key={i} className="w-4 h-4 fill-amber-400" />)}
-                    </div>
-                    <p className="text-zinc-300 italic text-xs sm:text-sm leading-relaxed mb-6">&ldquo;{t.text}&rdquo;</p>
-                  </div>
-                  <div className="flex items-center gap-3 pt-4 border-t border-white/10 mt-auto">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-extrabold text-xs bg-emerald-500/20 border border-emerald-500/30">
-                      {t.author.charAt(0)}
-                    </div>
-                    <div>
-                      <h4 className="font-extrabold font-syne text-xs sm:text-sm text-white">{t.author}</h4>
-                      <span className="text-[11px] text-zinc-400">{t.role}</span>
-                    </div>
-                  </div>
-                </div>
-              </RevealOnScroll>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Booking Form or WhatsApp Action */}
       <section id="agendar" className="relative py-24 z-10 border-t border-white/10 bg-zinc-900/40">
         <div className="container max-w-2xl px-4">
@@ -387,8 +332,8 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
             <div className="p-8 md:p-12 rounded-3xl border border-white/10 bg-zinc-950/90 backdrop-blur-2xl shadow-2xl">
               <div className="text-center mb-10">
                 <span className="text-xs font-mono text-emerald-400 uppercase tracking-widest font-bold mb-2 block">{isSpanish ? 'Citas' : 'Agendamentos'}</span>
-                <h2 className="text-3xl font-extrabold font-syne text-white mb-3">{isSpanish ? 'Reserva tu Cita' : 'Agende sua Consulta'}</h2>
-                <p className="text-zinc-400 text-xs">{isSpanish ? 'Elige la fecha ideal y confirma tu horario en el sistema sincronizado.' : 'Escolha a data ideal e confirme seu horário no sistema sincronizado.'}</p>
+                <h2 className="text-3xl font-extrabold font-syne text-white mb-3">{isSpanish ? 'Solicita un horario' : 'Solicite um horário'}</h2>
+                <p className="text-zinc-400 text-xs">{isSpanish ? 'La disponibilidad y la confirmación dependen del proveedor configurado.' : 'A disponibilidade e a confirmação dependem do provedor configurado.'}</p>
               </div>
 
               {bookingSuccess ? (
@@ -398,7 +343,7 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
                   </div>
                   <h3 className="text-xl font-extrabold font-syne text-emerald-400 uppercase tracking-wider">{isSpanish ? '¡Cita Confirmada!' : 'Agendamento Confirmado!'}</h3>
                   <p className="text-xs text-zinc-400 max-w-sm leading-relaxed">
-                    {isSpanish ? 'Tu horario fue confirmado con éxito. Enviaremos el recordatorio oficial a tu WhatsApp.' : 'Seu horário foi confirmado com sucesso. Enviaremos o lembrete oficial no seu WhatsApp.'}
+                    {isSpanish ? 'El proveedor confirmó este horario.' : 'O provedor confirmou este horário.'}
                   </p>
                 </div>
               ) : landingPage.cta_destination === 'calendar' ? (
@@ -480,21 +425,20 @@ export default function LandingPageTemplate({ client, landingPage }: LandingPage
               ) : (
                 <div className="text-center flex flex-col gap-6 items-center py-4">
                   <p className="text-zinc-300 text-xs sm:text-sm max-w-sm leading-relaxed">
-                    {isSpanish ? 'Serás redirigido para conversar con nuestro asistente virtual en WhatsApp en tiempo real.' : 'Você será redirecionado para conversar com nosso assistente virtual no WhatsApp em tempo real.'}
+                    {whatsappDestination
+                      ? (isSpanish ? 'Abre WhatsApp para consultar servicios y disponibilidad con el equipo.' : 'Abra o WhatsApp para consultar serviços e disponibilidade com a equipe.')
+                      : (isSpanish ? 'El canal de WhatsApp todavía no fue configurado para esta página.' : 'O canal de WhatsApp ainda não foi configurado para esta página.')}
                   </p>
-                  <a 
-                    href={`https://wa.me/5511999999999?text=${encodeURIComponent(
-                      isSpanish 
-                        ? `¡Hola! Me gustaría agendar una cita a través de la landing page de ${client.name}.`
-                        : `Olá! Gostaria de agendar uma consulta pela landing page da ${client.name}.` +
-                        (utmParams.utm_source ? ` [utm_source:${utmParams.utm_source}|utm_campaign:${utmParams.utm_campaign || 'general'}]` : '')
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-primary px-8 py-4 rounded-xl flex items-center gap-2 text-xs font-bold font-syne uppercase tracking-wider text-white shadow-xl"
-                  >
-                    <MessageSquare className="w-4 h-4" /> {isSpanish ? 'Conversar por WhatsApp' : 'Conversar no WhatsApp'}
-                  </a>
+                  {whatsappDestination && (
+                    <a
+                      href={`${whatsappDestination}?text=${encodeURIComponent(isSpanish ? `Hola, encontré la página de ${client.name}.` : `Olá, encontrei a página da ${client.name}.`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-primary px-8 py-4 rounded-xl flex items-center gap-2 text-xs font-bold font-syne uppercase tracking-wider text-white shadow-xl"
+                    >
+                      <MessageSquare className="w-4 h-4" /> {isSpanish ? 'Conversar por WhatsApp' : 'Conversar no WhatsApp'}
+                    </a>
+                  )}
                 </div>
               )}
             </div>

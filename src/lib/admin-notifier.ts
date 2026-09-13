@@ -1,5 +1,8 @@
-import { isSafeUrl, redactCredentials, redactObject } from '@/lib/security';
+import { redactCredentials, redactObject } from '@/lib/security';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+import { DeliveryStatus } from '@/lib/delivery-result';
+import { isExplicitTestMode } from '@/lib/runtime-mode';
+import { safeHttpRequest } from '@/lib/safe-http';
 
 export interface AdminNotificationPayload {
   clientId?: string;
@@ -19,11 +22,17 @@ export interface AdminNotificationPayload {
 
 export interface AdminNotifierResult {
   success: boolean;
+  status: DeliveryStatus;
   webhookSent?: boolean;
   whatsappSent?: boolean;
   skipped?: boolean;
   reason?: string;
   error?: string;
+}
+
+export interface AdminNotifierDependencies {
+  httpRequest: typeof safeHttpRequest;
+  whatsappSender: typeof sendWhatsAppText;
 }
 
 /**
@@ -39,14 +48,17 @@ export interface AdminNotifierResult {
  *
  * Invariants:
  * - If both webhook URL and phone number are missing, logs an info line and returns gracefully without throwing.
- * - Performs strict SSRF URL validation (`isSafeUrl()`) before initiating fetch calls.
+ * - Pins validated public DNS and bounds redirects, time and response size before external calls.
  * - Sanitizes all payload strings and details with `redactCredentials()` and `redactObject()` to prevent secret leaks.
  * - Entire execution is safe and wrapped in try/catch to ensure caller promises never fail.
  */
 export async function notifyAdmin(
-  payload: AdminNotificationPayload
+  payload: AdminNotificationPayload,
+  dependencies: Partial<AdminNotifierDependencies> = {}
 ): Promise<AdminNotifierResult> {
   try {
+    const httpRequest = dependencies.httpRequest || safeHttpRequest;
+    const whatsappSender = dependencies.whatsappSender || sendWhatsAppText;
     const webhookUrl = (
       payload.adminWebhookUrl ||
       process.env.ADMIN_NOTIFIER_WEBHOOK_URL ||
@@ -56,11 +68,11 @@ export async function notifyAdmin(
     const adminPhone = (payload.ownerPhone || process.env.ADMIN_PHONE_NUMBER || '').trim();
 
     if (!webhookUrl && !adminPhone) {
-      console.log(
-        `[Admin Notifier] Neither ADMIN_NOTIFIER_WEBHOOK_URL nor ADMIN_PHONE_NUMBER configured. Skipping notification gracefully for lead ${redactCredentials(payload.leadPhone)}.`
-      );
+      console.log('[Admin Notifier] No notifier transport configured; notification was not dispatched.');
+      const simulated = isExplicitTestMode(process.env);
       return {
-        success: true,
+        success: false,
+        status: simulated ? 'simulated' : 'failed',
         skipped: true,
         reason: 'No admin notification webhook URL or phone number configured.',
       };
@@ -113,19 +125,13 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
 
     let webhookSent = false;
     let whatsappSent = false;
+    let whatsappSimulated = false;
     let webhookError: string | undefined;
 
     // 1. Dispatch External Webhook (Discord / Slack / Telegram / n8n) if configured
     if (webhookUrl) {
-      const safeCheck = isSafeUrl(webhookUrl);
-      if (!safeCheck.safe) {
-        console.error(
-          `[Admin Notifier] SSRF protection blocked unsafe webhook URL (${webhookUrl}): ${safeCheck.reason}`
-        );
-        webhookError = `SSRF protection blocked URL: ${safeCheck.reason}`;
-      } else {
-        try {
-          const webhookPayload = {
+      {
+        const webhookPayload = {
             event: triggerReason,
             priority,
             title: titleText,
@@ -168,24 +174,24 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
             ],
           };
 
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000);
-
           try {
-            const response = await fetch(webhookUrl, {
+            const response = await httpRequest({
+              url: webhookUrl,
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify(webhookPayload),
-              signal: controller.signal,
+              timeoutMs: 5_000,
+              maxResponseBytes: 64_000,
+              maxRedirects: 0,
             });
 
-            if (response.ok) {
+            if (response.status >= 200 && response.status < 300) {
               webhookSent = true;
-              console.log(`[Admin Notifier] Webhook successfully dispatched to ${webhookUrl}`);
+              console.log('[Admin Notifier] Webhook successfully dispatched.');
             } else {
-              const errBody = await response.text();
+              const errBody = response.body.toString('utf8');
               const redactedErr = redactCredentials(errBody);
               console.error(
                 `[Admin Notifier] Webhook HTTP error ${response.status}:`,
@@ -193,10 +199,7 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
               );
               webhookError = `HTTP ${response.status}: ${redactedErr}`;
             }
-          } finally {
-            clearTimeout(timeoutId);
-          }
-        } catch (fetchErr: unknown) {
+          } catch (fetchErr: unknown) {
           const fetchErrObj = fetchErr instanceof Error ? fetchErr : (typeof fetchErr === 'object' && fetchErr !== null ? (fetchErr as { name?: string; message?: string }) : null);
           const errMsg =
             fetchErrObj?.name === 'AbortError'
@@ -211,10 +214,12 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
     // 2. Dispatch WhatsApp Admin Message via Evolution API if configured
     if (adminPhone) {
       try {
-        const waSuccess = await sendWhatsAppText(adminPhone, formattedMessageText);
-        if (waSuccess) {
+        const waResult = await whatsappSender(adminPhone, formattedMessageText, process.env.ADMIN_WHATSAPP_INSTANCE);
+        if (waResult.status === 'delivered') {
           whatsappSent = true;
-          console.log(`[Admin Notifier] WhatsApp notification dispatched to admin (${adminPhone})`);
+          console.log('[Admin Notifier] WhatsApp transport confirmed admin notification.');
+        } else if (waResult.status === 'simulated') {
+          whatsappSimulated = true;
         }
       } catch (waErr) {
         console.error(
@@ -226,6 +231,7 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
 
     return {
       success: webhookSent || whatsappSent,
+      status: webhookSent || whatsappSent ? 'delivered' : whatsappSimulated ? 'simulated' : 'failed',
       webhookSent,
       whatsappSent,
       error: webhookError,
@@ -236,13 +242,19 @@ ${redactedDetails ? `📊 *Detalhes:* \`\`\`json\n${JSON.stringify(redactedDetai
     console.error('[Admin Notifier] Unexpected runtime error inside notifyAdmin:', safeError);
     return {
       success: false,
+      status: 'failed',
       error: safeError,
     };
   }
 }
 
 export const adminNotifier = {
-  sendAlert: async (title: string, message: string, details?: Record<string, unknown>) => {
+  sendAlert: async (
+    title: string,
+    message: string,
+    details?: Record<string, unknown>,
+    dependencies: Partial<AdminNotifierDependencies> = {}
+  ) => {
     try {
       const isDlq =
         title.toLowerCase().includes('dlq') || title.toLowerCase().includes('falha permanente');
@@ -257,7 +269,7 @@ export const adminNotifier = {
       const detailChannel = details?.channel;
 
       return await notifyAdmin({
-        leadPhone: typeof detailLeadPhone === 'string' ? detailLeadPhone : '+5511999999999',
+        leadPhone: typeof detailLeadPhone === 'string' ? detailLeadPhone : 'not_provided',
         clientName: typeof detailClientName === 'string' ? detailClientName : 'Zelo.AI Admin',
         leadName: typeof detailLeadName === 'string' ? detailLeadName : 'Sistema Zelo.AI',
         channel: typeof detailChannel === 'string' ? detailChannel : 'system',
@@ -265,16 +277,15 @@ export const adminNotifier = {
         priority: 'P0',
         reason: `${sanitizedTitle}: ${sanitizedMessage}`,
         details: sanitizedDetails,
-      });
+      }, dependencies);
     } catch (err: unknown) {
       console.error('[Admin Notifier] Error inside adminNotifier.sendAlert:', err);
       const errMessage = err instanceof Error ? err.message : String(err);
       return {
         success: false,
+        status: 'failed' as const,
         error: redactCredentials(errMessage || 'Error sending alert'),
       };
     }
   },
 };
-
-

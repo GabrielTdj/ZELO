@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { generateAdsCopy } from '@/lib/ai-agent';
-import { validateApiSession } from '@/lib/security';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   try {
     // 0. Session Auth Check (Rule 3)
-    const { authorized } = await validateApiSession(request);
-    if (!authorized) {
+    const { authorized, profile } = await validateApiSession(request);
+    if (!authorized || !profile) {
       return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
     }
 
@@ -17,12 +17,14 @@ export async function POST(request: NextRequest) {
     if (!clientId) {
       return NextResponse.json({ error: 'ID do cliente é obrigatório.' }, { status: 400 });
     }
+    const tenant = authorizeTenant(profile, clientId);
+    if (!tenant.authorized) return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
 
     // 1. Fetch Client info
     const { data: client, error: clientErr } = await supabaseAdmin
       .from('clients')
       .select('*')
-      .eq('id', clientId)
+      .eq('id', tenant.clientId)
       .single();
 
     if (clientErr || !client) {
@@ -34,7 +36,7 @@ export async function POST(request: NextRequest) {
     const isUnlocked = client.has_traffic_addon || client.active_tier === 'premium' || client.active_tier === 'growth_media_ads';
     if (!isUnlocked) {
       return NextResponse.json(
-        { error: 'O módulo de Tráfego Pago requer o Addon de Tráfego (R$ 99/mês), Plano Premium ou Zelo Growth: Mídia & Performance.' },
+        { error: 'O módulo de Tráfego Pago não está habilitado para este tenant.' },
         { status: 403 }
       );
     }
@@ -56,6 +58,8 @@ export async function POST(request: NextRequest) {
       success: true,
       clientName: client.name,
       variations: adsResult.variations || [],
+      status: 'simulation_status' in adsResult ? adsResult.simulation_status : 'draft',
+      requiresHumanReview: true,
     }, { status: 200 });
 
   } catch (error) {

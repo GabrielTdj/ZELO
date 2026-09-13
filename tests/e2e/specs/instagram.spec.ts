@@ -1,13 +1,35 @@
 import { test, expect } from '@playwright/test';
+import crypto from 'crypto';
 
 const senderIgsid = 'igsid_user_9999';
 const expectedChallenge = 'test_challenge_98765';
+function requireTestSecret(name: 'META_APP_SECRET' | 'META_VERIFY_TOKEN'): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`The isolated E2E environment must configure ${name}.`);
+  }
+  return value;
+}
+const metaSecret = requireTestSecret('META_APP_SECRET');
+const metaVerifyToken = requireTestSecret('META_VERIFY_TOKEN');
+
+function signedRequest(payload: unknown) {
+  const rawBody = JSON.stringify(payload);
+  const signature = crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
+  return {
+    data: rawBody,
+    headers: {
+      'content-type': 'application/json',
+      'x-hub-signature-256': `sha256=${signature}`,
+    },
+  };
+}
 
 test.describe('Instagram DM Webhook & Integration', () => {
   test.describe.configure({ mode: 'serial' });
 
   test('Test 1.1: Verify Instagram GET Webhook handshake with valid verify token', async ({ request }) => {
-    const res = await request.get(`/api/webhooks/instagram?hub.mode=subscribe&hub.verify_token=zelo_meta_verify_token&hub.challenge=${expectedChallenge}`);
+    const res = await request.get(`/api/webhooks/instagram?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(metaVerifyToken)}&hub.challenge=${expectedChallenge}`);
 
     expect(res.status()).toBe(200);
     const bodyText = await res.text();
@@ -42,8 +64,8 @@ test.describe('Instagram DM Webhook & Integration', () => {
       ]
     };
 
-    const res = await request.post('/api/webhooks/instagram?slug=zelo-demo', {
-      data: payload
+    const res = await request.post('/api/webhooks/instagram', {
+      ...signedRequest(payload),
     });
 
     expect(res.status()).toBe(200);
@@ -93,8 +115,8 @@ test.describe('Instagram DM Webhook & Integration', () => {
       ]
     };
 
-    const res = await request.post('/api/webhooks/instagram?slug=zelo-demo', {
-      data: payload
+    const res = await request.post('/api/webhooks/instagram', {
+      ...signedRequest(payload),
     });
 
     expect(res.status()).toBe(200);

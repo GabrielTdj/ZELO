@@ -30,7 +30,7 @@ test.describe('Google Calendar & iCal Unit Tests (src/lib/google-calendar.ts)', 
     expect(ics).toContain('END:VCALENDAR');
   });
 
-  test('createCalendarEvent should return icsContent with METHOD:REQUEST in mock/fallback mode', async () => {
+  test('createCalendarEvent labels explicit test simulation and never calls it confirmed', async () => {
     const res = await createCalendarEvent('primary', {
       summary: 'Reunião Inicial',
       description: 'Descrição de teste',
@@ -40,7 +40,7 @@ test.describe('Google Calendar & iCal Unit Tests (src/lib/google-calendar.ts)', 
     });
 
     expect(res.id).toBeTruthy();
-    expect(res.status).toBe('confirmed');
+    expect(res.status).toBe('simulated');
     expect(res.icsContent).toBeDefined();
     expect(res.icsContent).toContain('METHOD:REQUEST');
     expect(res.icsContent).toContain('BEGIN:VCALENDAR');

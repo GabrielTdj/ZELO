@@ -4,29 +4,42 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  TrendingUp,
-  Users,
   Calendar,
   Bot,
   Plus,
-  ArrowUpRight,
   MessageSquare,
   ChevronRight,
   AlertTriangle,
   BookOpen,
   PieChart,
 } from 'lucide-react';
-import { supabase, isMockMode } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
+import { authenticatedFetch } from '@/lib/auth';
 import ThemeToggle from '@/components/ThemeToggle';
-import { getDictionary, formatCurrency, SupportedLocale } from '@/lib/i18n';
+import { getDictionary, SupportedLocale } from '@/lib/i18n';
+import type { ChatSession, Client } from '@/types/database.types';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
+
+interface DashboardStats {
+  learnedFaqsCount: number;
+  totalObjectionsExtracted: number;
+  topLostReasons: Array<{ category: string; label: string; count: number; percentage: number }>;
+}
+
+function sessionState(session: ChatSession): Record<string, unknown> {
+  return session.state && typeof session.state === 'object' && !Array.isArray(session.state)
+    ? session.state as Record<string, unknown>
+    : {};
+}
 
 function DashboardContent() {
   const searchParams = useSearchParams();
   const clientIdParam = searchParams.get('clientId');
 
   const [loading, setLoading] = useState(true);
-  const [client, setClient] = useState<any>(null);
-  const [chatSessions, setChatSessions] = useState<any[]>([]);
+  const [client, setClient] = useState<Client | null>(null);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   // Modal para agendamento manual rápido
   const [showManualSchedForm, setShowManualSchedForm] = useState(false);
@@ -35,7 +48,7 @@ function DashboardContent() {
   const [schedStartTime, setSchedStartTime] = useState('');
   const [schedLoading, setSchedLoading] = useState(false);
 
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
 
   useEffect(() => {
@@ -60,22 +73,25 @@ function DashboardContent() {
 
   const loadDashboardData = async (cid: string) => {
     try {
-      const { data: sessions } = await supabase
+      setDataError(null);
+      const { data: sessions, error: sessionsError } = await supabase
         .from('chat_sessions')
         .select('*')
         .eq('client_id', cid)
         .order('updated_at', { ascending: false })
         .limit(10);
 
-      setChatSessions(sessions || []);
+      if (sessionsError) throw sessionsError;
+      setChatSessions((sessions || []) as ChatSession[]);
 
-      const res = await fetch(`/api/dashboard/stats?clientId=${cid}`);
-      if (res.ok) {
-        const statsData = await res.json();
-        setStats(statsData);
-      }
+      const res = await authenticatedFetch(`/api/dashboard/stats?clientId=${cid}`);
+      if (!res.ok) throw new Error(`Métricas auxiliares indisponíveis (${res.status}).`);
+      const statsData = await res.json() as DashboardStats;
+      setStats(statsData);
     } catch (err) {
       console.error('Erro ao carregar dados do dashboard:', err);
+      setStats(null);
+      setDataError(err instanceof Error ? err.message : 'Dados observados indisponíveis.');
     }
   };
 
@@ -83,40 +99,32 @@ function DashboardContent() {
     const initDashboard = async () => {
       setLoading(true);
       try {
-        let fetchedClient = null;
+        setDataError(null);
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !session?.user?.id) throw new Error('Sessão autenticada não encontrada.');
 
-        if (clientIdParam) {
-          const { data } = await supabase
-            .from('clients')
-            .select('*')
-            .eq('id', clientIdParam)
-            .maybeSingle();
-          fetchedClient = data;
-        }
+        const { data: profile, error: profileError } = await supabase
+          .from('user_profiles')
+          .select('client_id')
+          .eq('id', session.user.id)
+          .single();
+        const ownedClientId = profile?.client_id as string | null | undefined;
+        if (profileError || !ownedClientId) throw new Error('Tenant da sessão não encontrado.');
+        if (clientIdParam && clientIdParam !== ownedClientId) throw new Error('Cliente não encontrado.');
 
-        if (!fetchedClient) {
-          const { data } = await supabase.from('clients').select('*').limit(1).maybeSingle();
-          fetchedClient = data;
-        }
+        const { data: fetchedClient, error: clientError } = await supabase
+          .from('clients')
+          .select(SAFE_CLIENT_SELECT)
+          .eq('id', ownedClientId)
+          .single();
+        if (clientError || !fetchedClient) throw new Error('Cliente não encontrado.');
 
-        if (!fetchedClient && isMockMode) {
-          fetchedClient = {
-            id: 'mock-client-1',
-            name: 'Minha Empresa',
-            active_tier: 'intermediate',
-            currency_symbol: 'R$',
-            timezone: 'America/Sao_Paulo',
-            brand_description: 'Clínica odontológica especializada em implantes e lentes de contato dentárias.',
-          };
-        }
-
-        setClient(fetchedClient);
-
-        if (fetchedClient) {
-          await loadDashboardData(fetchedClient.id);
-        }
+        setClient(fetchedClient as Client);
+        await loadDashboardData(ownedClientId);
       } catch (err) {
-        console.error(err);
+        console.error('Erro ao inicializar dashboard:', err);
+        setClient(null);
+        setDataError(err instanceof Error ? err.message : 'Dashboard indisponível.');
       } finally {
         setLoading(false);
       }
@@ -132,6 +140,7 @@ function DashboardContent() {
     setSchedLoading(true);
     let success = false;
     let errorMsg = '';
+    let successMsg = 'Agendamento registrado com sucesso!';
 
     try {
       const res = await fetch('/api/calendar/book', {
@@ -146,6 +155,11 @@ function DashboardContent() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao agendar reunião.');
+      if (data.status === 'simulated') {
+        successMsg = 'Solicitação simulada localmente; nenhum evento externo foi criado.';
+      } else if (data.status !== 'scheduled') {
+        successMsg = 'Solicitação aceita para revisão; confirme o estado antes de considerar o evento agendado.';
+      }
       success = true;
     } catch (err) {
       console.error(err);
@@ -155,7 +169,7 @@ function DashboardContent() {
     }
 
     if (success) {
-      alert('Agendamento registrado com sucesso!');
+      alert(successMsg);
       setSchedName('');
       setSchedPhone('');
       setSchedStartTime('');
@@ -178,56 +192,45 @@ function DashboardContent() {
   if (!client) {
     return (
       <div className="p-8 text-center text-zinc-500 font-mono text-xs">
-        Nenhuma empresa selecionada.
+        {dataError || 'Nenhuma empresa selecionada.'}
       </div>
     );
   }
 
-  const recentAttendances = [
-    {
-      id: 'att-1',
-      leadName: 'Dr. Carlos Eduardo Mello',
-      leadPhone: '+55 11 99887-1122',
-      channel: 'WhatsApp Bot',
-      stage: dict.chat.statusCompleted || 'Agendado',
-      dateTime: 'Hoje, 15:30',
-    },
-    {
-      id: 'att-2',
-      leadName: 'Mariana Silveira',
-      leadPhone: '+55 21 98765-4321',
-      channel: 'Instagram DM',
-      stage: dict.chat.statusQualifying || 'Qualificando',
-      dateTime: 'Hoje, 14:15',
-    },
-    {
-      id: 'att-3',
-      leadName: 'Roberto Alves da Silva',
-      leadPhone: '+55 21 98765-4321',
-      channel: 'WhatsApp',
-      stage: dict.chat.statusCompleted || 'Agendado',
-      dateTime: 'Hoje, 13:45',
-    },
-    {
-      id: 'att-4',
-      leadName: 'Fernanda Costa',
-      leadPhone: '+55 31 99123-8877',
-      channel: 'Meta Lead Ads',
-      stage: dict.chat.statusQualifying || 'Qualificando',
-      dateTime: 'Hoje, 12:20',
-    },
-    {
-      id: 'att-5',
-      leadName: 'Lucas Mendes Novaes',
-      leadPhone: '+55 41 98877-6655',
-      channel: 'WhatsApp',
-      stage: dict.chat.statusEscalated || 'Escalado',
-      dateTime: 'Hoje, 11:05',
-    },
-  ];
+  const observedStatuses = chatSessions.map((session) => String(sessionState(session).status || 'qualifying'));
+  const qualifiedCount = observedStatuses.filter((status) => ['qualified', 'scheduling', 'confirming', 'scheduled', 'completed'].includes(status)).length;
+  const scheduledCount = observedStatuses.filter((status) => ['scheduled', 'completed'].includes(status)).length;
+  const qualificationRate = chatSessions.length > 0 ? Math.round((qualifiedCount / chatSessions.length) * 100) : null;
+  const recentAttendances = chatSessions.map((session) => {
+    const state = sessionState(session);
+    const status = String(state.status || 'qualifying');
+    const statusLabels: Record<string, string> = {
+      new: 'Novo',
+      qualifying: dict.chat.statusQualifying || 'Qualificando',
+      qualified: 'Qualificado',
+      scheduling: dict.chat.statusScheduling || 'Agendando',
+      confirming: dict.chat.statusConfirming || 'Confirmando',
+      scheduled: 'Agendado',
+      completed: dict.chat.statusCompleted || 'Concluído',
+      escalated: dict.chat.statusEscalated || 'Escalado',
+      opted_out: 'Opt-out',
+      simulated: 'Simulado',
+      manual_review: 'Revisão manual',
+    };
+    const timestamp = session.updated_at || session.last_message_at;
+    return {
+      id: session.id,
+      leadName: typeof state.leadName === 'string' ? state.leadName : 'Lead sem nome',
+      leadPhone: session.lead_phone,
+      channel: session.channel === 'instagram' ? 'Instagram' : 'WhatsApp',
+      status,
+      stage: statusLabels[status] || status,
+      dateTime: timestamp ? new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(timestamp)) : 'Sem data',
+    };
+  });
 
   return (
-    <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 min-h-screen transition-colors duration-300 font-sans">
+    <div className="w-full min-w-0 overflow-x-hidden p-6 md:p-8 space-y-6 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 bg-white dark:bg-zinc-950 min-h-screen transition-colors duration-300 font-sans">
       {/* 2. HEADER SUPERIOR DO PAINEL */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
@@ -235,7 +238,7 @@ function DashboardContent() {
             {dict.dashboard.overview}
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans mt-0.5">
-            Métricas de atendimento autônomo e qualificação de leads em tempo real.
+            Dados observados nas sessões deste tenant; integrações externas são indicadas separadamente.
           </p>
         </div>
 
@@ -251,6 +254,12 @@ function DashboardContent() {
         </div>
       </div>
 
+      {dataError && (
+        <div className="p-3 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+          Parte dos dados está indisponível: {dataError}
+        </div>
+      )}
+
       {/* Cold-Start Onboarding Guardrail Banner */}
       {(!client.brand_description || client.brand_description.trim() === '') && (
         <div className="p-4 rounded-md bg-zinc-50 dark:bg-zinc-900 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -259,7 +268,7 @@ function DashboardContent() {
             <div>
               <h4 className="text-xs font-bold font-display text-zinc-900 dark:text-zinc-100">Onboarding da Marca Pendente</h4>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 font-sans">
-                O assistente de IA precisa da identidade, tom de voz e FAQs da empresa para responder aos leads autossuficientemente.
+                Cadastre identidade, tom de voz e FAQs revisadas antes de habilitar respostas assistidas.
               </p>
             </div>
           </div>
@@ -267,48 +276,38 @@ function DashboardContent() {
             href={`/dashboard/onboarding?clientId=${client.id}`}
             className="px-4 py-2 rounded-md bg-emerald-500 text-white text-xs font-bold font-display hover:bg-emerald-600 transition-all shadow-sm whitespace-nowrap text-center"
           >
-            Configurar Robô 🚀
+            Configurar assistente
           </Link>
         </div>
       )}
 
-      {/* 3. GRID DE 4 KPIS DE ALTA DENSIDADE */}
+      {/* Observed metrics only: never fill unavailable values with demo numbers. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Faturamento Recuperado */}
         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-2 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-bold">
-              {dict.dashboard.recoveredRevenue}
+              Receita conciliada
             </span>
-            <div className="p-1.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-emerald-500">
-              <TrendingUp className="w-4 h-4" />
+            <div className="p-1.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500">
+              <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-            {formatCurrency(48500, locale, client?.currency_symbol)}
-          </p>
-          <p className="text-xs font-mono text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-            <ArrowUpRight className="w-3.5 h-3.5" /> +18.4% vs mês anterior
-          </p>
+          <p className="text-2xl font-bold font-mono text-zinc-900 dark:text-zinc-100">—</p>
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Sem fonte financeira conciliada.</p>
         </div>
 
-        {/* Card 2: Leads Qualificados */}
         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-2 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-bold">
               {dict.dashboard.qualifiedLeads}
             </span>
-            <div className="p-1.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-emerald-500">
-              <Users className="w-4 h-4" />
-            </div>
           </div>
-          <p className="text-2xl font-bold font-mono text-zinc-900 dark:text-zinc-100">1.482</p>
+          <p className="text-2xl font-bold font-mono text-zinc-900 dark:text-zinc-100">{qualifiedCount}</p>
           <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-            {dict.dashboard.conversionRate}: <strong className="text-zinc-900 dark:text-zinc-200">84.2%</strong>
+            {qualificationRate === null ? 'Nenhuma sessão observada.' : `${qualificationRate}% de ${chatSessions.length} sessões carregadas.`}
           </p>
         </div>
 
-        {/* Card 3: Agendamentos Concluídos */}
         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-2 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-bold">
@@ -318,25 +317,24 @@ function DashboardContent() {
               <Calendar className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">342</p>
-          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">reuniões ativas no Google Calendar</p>
+          <p className="text-2xl font-bold font-mono text-zinc-900 dark:text-zinc-100">{scheduledCount}</p>
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Sessões com status agendado ou concluído.</p>
         </div>
 
-        {/* Card 4: Status do Bot */}
         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-2 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-bold">
               {dict.dashboard.botStatus}
             </span>
-            <div className="p-1.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-emerald-500">
-              <Bot className="w-4 h-4 text-emerald-500" />
+            <div className="p-1.5 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-500">
+              <Bot className="w-4 h-4" />
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-            <p className="text-base font-bold font-display text-zinc-900 dark:text-zinc-100">{dict.dashboard.connected}</p>
+            <span className="w-2.5 h-2.5 rounded-full bg-zinc-400 shrink-0" />
+            <p className="text-base font-bold font-display text-zinc-900 dark:text-zinc-100">Não verificado</p>
           </div>
-          <p className="text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold">{dict.dashboard.slaResponse}</p>
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Este painel não executa health-check do provedor.</p>
         </div>
       </div>
 
@@ -347,7 +345,10 @@ function DashboardContent() {
             <Calendar className="w-4 h-4 text-emerald-500" /> {dict.dashboard.newAppointment}
           </h3>
           <form onSubmit={handleAddAppointment} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label htmlFor="manual-schedule-name" className="sr-only">Nome do lead</label>
             <input
+              id="manual-schedule-name"
+              name="lead_name"
               type="text"
               required
               placeholder="Nome do Lead"
@@ -355,7 +356,10 @@ function DashboardContent() {
               onChange={(e) => setSchedName(e.target.value)}
               className="px-3 py-2 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-sans focus:outline-none focus:border-emerald-500"
             />
+            <label htmlFor="manual-schedule-phone" className="sr-only">WhatsApp do lead</label>
             <input
+              id="manual-schedule-phone"
+              name="lead_phone"
               type="tel"
               required
               placeholder="WhatsApp do Lead"
@@ -363,7 +367,10 @@ function DashboardContent() {
               onChange={(e) => setSchedPhone(e.target.value)}
               className="px-3 py-2 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-none focus:border-emerald-500"
             />
+            <label htmlFor="manual-schedule-start" className="sr-only">Data e hora do agendamento</label>
             <input
+              id="manual-schedule-start"
+              name="start_time"
               type="datetime-local"
               required
               value={schedStartTime}
@@ -374,14 +381,14 @@ function DashboardContent() {
               <button
                 type="button"
                 onClick={() => setShowManualSchedForm(false)}
-                className="px-3 py-2 rounded-md text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-md text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={schedLoading}
-                className="px-4 py-2 rounded-md text-xs font-bold font-display bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-md text-xs font-bold font-display bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer"
               >
                 {schedLoading ? 'Salvando...' : 'Confirmar Agendamento'}
               </button>
@@ -390,25 +397,24 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* 3.5 PAINEL DE KNOWLEDGE LOCK-IN & ACTIVE OBJECTION MINING */}
+      {/* Tenant-scoped knowledge and objection observations. */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Metric 1: Knowledge Lock-in (Total FAQs Aprendidas) */}
         <div className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-3 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
               <span className="text-xs font-bold font-display text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-emerald-500" /> {dict.dashboard.knowledgeLockin}
               </span>
-              <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded">
-                Aprendizado Ativo
+              <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-300 font-bold bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 rounded">
+                Base revisável
               </span>
             </div>
             <div className="pt-4 space-y-1">
               <p className="text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                {stats?.learnedFaqsCount ?? 42} <span className="text-sm font-sans font-normal text-zinc-500">{dict.dashboard.learnedFaqs}</span>
+                {stats?.learnedFaqsCount ?? '—'} <span className="text-sm font-sans font-normal text-zinc-500">itens de FAQ</span>
               </p>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 font-sans">
-                Respostas aprendidas pela IA nos atendimentos de WhatsApp.
+                Itens atualmente presentes na base deste tenant; propostas de IA exigem revisão.
               </p>
             </div>
           </div>
@@ -420,25 +426,18 @@ function DashboardContent() {
           </Link>
         </div>
 
-        {/* Metric 2: Active Objection Mining (Top 5 Motivos de Perda) */}
         <div className="lg:col-span-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-md space-y-3 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-sm">
           <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
             <h3 className="text-xs font-bold font-display text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
               <PieChart className="w-4 h-4 text-emerald-500" /> {dict.dashboard.objectionMining}
             </h3>
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-              {dict.dashboard.totalAnalyzed}: <strong className="text-zinc-900 dark:text-zinc-100">{stats?.totalObjectionsExtracted ?? 45}</strong>
+              {dict.dashboard.totalAnalyzed}: <strong className="text-zinc-900 dark:text-zinc-100">{stats?.totalObjectionsExtracted ?? '—'}</strong>
             </span>
           </div>
 
           <div className="space-y-2.5 pt-1">
-            {(stats?.topLostReasons || [
-              { category: 'preco', label: 'Preço / Orçamento fora da faixa', count: 18, percentage: 40 },
-              { category: 'horario', label: 'Horários indisponíveis na agenda', count: 12, percentage: 26 },
-              { category: 'localizacao', label: 'Distância ou localização física', count: 7, percentage: 15 },
-              { category: 'concorrente', label: 'Opção por outro concorrente', count: 5, percentage: 11 },
-              { category: 'outro', label: 'Lead não respondeu ao follow-up', count: 3, percentage: 8 },
-            ]).map((item: { category: string; label: string; count: number; percentage: number }) => (
+            {stats && stats.totalObjectionsExtracted > 0 ? stats.topLostReasons.filter((item) => item.count > 0).map((item) => (
               <div key={item.category} className="space-y-1">
                 <div className="flex items-center justify-between text-xs font-sans">
                   <span className="font-medium text-zinc-800 dark:text-zinc-200">{item.label}</span>
@@ -447,11 +446,15 @@ function DashboardContent() {
                 <div className="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                   <div
                     className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.max(item.percentage, 4)}%` }}
+                    style={{ width: `${item.percentage}%` }}
                   />
                 </div>
               </div>
-            ))}
+            )) : (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 py-4">
+                Nenhuma objeção observada ou métrica auxiliar indisponível.
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -464,13 +467,13 @@ function DashboardContent() {
               <MessageSquare className="w-4 h-4 text-emerald-500" /> {dict.dashboard.recentAttendances}
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans">
-              Histórico de qualificações e agendamentos executados autossuficientemente pela IA
+              Últimas sessões registradas para este tenant; o status descreve o dado persistido.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 px-2.5 py-1 rounded bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 font-bold">
-              Total Sincronizado: <strong className="text-zinc-900 dark:text-zinc-100">{chatSessions.length || 5}</strong>
+              Sessões carregadas: <strong className="text-zinc-900 dark:text-zinc-100">{chatSessions.length}</strong>
             </span>
           </div>
         </div>
@@ -488,9 +491,16 @@ function DashboardContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
+              {recentAttendances.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-8 px-4 text-center text-zinc-500 dark:text-zinc-400">
+                    Nenhuma sessão observada.
+                  </td>
+                </tr>
+              )}
               {recentAttendances.map((row) => {
-                const isAgendado = row.stage === dict.chat.statusCompleted;
-                const isQualificando = row.stage === dict.chat.statusQualifying;
+                const isAgendado = ['scheduled', 'completed'].includes(row.status);
+                const isQualificando = ['new', 'qualifying', 'qualified', 'scheduling', 'confirming'].includes(row.status);
                 return (
                   <tr key={row.id} className="hover:bg-white/80 dark:hover:bg-zinc-950/50 transition-colors">
                     <td className="py-3 px-4">

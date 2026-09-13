@@ -1,10 +1,30 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import { Database } from '@/types/database.types';
+import { resolveDataRuntimeMode } from './runtime-mode';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-supabase-url.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export const isMockMode = process.env.REAL_DB !== 'true';
+// NEXT_PUBLIC values must be referenced statically so Next.js can inline them
+// into the browser test bundle. Server-only test flags never cross that boundary.
+const publicRuntimeEnvironment = {
+  NODE_ENV: process.env.NODE_ENV,
+  ZELO_TEST_MODE: typeof window === 'undefined' ? process.env.ZELO_TEST_MODE : undefined,
+  ZELO_TEST_NETWORK_GUARD: typeof window === 'undefined' ? process.env.ZELO_TEST_NETWORK_GUARD : undefined,
+  NEXT_PUBLIC_ZELO_TEST_MODE: process.env.NEXT_PUBLIC_ZELO_TEST_MODE,
+  NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD: process.env.NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+};
+
+export const dataRuntimeMode = resolveDataRuntimeMode(publicRuntimeEnvironment);
+export const isMockMode = dataRuntimeMode === 'test';
+
+function assertConfiguredRuntime(): void {
+  if (dataRuntimeMode === 'misconfigured') {
+    throw new Error('Supabase runtime is not configured. Set real Supabase public variables or enable explicit non-production ZELO_TEST_MODE.');
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -28,7 +48,10 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
               background: '#0b0f19'
             },
             font: 'Outfit',
-            toneOfVoice: 'Profissional e acolhedor'
+            toneOfVoice: 'Profissional e acolhedor',
+            // Explicit provider identities used only by the local test runtime.
+            instagram_page_id: '178414000000000',
+            meta_page_id: 'page_meta_123'
           },
           brand_description: 'Clínica de estética e bem-estar focada em tratamentos faciais e autocuidado.',
           feedback_rules: [
@@ -256,13 +279,17 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
         {
           id: 'mock-lp-1',
           client_id: 'mock-client-123',
-          headline: 'Cuide da Sua Pele',
-          subheadline: 'Tratamentos estéticos personalizados para você se sentir incrível.',
-          sections: {
-            benefits: ['Resultados rápidos', 'Profissionais qualificados', 'Ambiente acolhedor']
-          },
-          cta_destination: 'https://wa.me/5511999999999',
-          is_published: true,
+            headline: 'Informações da empresa',
+            subheadline: 'Conteúdo local em rascunho, pendente de revisão antes da publicação.',
+            sections: {
+              benefits: [{ title: 'Informações', description: 'Detalhes fornecidos pelo operador e ainda não aprovados para publicação.' }]
+            },
+            cta_destination: 'whatsapp',
+            is_published: false,
+            claim_review_status: 'pending',
+            claim_evidence: {},
+            claim_reviewed_by: null,
+            claim_reviewed_at: null,
           updated_at: new Date().toISOString()
         }
       ];
@@ -425,7 +452,7 @@ class MockQueryBuilder {
   private tableName: string;
   private isCountQuery: boolean = false;
   private isSingleQuery: boolean = false;
-  private filters: Array<{ type: 'eq' | 'gte' | 'lte' | 'lt' | 'gt'; col: string; val: unknown }> = [];
+  private filters: Array<{ type: 'eq' | 'neq' | 'gte' | 'lte' | 'lt' | 'gt' | 'contains'; col: string; val: unknown }> = [];
   private orderCol: string | null = null;
   private orderAsc: boolean = true;
   private limitCount: number | null = null;
@@ -454,6 +481,11 @@ class MockQueryBuilder {
     return this;
   }
 
+  neq(column: string, value: unknown) {
+    this.filters.push({ type: 'neq', col: column, val: value });
+    return this;
+  }
+
   gte(column: string, value: unknown) {
     this.filters.push({ type: 'gte', col: column, val: value });
     return this;
@@ -471,6 +503,11 @@ class MockQueryBuilder {
 
   gt(column: string, value: unknown) {
     this.filters.push({ type: 'gt', col: column, val: value });
+    return this;
+  }
+
+  contains(column: string, value: unknown) {
+    this.filters.push({ type: 'contains', col: column, val: value });
     return this;
   }
 
@@ -618,10 +655,16 @@ class MockQueryBuilder {
           for (const filter of this.filters) {
             const itemVal = item[filter.col];
             if (filter.type === 'eq' && itemVal !== filter.val) match = false;
+            if (filter.type === 'neq' && itemVal === filter.val) match = false;
             if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
             if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
             if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
             if (filter.type === 'gt' && !((itemVal as number | string) > (filter.val as number | string))) match = false;
+            if (filter.type === 'contains') {
+              const expected = filter.val as Record<string, unknown>;
+              const actual = itemVal as Record<string, unknown> | null;
+              if (!actual || !Object.entries(expected).every(([key, value]) => actual[key] === value)) match = false;
+            }
           }
           if (match) {
             deletedRecords.push(item);
@@ -657,6 +700,7 @@ class MockQueryBuilder {
           for (const filter of this.filters) {
             const itemVal = item[filter.col];
             if (filter.type === 'eq' && itemVal !== filter.val) match = false;
+            if (filter.type === 'neq' && itemVal === filter.val) match = false;
             if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
             if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
             if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
@@ -702,10 +746,17 @@ class MockQueryBuilder {
             }
             return itemVal === filter.val;
           }
+          if (filter.type === 'neq') return itemVal !== filter.val;
           if (filter.type === 'gte') return (itemVal as number | string) >= (filter.val as number | string);
           if (filter.type === 'lte') return (itemVal as number | string) <= (filter.val as number | string);
           if (filter.type === 'lt') return (itemVal as number | string) < (filter.val as number | string);
           if (filter.type === 'gt') return (itemVal as number | string) > (filter.val as number | string);
+          if (filter.type === 'contains') {
+            const expected = filter.val as Record<string, unknown>;
+            const actual = itemVal as Record<string, unknown> | null;
+            if (!actual) return false;
+            return Object.entries(expected).every(([key, value]) => actual[key] === value);
+          }
           return true;
         });
       }
@@ -1044,28 +1095,15 @@ const mockSupabase = {
   }
 };
 
-const realSupabase = createClient(supabaseUrl, supabaseAnonKey);
+const realSupabase = createClient<Database>(supabaseUrl, supabaseAnonKey);
 
-// standard public client with dynamic mock mode delegation for local environment and tests
+// Public client. Mock behavior is available only in an explicitly marked non-production test process.
 export const supabase: any = new Proxy({} as any, {
   get(_target, prop) {
     const mockRecord = mockSupabase as unknown as Record<string | symbol, unknown>;
     const realRecord = realSupabase as unknown as Record<string | symbol, unknown>;
-    if (typeof window !== 'undefined' && (localStorage.getItem('zelo_mock_session') === 'true' || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && isMockMode))) {
-      return mockRecord[prop];
-    }
-    return isMockMode ? mockRecord[prop] : realRecord[prop];
+    if (isMockMode) return mockRecord[prop];
+    assertConfiguredRuntime();
+    return realRecord[prop];
   }
 });
-
-// admin client for backend queries requiring service role privileges
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-export const supabaseAdmin: any = (supabaseServiceRoleKey && !isMockMode
-  ? createClient(supabaseUrl, supabaseServiceRoleKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    })
-  : supabase);

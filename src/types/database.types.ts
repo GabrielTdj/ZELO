@@ -16,7 +16,7 @@ export type Json =
 export type ClientTier = 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
 export type InstagramPostStatus = 'draft' | 'manual_review' | 'approved' | 'scheduled' | 'posted';
 export type InstagramPostType = 'carousel' | 'video_script';
-export type CalendarEventStatus = 'scheduled' | 'cancelled' | 'no_show';
+export type CalendarEventStatus = 'pending_provider' | 'simulated' | 'scheduled' | 'cancelled' | 'no_show';
 export type ScoreLabel = 'frio' | 'morno' | 'quente';
 export type UserRole = 'user' | 'admin';
 export type PacingChannel = 'meta_ads' | 'google_ads' | 'whatsapp' | 'instagram';
@@ -26,8 +26,8 @@ export type DLQStatus = 'pending' | 'retried' | 'abandoned' | 'failed_permanent'
 export type IncidentSeverity = 'P0' | 'P1' | 'P2';
 export type IncidentStatus = 'open' | 'investigating' | 'resolved' | 'auto_healed';
 export type PixPaymentStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
-export type BroadcastCampaignStatus = 'draft' | 'scheduled' | 'processing' | 'completed' | 'failed' | 'paused';
-export type BroadcastItemStatus = 'pending' | 'sent' | 'failed';
+export type BroadcastCampaignStatus = 'draft' | 'scheduled' | 'processing' | 'simulated' | 'completed' | 'failed' | 'paused';
+export type BroadcastItemStatus = 'pending' | 'simulated' | 'sent' | 'failed';
 export type ChatChannel = 'whatsapp' | 'instagram';
 export type LostCategory = 'preco' | 'horario' | 'localizacao' | 'concorrente' | 'outro';
 
@@ -142,6 +142,7 @@ export interface FAQBase {
   client_id: string;
   question: string;
   answer: string;
+  source_candidate_id?: string | null;
   created_at: string;
 }
 
@@ -319,6 +320,41 @@ export interface Database {
         Update: Partial<Omit<SystemIncident, 'id'>>;
       };
       financial_audits: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      payment_checkout_intents: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      payment_webhook_events: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      memory_review_queue: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      agent_action_effects: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      outbound_delivery_effects: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      inbound_webhook_events: {
+        Row: Record<string, any>;
+        Insert: Record<string, any>;
+        Update: Record<string, any>;
+      };
+      privacy_requests: {
         Row: Record<string, any>;
         Insert: Record<string, any>;
         Update: Record<string, any>;

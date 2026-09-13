@@ -15,10 +15,15 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
   const googleSecret = 'zelo_google_ads_secret_test';
   const mpSecret = 'zelo_mp_webhook_secret_test';
 
-  process.env.EVOLUTION_WEBHOOK_SECRET = evoSecret;
+  process.env.EVOLUTION_WEBHOOK_SECRETS_JSON = JSON.stringify({
+    'zelo-demo': evoSecret,
+    'other-tenant': 'other_tenant_secret_456',
+  });
   process.env.META_APP_SECRET = metaSecret;
   process.env.META_VERIFY_TOKEN = 'zelo_meta_verify_token';
-  process.env.GOOGLE_ADS_WEBHOOK_SECRET = googleSecret;
+  process.env.GOOGLE_ADS_WEBHOOK_KEYS_JSON = JSON.stringify({
+    'zelo-demo': googleSecret,
+  });
   process.env.MERCADOPAGO_WEBHOOK_SECRET = mpSecret;
 
   // 1. WhatsApp Evolution API Webhook Tests
@@ -33,10 +38,12 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
 
   test('WhatsApp Webhook accepts valid x-evolution-secret and processes incoming lead message', async () => {
     const payload = {
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: '5511999887766@s.whatsapp.net',
           fromMe: false,
+          id: 'unit-whatsapp-valid-1',
         },
         message: {
           conversation: 'Olá! Gostaria de saber mais sobre a clínica.',
@@ -58,6 +65,59 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.reply).toBeDefined();
+  });
+
+  test('WhatsApp Webhook rejects a valid per-instance secret when URL tenant and provider instance diverge', async () => {
+    const payload = {
+      instance: 'other-tenant',
+      data: {
+        key: {
+          remoteJid: '5511999887766@s.whatsapp.net',
+          fromMe: false,
+          id: 'unit-whatsapp-tenant-probe',
+        },
+        message: { conversation: 'tenant probe' },
+      },
+    };
+    const req = new NextRequest('http://127.0.0.1:3000/api/whatsapp/webhook?slug=zelo-demo', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-evolution-secret': 'other_tenant_secret_456',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const res = await whatsappWebhookPOST(req);
+    expect(res.status).toBe(404);
+  });
+
+  test('WhatsApp Webhook deduplicates a repeated provider event before a second reply effect', async () => {
+    const payload = {
+      instance: 'zelo-demo',
+      data: {
+        key: {
+          remoteJid: '5511999776655@s.whatsapp.net',
+          fromMe: false,
+          id: 'unit-whatsapp-duplicate-1',
+        },
+        message: { conversation: 'Olá, evento repetido' },
+      },
+    };
+    const makeRequest = () => new NextRequest('http://127.0.0.1:3000/api/whatsapp/webhook?slug=zelo-demo', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-evolution-secret': evoSecret,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const first = await whatsappWebhookPOST(makeRequest());
+    const second = await whatsappWebhookPOST(makeRequest());
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ success: true, duplicate: true });
   });
 
   // 2. Instagram Webhook Tests (GET Challenge + POST HMAC SHA-256)
@@ -96,7 +156,7 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
           messaging: [
             {
               sender: { id: 'ig_user_12345' },
-              recipient: { id: 'ig_page_99999' },
+              recipient: { id: '178414000000000' },
               message: { text: 'Olá, qual o valor da consulta?' },
             },
           ],
@@ -107,7 +167,7 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     const rawBody = JSON.stringify(payload);
     const signature = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
 
-    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/instagram?slug=zelo-demo', {
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/instagram', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -121,6 +181,30 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.reply).toBeDefined();
+  });
+
+  test('Instagram Webhook rejects a signed event when the unsigned slug conflicts with provider identity', async () => {
+    const payload = {
+      object: 'instagram',
+      entry: [{
+        id: '178414000000000',
+        messaging: [{
+          sender: { id: 'ig_user_tenant_probe' },
+          recipient: { id: '178414000000000' },
+          message: { text: 'tenant probe' },
+        }],
+      }],
+    };
+    const rawBody = JSON.stringify(payload);
+    const signature = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/instagram?slug=other-tenant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
+      body: rawBody,
+    });
+
+    const res = await instagramWebhookPOST(req);
+    expect(res.status).toBe(404);
   });
 
   // 3. Meta Lead Ads Webhook Tests
@@ -147,6 +231,7 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
                 ad_id: 'ad_555',
                 form_id: 'form_777',
                 leadgen_id: 'leadgen_999',
+                page_id: 'page_meta_123',
                 lead_name: 'Gabriel Teste',
                 lead_phone: '+55 11 98888-7766',
                 email: 'gabriel@exemplo.com',
@@ -160,7 +245,7 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     const rawBody = JSON.stringify(payload);
     const signature = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
 
-    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/meta-lead-ads?slug=zelo-demo', {
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/meta-lead-ads', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -174,6 +259,63 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(json.lead_phone).toBe('5511988887766');
+  });
+
+  test('Meta Lead Ads rejects a signed event when the unsigned slug conflicts with provider identity', async () => {
+    const payload = {
+      object: 'page',
+      entry: [{
+        id: 'page_meta_123',
+        changes: [{
+          field: 'leadgen',
+          value: {
+            page_id: 'page_meta_123',
+            leadgen_id: 'leadgen_tenant_probe',
+            lead_name: 'Tenant Probe',
+            lead_phone: '+55 11 98888-7700',
+          },
+        }],
+      }],
+    };
+    const rawBody = JSON.stringify(payload);
+    const signature = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/meta-lead-ads?slug=other-tenant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
+      body: rawBody,
+    });
+
+    const res = await metaLeadAdsPOST(req);
+    expect(res.status).toBe(404);
+  });
+
+  test('Meta Lead Ads deduplicates a repeated leadgen_id before a second outbound effect', async () => {
+    const payload = {
+      object: 'page',
+      entry: [{
+        id: 'page_meta_123',
+        changes: [{
+          field: 'leadgen',
+          value: {
+            page_id: 'page_meta_123',
+            leadgen_id: 'leadgen_999',
+            lead_name: 'Gabriel Teste',
+            lead_phone: '+55 11 98888-7766',
+          },
+        }],
+      }],
+    };
+    const rawBody = JSON.stringify(payload);
+    const signature = 'sha256=' + crypto.createHmac('sha256', metaSecret).update(rawBody).digest('hex');
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/meta-lead-ads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature },
+      body: rawBody,
+    });
+
+    const res = await metaLeadAdsPOST(req);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ duplicate: true, delivery_status: 'simulated' });
   });
 
   // 4. Google Lead Ads Webhook Tests
@@ -221,8 +363,28 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     expect(json.lead_name).toBe('Mariana Lopez');
   });
 
+  test('Google Lead Ads deduplicates a repeated lead_id before a second outbound effect', async () => {
+    const payload = {
+      google_key: googleSecret,
+      lead_id: 'goog_456',
+      user_column_data: [
+        { column_id: 'FULL_NAME', string_value: 'Mariana Lopez' },
+        { column_id: 'PHONE_NUMBER', string_value: '+54 9 11 2345 6789' },
+      ],
+    };
+    const req = new NextRequest('http://127.0.0.1:3000/api/webhooks/google-lead-ads?slug=zelo-demo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const res = await googleLeadAdsPOST(req);
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ duplicate: true, delivery_status: 'simulated' });
+  });
+
   // 5. Mercado Pago Webhook Tests
-  test('Mercado Pago Webhook validates secret and processes payment approved', async () => {
+  test('Mercado Pago rejects the legacy shared-secret contract before any payment effect', async () => {
     const payload = {
       type: 'payment.created',
       status: 'approved',
@@ -253,10 +415,7 @@ test.describe('Multi-Channel Webhooks Resilience & HMAC Guardian', () => {
     });
 
     const res = await mercadopagoPOST(req);
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.success).toBe(true);
-    expect(json.event).toBe('payment.approved');
+    expect(res.status).toBe(401);
   });
 
   // 6. Security Sanitization & SSRF Helper Assertions

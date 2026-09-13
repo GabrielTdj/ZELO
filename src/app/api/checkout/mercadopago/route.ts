@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { validateApiSession, isSafeUrl } from '@/lib/security';
-import { supabaseAdmin } from '@/lib/supabase';
+import { isMockMode } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import {
+  isPricingAddonId,
+  isPricingCatalogApproved,
+  isPricingPlanId,
+  PRICING_CATALOG,
+  resolveCatalogPrice,
+  SupportedBillingCurrency,
+} from '@/lib/pricing-catalog';
 
 export async function POST(request: NextRequest) {
   // 1. Session Authentication Guardrail
@@ -12,74 +22,78 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const targetPlan = body.planTier || body.tier || 'intermediate';
-    const selectedAddons: string[] = Array.isArray(body.addons) ? body.addons : [];
-    const clientId = body.clientId;
+    const requestedAddons: unknown[] = Array.isArray(body.addons) ? body.addons : [];
+    const requestedClientId = typeof body.clientId === 'string' ? body.clientId : undefined;
+    const sessionClientId = auth.profile?.client_id;
 
-    const validPlans = ['basic', 'intermediate', 'premium', 'growth_media_ads', 'pro'];
-    if (!validPlans.includes(targetPlan)) {
-      return NextResponse.json({ error: `Plano inválido (${targetPlan}). Planos válidos: ${validPlans.join(', ')}` }, { status: 400 });
+    if (!sessionClientId) {
+      return NextResponse.json({ error: 'Usuário sem empresa vinculada.' }, { status: 403 });
+    }
+    if (requestedClientId && requestedClientId !== sessionClientId) {
+      return NextResponse.json({ error: 'Recurso não encontrado.' }, { status: 404 });
     }
 
-    const targetClientId = clientId || auth.profile?.client_id || 'mock-client-123';
-    let { data: client } = await supabaseAdmin
+    if (!isPricingPlanId(targetPlan)) {
+      return NextResponse.json({ error: 'Plano inválido.' }, { status: 400 });
+    }
+    if (requestedAddons.some((addon) => !isPricingAddonId(addon))) {
+      return NextResponse.json({ error: 'Addon inválido.' }, { status: 400 });
+    }
+    const selectedAddons = requestedAddons.filter(isPricingAddonId);
+    if (new Set(selectedAddons).size !== selectedAddons.length) {
+      return NextResponse.json({ error: 'Addon duplicado.' }, { status: 400 });
+    }
+
+    const { data: client } = await supabaseAdmin
       .from('clients')
       .select('id, name, slug, locale, currency_code, currency_symbol')
-      .eq('id', targetClientId)
+      .eq('id', sessionClientId)
       .maybeSingle();
-
-    if (!client) {
-      const { data: firstClient } = await supabaseAdmin.from('clients').select('id, name, slug, locale, currency_code, currency_symbol').limit(1).maybeSingle();
-      client = firstClient;
-    }
-    if (!client && (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production')) {
-      client = {
-        id: 'mock-client-123',
-        name: 'Minha Empresa',
-        slug: 'minha-empresa',
-        locale: 'pt-BR',
-        currency_code: 'BRL',
-        currency_symbol: 'R$',
-      };
-    }
 
     if (!client) {
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
 
-    const currencyCode = body.currency || client.currency_code || 'BRL';
+    const currencyCode = String(client.currency_code || 'BRL').toUpperCase();
+    if (!['BRL', 'USD', 'MXN'].includes(currencyCode)) {
+      return NextResponse.json({ error: 'Moeda da empresa não suportada.' }, { status: 400 });
+    }
     const currencySymbol = client.currency_symbol || (currencyCode === 'USD' ? '$' : currencyCode === 'MXN' ? '$' : 'R$');
-    const isBrl = currencyCode === 'BRL';
-
-    // Pricing calculation
-    const prices: Record<string, { brl: number; usd: number; mxn: number; name: string }> = {
-      basic: { brl: 199, usd: 39, mxn: 699, name: 'Plano Básico' },
-      intermediate: { brl: 399, usd: 79, mxn: 1399, name: 'Plano Intermediário' },
-      premium: { brl: 799, usd: 159, mxn: 2799, name: 'Plano Premium' },
-      growth_media_ads: { brl: 299, usd: 59, mxn: 1049, name: 'Plano Growth Mídia Paga' },
-      pro: { brl: 299, usd: 59, mxn: 1049, name: 'Plano Pro' },
-    };
-
-    const addonsPricing: Record<string, { brl: number; usd: number; mxn: number }> = {
-      extra_user: { brl: 49, usd: 10, mxn: 179 },
-      extra_whatsapp: { brl: 99, usd: 20, mxn: 349 },
-      lp_addon: { brl: 99, usd: 20, mxn: 349 },
-      traffic_addon: { brl: 99, usd: 20, mxn: 349 },
-    };
-
-    const targetPrice = prices[targetPlan] || prices.intermediate;
-    let unitPrice = isBrl ? targetPrice.brl : (currencyCode === 'MXN' ? targetPrice.mxn : targetPrice.usd);
+    const billingCurrency = currencyCode as SupportedBillingCurrency;
+    const targetPrice = PRICING_CATALOG.plans[targetPlan];
+    let unitPrice = resolveCatalogPrice(targetPrice, billingCurrency);
 
     selectedAddons.forEach(addonId => {
-      const addon = addonsPricing[addonId];
-      if (addon) {
-        unitPrice += isBrl ? addon.brl : (currencyCode === 'MXN' ? addon.mxn : addon.usd);
-      }
+      const addon = PRICING_CATALOG.addons[addonId];
+      unitPrice += resolveCatalogPrice(addon, billingCurrency);
     });
+
+    if (!isMockMode && !isPricingCatalogApproved()) {
+      return NextResponse.json({ error: 'Catálogo de preços sem versão comercial aprovada.' }, { status: 503 });
+    }
+
+    const intentId = crypto.randomUUID();
+    const { error: intentError } = await supabaseAdmin
+      .from('payment_checkout_intents')
+      .insert({
+        id: intentId,
+        client_id: client.id,
+        plan_tier: targetPlan,
+        expected_amount: unitPrice,
+        currency: currencyCode,
+        selected_addons: selectedAddons,
+        status: isMockMode ? 'simulated' : 'initiated',
+        updated_at: new Date().toISOString(),
+      });
+    if (intentError) {
+      return NextResponse.json({ error: 'Não foi possível registrar a intenção de checkout.' }, { status: 500 });
+    }
+    const externalReference = `zelo:${intentId}`;
 
     const mpAccessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
 
-    // 3. Mock Mode / Fallback
-    if (process.env.REAL_PAYMENTS !== 'true' || !mpAccessToken || mpAccessToken.startsWith('placeholder-')) {
+    // 3. Explicit local test simulation. Missing real configuration never becomes success.
+    if (isMockMode) {
       const mockInitPoint = `https://sandbox.mercadopago.com/checkout/v1/redirect?pref_id=mock_pref_${Date.now()}`;
       return NextResponse.json({
         success: true,
@@ -90,7 +104,14 @@ export async function POST(request: NextRequest) {
         currency: currencyCode,
         currencySymbol,
         provider: 'mock',
+        status: 'simulated',
+        checkoutIntentId: intentId,
       });
+    }
+
+    if (process.env.REAL_PAYMENTS !== 'true' || !mpAccessToken || mpAccessToken.startsWith('placeholder-')) {
+      await supabaseAdmin.from('payment_checkout_intents').update({ status: 'failed' }).eq('id', intentId).eq('client_id', client.id);
+      return NextResponse.json({ error: 'Mercado Pago não configurado para execução real.' }, { status: 503 });
     }
 
     // 4. Real Mercado Pago API Call
@@ -100,7 +121,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Endpoint inseguro detectado.' }, { status: 400 });
     }
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (!baseUrl || !isSafeUrl(baseUrl).safe || !baseUrl.startsWith('https://')) {
+      await supabaseAdmin.from('payment_checkout_intents').update({ status: 'failed' }).eq('id', intentId).eq('client_id', client.id);
+      return NextResponse.json({ error: 'URL pública HTTPS não configurada para checkout real.' }, { status: 503 });
+    }
 
     const preferenceBody = {
       items: [
@@ -115,10 +140,8 @@ export async function POST(request: NextRequest) {
       payer: {
         name: client.name,
       },
-      external_reference: JSON.stringify({
-        clientId: client.id,
-        planTier: targetPlan,
-      }),
+      external_reference: externalReference,
+      metadata: { checkout_intent_id: intentId },
       back_urls: {
         success: `${baseUrl}/dashboard/settings?payment=success&tier=${targetPlan}`,
         failure: `${baseUrl}/dashboard/settings?payment=failed`,
@@ -139,10 +162,20 @@ export async function POST(request: NextRequest) {
     if (!response.ok) {
       const errorText = await response.text();
       console.error('Mercado Pago Preference API error:', errorText);
+      await supabaseAdmin.from('payment_checkout_intents').update({ status: 'failed' }).eq('id', intentId).eq('client_id', client.id);
       return NextResponse.json({ error: 'Erro ao gerar preferência no Mercado Pago.' }, { status: 502 });
     }
 
     const data = await response.json();
+    if (!data?.id || !(data.init_point || data.sandbox_init_point)) {
+      await supabaseAdmin.from('payment_checkout_intents').update({ status: 'failed' }).eq('id', intentId).eq('client_id', client.id);
+      return NextResponse.json({ error: 'Resposta inválida do Mercado Pago.' }, { status: 502 });
+    }
+    await supabaseAdmin
+      .from('payment_checkout_intents')
+      .update({ status: 'preference_created', provider_preference_id: String(data.id), updated_at: new Date().toISOString() })
+      .eq('id', intentId)
+      .eq('client_id', client.id);
     return NextResponse.json({
       success: true,
       init_point: data.init_point || data.sandbox_init_point,
@@ -152,6 +185,7 @@ export async function POST(request: NextRequest) {
       currency: currencyCode,
       currencySymbol,
       provider: 'mercadopago',
+      checkoutIntentId: intentId,
     });
 
   } catch (error) {

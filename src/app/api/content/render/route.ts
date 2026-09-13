@@ -1,23 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
-import { renderSlidesToPngBase64 } from '@/lib/renderer';
-import { validateApiSession, createRateLimiter } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { isMinimalRendererPlaceholder, renderSlidesToPngBase64 } from '@/lib/renderer';
+import { isExplicitTestMode } from '@/lib/runtime-mode';
+import { authorizeTenant, validateApiSession, createRateLimiter } from '@/lib/security';
 
 // Rate limiter: max 20 render requests per minute per user (DoS protection)
 const renderLimiter = createRateLimiter(20, 60_000);
+const PRIVATE_NO_STORE = 'private, no-store';
+
+function privateJson(body: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers);
+  headers.set('Cache-Control', PRIVATE_NO_STORE);
+  return NextResponse.json(body, { ...init, headers });
+}
 
 export async function GET(request: NextRequest) {
   // Session validation: prevent unauthenticated access to rendering endpoint
   const session = await validateApiSession(request);
-  if (!session.authorized) {
-    return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
+  if (!session.authorized || !session.profile) {
+    return privateJson({ error: 'Não autorizado.' }, { status: 401 });
   }
 
   // Rate limit by userId to prevent DoS via expensive Puppeteer rendering
   const rateLimitKey = session.userId || request.headers.get('x-forwarded-for') || 'anonymous';
   const rateCheck = renderLimiter.check(rateLimitKey);
   if (!rateCheck.allowed) {
-    return NextResponse.json(
+    return privateJson(
       { error: 'Rate limit exceeded. Try again later.', retryAfterMs: rateCheck.retryAfterMs },
       { status: 429, headers: { 'Retry-After': String(Math.ceil((rateCheck.retryAfterMs || 60_000) / 1000)) } }
     );
@@ -28,7 +36,7 @@ export async function GET(request: NextRequest) {
   const slideIndexStr = searchParams.get('slideIndex') || '0';
 
   if (!postId) {
-    return NextResponse.json({ error: 'postId is required.' }, { status: 400 });
+    return privateJson({ error: 'postId is required.' }, { status: 400 });
   }
 
   const slideIndex = parseInt(slideIndexStr, 10);
@@ -43,32 +51,48 @@ export async function GET(request: NextRequest) {
 
     if (postErr || !post) {
       console.error('Error fetching post:', postErr);
-      return NextResponse.json({ error: 'Post not found.' }, { status: 404 });
+      return privateJson({ error: 'Post not found.' }, { status: 404 });
     }
+    const tenant = authorizeTenant(session.profile, post.client_id);
+    if (!tenant.authorized) return privateJson({ error: 'Post not found.' }, { status: 404 });
 
     const draft = post.content_draft || {};
     const slides = draft.slides || [];
     const clientName = post.clients?.name || 'Agência';
 
     if (slideIndex < 0 || slideIndex >= slides.length) {
-      return NextResponse.json({ error: `Slide index ${slideIndex} is out of bounds (0-${slides.length - 1}).` }, { status: 400 });
+      return privateJson({ error: `Slide index ${slideIndex} is out of bounds (0-${slides.length - 1}).` }, { status: 400 });
     }
 
     // 2. Check cache first
     const renderedSlides = draft.rendered_slides || [];
     let cachedSlide = renderedSlides[slideIndex];
+    let renderStatus = draft.rendered_slides_status;
+
+    // A legacy one-pixel fallback is never evidence that the requested slide rendered.
+    if (!isExplicitTestMode(process.env) && isMinimalRendererPlaceholder(cachedSlide)) {
+      cachedSlide = undefined;
+    }
 
     if (!cachedSlide) {
       console.log(`[Cache Miss] Rendering slide ${slideIndex} for post ${postId} via Puppeteer...`);
-      // Fallback: render all slides and cache them in DB
-      const newRenderedSlides = await renderSlidesToPngBase64(draft, clientName);
+      const renderResult = await renderSlidesToPngBase64(draft, clientName);
+      if (renderResult.status === 'failed') {
+        return privateJson({ error: 'Failed to render slide image.', render: renderResult }, { status: 503 });
+      }
+      const newRenderedSlides = renderResult.slides;
+      renderStatus = renderResult.status;
       
-      // Update DB cache
-      draft.rendered_slides = newRenderedSlides;
-      await supabaseAdmin
-        .from('instagram_posts')
-        .update({ content_draft: draft })
-        .eq('id', postId);
+      // Simulated images are test artifacts and must not be persisted as rendered output.
+      if (renderResult.status === 'rendered') {
+        draft.rendered_slides = newRenderedSlides;
+        draft.rendered_slides_status = 'rendered';
+        const { error: cacheError } = await supabaseAdmin
+          .from('instagram_posts')
+          .update({ content_draft: draft })
+          .eq('id', postId);
+        if (cacheError) return privateJson({ error: 'Failed to cache rendered slide image.' }, { status: 500 });
+      }
 
       cachedSlide = newRenderedSlides[slideIndex];
     } else {
@@ -76,7 +100,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (!cachedSlide) {
-      return NextResponse.json({ error: 'Failed to render slide image.' }, { status: 500 });
+      return privateJson({ error: 'Failed to render slide image.' }, { status: 500 });
     }
 
     // Convert Base64 back to buffer
@@ -87,12 +111,13 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': PRIVATE_NO_STORE,
+        'X-Zelo-Render-Status': renderStatus === 'simulated' || isExplicitTestMode(process.env) ? 'simulated' : 'rendered',
       },
     });
 
   } catch (error) {
     console.error('Rendering API error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return privateJson({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

@@ -2,14 +2,12 @@
 
 import React, { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import { 
-  Search, User, MessageCircle, AlertCircle, Calendar, 
-  RefreshCw, CheckCircle2, AlertTriangle, Shield, ArrowLeft, 
-  UserCheck, Cpu, Sparkles
+  Search, MessageCircle, RefreshCw, ArrowLeft
 } from 'lucide-react';
-import NeuralBrainVisualizer from '@/components/NeuralBrainVisualizer';
 
 interface Client {
   id: string;
@@ -38,16 +36,6 @@ interface ChatSession {
   updated_at: string;
 }
 
-interface CalendarEvent {
-  id: string;
-  lead_name: string;
-  lead_phone: string;
-  start_time: string;
-  end_time: string;
-  google_event_id: string | null;
-  status: string;
-}
-
 function ChatContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -55,7 +43,6 @@ function ChatContent() {
 
   const [client, setClient] = useState<Client | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   
   const [loading, setLoading] = useState(true);
@@ -77,14 +64,6 @@ function ChatContent() {
       if (sessionErr) throw sessionErr;
       setSessions((sessionData || []) as ChatSession[]);
 
-      const { data: eventData, error: eventErr } = await supabase
-        .from('calendar_events')
-        .select('*')
-        .eq('client_id', id)
-        .order('start_time', { ascending: false });
-
-      if (eventErr) throw eventErr;
-      setCalendarEvents((eventData || []) as CalendarEvent[]);
     } catch (err) {
       console.error('Error loading chat session data:', err);
     }
@@ -99,28 +78,12 @@ function ChatContent() {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
-      }
-
-      const { data: allClients, error: clientsErr } = await query;
-      
+      if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
-      const clientsList = (allClients || []) as Client[];
-
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadChatData(active.id);
-      }
+      if (!active) return;
+      setClient(active as Client);
+      await loadChatData(profile.client_id);
     } catch (err) {
       console.error('Error loading clients in Chat History:', err);
     } finally {
@@ -134,11 +97,9 @@ function ChatContent() {
       const auth = await checkAuthSession(router);
       if (!auth) return;
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
+      if (auth.profile.client_id && !clientId) {
           router.replace(`/dashboard/chat?clientId=${auth.profile.client_id}`);
           return;
-        }
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -156,12 +117,9 @@ function ChatContent() {
   }, [selectedSessionId, sessions]);
 
   const activeSession = sessions.find(s => s.id === selectedSessionId);
-  const activeBooking = activeSession 
-    ? calendarEvents.find(e => e.lead_phone === activeSession.lead_phone && e.status === 'scheduled')
-    : null;
 
   const handleUpdateStatus = async (newStatus: 'qualifying' | 'escalated') => {
-    if (!activeSession) return;
+    if (!activeSession || !client) return;
     setUpdatingStatus(true);
     try {
       const updatedState = {
@@ -175,7 +133,8 @@ function ChatContent() {
           state: updatedState,
           updated_at: new Date().toISOString()
         })
-        .eq('id', activeSession.id);
+        .eq('id', activeSession.id)
+        .eq('client_id', client.id);
 
       if (error) throw error;
       
@@ -199,7 +158,7 @@ function ChatContent() {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-zinc-400 gap-3">
         <RefreshCw className="animate-spin text-emerald-400" size={24} />
-        <span className="font-mono text-xs uppercase tracking-wider">Carregando Workspace Neural...</span>
+        <span className="font-mono text-xs uppercase tracking-wider">Carregando histórico...</span>
       </div>
     );
   }
@@ -207,17 +166,17 @@ function ChatContent() {
   if (!client) return null;
 
   return (
-    <div className="p-6 md:p-10 space-y-6 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="w-full min-w-0 overflow-x-hidden p-6 md:p-10 space-y-6 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Top Bar Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <h1 className="text-2xl font-extrabold font-syne text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            Workspace Neural & Chat WhatsApp
+          <h1 className="text-2xl font-extrabold font-syne text-zinc-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+            Histórico & Chat WhatsApp
             <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              Native Engine
+              Dados do tenant
             </span>
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Histórico completo e intervenção humana no bot do WhatsApp</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Sessões persistidas e controle de intervenção humana.</p>
         </div>
 
         <button
@@ -230,13 +189,10 @@ function ChatContent() {
         </button>
       </div>
 
-      {/* Embedded Live Neural Brain Visualizer */}
-      <NeuralBrainVisualizer />
-
       {/* Main Split Pane Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[600px]">
+      <div className="w-full min-w-0 max-w-full grid grid-cols-1 lg:grid-cols-12 gap-6 h-[600px]">
         {/* Sessions List Column */}
-        <div className={`lg:col-span-5 p-4 rounded-2xl flex flex-col bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm ${mobileView === 'chat' ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`min-w-0 lg:col-span-5 p-4 rounded-2xl flex flex-col bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm ${mobileView === 'chat' ? 'hidden lg:flex' : 'flex'}`}>
           <div className="relative mb-4">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -287,15 +243,17 @@ function ChatContent() {
         </div>
 
         {/* Selected Chat Detail View */}
-        <div className={`lg:col-span-7 p-6 rounded-2xl flex flex-col justify-between bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm ${mobileView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`min-w-0 lg:col-span-7 p-6 rounded-2xl flex flex-col justify-between bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm ${mobileView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
           {activeSession ? (
             <>
               {/* Active Chat Header */}
               <div className="flex items-center justify-between pb-4 mb-4 border-b border-zinc-200 dark:border-zinc-800">
                 <div className="flex items-center gap-3">
                   <button
+                    type="button"
                     onClick={() => setMobileView('list')}
-                    className="lg:hidden p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400"
+                    className="lg:hidden min-h-[44px] min-w-[44px] p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 inline-flex items-center justify-center"
+                    aria-label="Voltar para a lista de conversas"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -310,17 +268,19 @@ function ChatContent() {
                 <div className="flex items-center gap-2">
                   {activeSession.state.status === 'escalated' ? (
                     <button
+                      type="button"
                       onClick={() => handleUpdateStatus('qualifying')}
                       disabled={updatingStatus}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-xs font-mono font-bold"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 text-xs font-mono font-bold"
                     >
                       Reativar Bot IA
                     </button>
                   ) : (
                     <button
+                      type="button"
                       onClick={() => handleUpdateStatus('escalated')}
                       disabled={updatingStatus}
-                      className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-mono font-bold"
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs font-mono font-bold"
                     >
                       Pausar Bot (Pausar IA)
                     </button>

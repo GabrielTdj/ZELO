@@ -55,13 +55,13 @@ test.describe('Zelo.AI SEO & Metadata Architecture', () => {
     expect(schema.sameAs).toContain('https://www.instagram.com/zelo.ai');
   });
 
-  test('4. generateSoftwareApplicationSchema: deve gerar Schema.org de SaaS com notas e agregação de ofertas', () => {
+  test('4. generateSoftwareApplicationSchema: não publica nota ou preço sem fonte aprovada', () => {
     const schema = generateSoftwareApplicationSchema();
     expect(schema['@context']).toBe('https://schema.org');
     expect(schema['@type']).toBe('SoftwareApplication');
     expect(schema.applicationCategory).toBe('BusinessApplication');
-    expect(schema.aggregateRating?.ratingValue).toBe('4.9');
-    expect(schema.offers?.priceCurrency).toBe('BRL');
+    expect(schema).not.toHaveProperty('aggregateRating');
+    expect(schema).not.toHaveProperty('offers');
   });
 
   test('5. generateFaqSchema: deve gerar FAQPage estruturado conforme padrão do Google Rich Snippets', () => {

@@ -7,8 +7,91 @@ import {
   checkAndApplyGracefulDowngrade,
   analyzeChurnAndRetentionRisk,
 } from '../../src/lib/fiscal-subscription-agent';
+import { emitFiscalInvoiceNotification } from '../../src/lib/fiscal-notifier';
+import { sendWhatsAppText } from '../../src/lib/whatsapp-notifier';
 
 test.describe('AGENTE 4 - Fiscal & Assinaturas Unit Tests', () => {
+  test('configuração REAL_* sintética não seleciona adapters reais no runtime isolado', async () => {
+    const syntheticConfig = {
+      NFEIO_API_KEY: 'synthetic-nfeio-key',
+      NFEIO_COMPANY_ID: 'synthetic-company',
+      NFEIO_CITY_SERVICE_CODE: 'synthetic-service-code',
+      EVOLUTION_API_URL: 'https://provider.example.invalid',
+      EVOLUTION_API_KEY: 'synthetic-evolution-key',
+      REAL_WHATSAPP: 'true',
+    };
+    const previous = Object.fromEntries(Object.keys(syntheticConfig).map((key) => [key, process.env[key]]));
+    const originalFetch = globalThis.fetch;
+    let transportCalls = 0;
+    globalThis.fetch = (async () => {
+      transportCalls += 1;
+      throw new Error('transport must not be reached');
+    }) as typeof fetch;
+    Object.assign(process.env, syntheticConfig);
+
+    try {
+      const fiscal = await emitFiscalInvoiceNotification({
+        clientId: 'synthetic-client',
+        clientName: 'Synthetic Client',
+        clientEmail: 'synthetic@example.invalid',
+        taxId: '00000000000',
+        amount: 100,
+        currency: 'BRL',
+        planName: 'synthetic-plan',
+      });
+      const whatsapp = await sendWhatsAppText('5500000000000', 'synthetic-message', 'synthetic-tenant');
+
+      expect(fiscal.status).toBe('simulated');
+      expect(whatsapp.status).toBe('simulated');
+      expect(transportCalls).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  test('produção nunca seleciona mock mesmo com flag de teste', async () => {
+    const previous = {
+      NODE_ENV: process.env.NODE_ENV,
+      ZELO_TEST_MODE: process.env.ZELO_TEST_MODE,
+      NEXT_PUBLIC_ZELO_TEST_MODE: process.env.NEXT_PUBLIC_ZELO_TEST_MODE,
+      NFEIO_API_KEY: process.env.NFEIO_API_KEY,
+      ENOTAS_API_KEY: process.env.ENOTAS_API_KEY,
+      EVOLUTION_API_URL: process.env.EVOLUTION_API_URL,
+      EVOLUTION_API_KEY: process.env.EVOLUTION_API_KEY,
+    };
+    Object.assign(process.env, {
+      NODE_ENV: 'production',
+      ZELO_TEST_MODE: 'true',
+      NEXT_PUBLIC_ZELO_TEST_MODE: 'true',
+      NFEIO_API_KEY: '',
+      ENOTAS_API_KEY: '',
+      EVOLUTION_API_URL: '',
+      EVOLUTION_API_KEY: '',
+    });
+    try {
+      const fiscal = await emitFiscalInvoiceNotification({
+        clientId: 'synthetic-client',
+        clientName: 'Synthetic Client',
+        clientEmail: 'synthetic@example.invalid',
+        amount: 100,
+        currency: 'BRL',
+        planName: 'synthetic-plan',
+      });
+      const whatsapp = await sendWhatsAppText('5500000000000', 'synthetic-message', 'synthetic-tenant');
+      expect(fiscal.status).toBe('failed');
+      expect(whatsapp.status).toBe('failed');
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('1. Regra Fiscal de Exportação (LatAm): deve identificar isenção fiscal para transações internacionais', () => {
     expect(isLatAmExport('USD', '+5511999991111')).toBe(true);
     expect(isLatAmExport('BRL', '+5491112345678')).toBe(true); // Argentina DDI +54

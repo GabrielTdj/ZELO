@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 const leadPhone = '5511977776666';
-const expectedSecret = process.env.GOOGLE_ADS_WEBHOOK_SECRET || 'zelo_google_ads_secret';
+const googleWebhookKeys = JSON.parse(process.env.GOOGLE_ADS_WEBHOOK_KEYS_JSON || '{}') as Record<string, string>;
+const expectedSecret = googleWebhookKeys['zelo-demo'];
+
+if (!expectedSecret) {
+  throw new Error('The isolated E2E environment must configure the zelo-demo Google webhook key.');
+}
 
 test.describe('Google Lead Ads Webhook Integration', () => {
   test.describe.configure({ mode: 'serial' });
@@ -25,9 +30,12 @@ test.describe('Google Lead Ads Webhook Integration', () => {
     expect(body.error).toContain('inválida');
   });
 
-  test('Test 2.1: Webhook POST receives native Google Lead Form payload and triggers AI WhatsApp message (<10s SLA)', async ({ request }) => {
+  test('Test 2.1: Webhook POST receives native Google Lead Form payload and triggers AI WhatsApp message (<10s SLA)', async ({ request }, testInfo) => {
     const payload = {
-      lead_id: 'google_lead_1001',
+      // A serial-suite retry replays this test against the same mock runtime.
+      // Keep the provider event key unique so retry behavior is not mistaken
+      // for the endpoint's legitimate idempotent duplicate response.
+      lead_id: `google_lead_1001_retry_${testInfo.retry}`,
       form_id: 'form_g_5544',
       campaign_id: 'camp_g_8899',
       adgroup_id: 'adg_g_123',
@@ -80,8 +88,9 @@ test.describe('Google Lead Ads Webhook Integration', () => {
     expect(history[1].role).toBe('model');
   });
 
-  test('Test 2.3: Webhook POST rejects invalid phone number with 400', async ({ request }) => {
+  test('Test 2.3: Webhook POST rejects invalid phone number with 400', async ({ request }, testInfo) => {
     const invalidPayload = {
+      lead_id: `google_lead_invalid_phone_retry_${testInfo.retry}`,
       google_key: expectedSecret,
       user_column_data: [
         { column_id: 'FULL_NAME', string_value: 'Sem Telefone' },

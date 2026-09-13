@@ -11,6 +11,11 @@
 
 export type SupportedLocale = 'pt-BR' | 'en-US' | 'es-ES' | 'es-MX' | 'es-CO' | 'es-AR';
 
+// Audit note (2026-08-20): legacy marketing sections below are retained only
+// as historical drafts. They are not approved claims. The current public home
+// and signup surfaces use separate evidence-bounded copy. Reintroducing a
+// legacy landing component requires claim-register review and UI tests first.
+
 export interface PlanFeatureList {
   f1: string;
   f2: string;

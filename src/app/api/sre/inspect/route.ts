@@ -1,23 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { runSreInspection } from '@/lib/sre-engine';
-import { validateApiSession } from '@/lib/security';
+import { redactObject, validateApiSession, validateCronSecret } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/sre/inspect
- * Protected API endpoint to trigger full SRE diagnostic inspection and continuous learning auto-heal loop.
+ * Protected, analysis-only SRE inspection. This route never replays DLQ items,
+ * changes incident state or sends notifications.
  */
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
-  const authHeader = request.headers.get('Authorization');
-  const cronSecret = process.env.CRON_SECRET || 'development-secret';
-
-  // Allow authorization via Bearer CRON_SECRET or validated API session
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  const hasCronAuthorization = Boolean(process.env.CRON_SECRET) && validateCronSecret(request);
+  if (!hasCronAuthorization) {
     const sessionAuth = await validateApiSession(request);
     if (!sessionAuth.authorized) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    }
+    if (sessionAuth.profile?.role !== 'admin') {
+      return NextResponse.json({ error: 'Acesso administrativo necessário' }, { status: 403 });
     }
   }
 
@@ -27,9 +28,10 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     success: true,
     timestamp: new Date().toISOString(),
     status: sreResult.status,
-    auto_healed_count: sreResult.autoHealedCount,
-    total_incidents_processed: sreResult.diagnostics.length,
-    diagnostics: sreResult.diagnostics,
+    mode: sreResult.mode,
+    mutations_applied: sreResult.mutationsApplied,
+    total_pending_analyzed: sreResult.diagnostics.length,
+    diagnostics: redactObject(sreResult.diagnostics),
   });
 }, { routeName: '/api/sre/inspect' });
 
@@ -42,11 +44,16 @@ export const GET = withApiErrorHandler(async function GET(request: NextRequest) 
   if (!sessionAuth.authorized) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
+  if (sessionAuth.profile?.role !== 'admin') {
+    return NextResponse.json({ error: 'Acesso administrativo necessário' }, { status: 403 });
+  }
 
   const sreResult = await runSreInspection();
   return NextResponse.json({
     success: true,
     timestamp: new Date().toISOString(),
-    diagnostics: sreResult.diagnostics,
+    mode: sreResult.mode,
+    mutations_applied: sreResult.mutationsApplied,
+    diagnostics: redactObject(sreResult.diagnostics),
   });
 }, { routeName: '/api/sre/inspect' });

@@ -290,7 +290,9 @@ test.describe('AI Agent Regression & Evaluation Test Suite (runChatAgent)', () =
         );
 
         expect(result.newState.status).toEqual('opted_out');
-        expect(result.reply).toContain('LGPD');
+        expect(result.reply).toContain('interromper mensagens automáticas');
+        expect(result.reply).toContain('canal de privacidade');
+        expect(result.reply).not.toMatch(/dados (foram|estão) (excluídos|eliminados)/i);
         expect(result.action).toBeUndefined();
       });
     });
@@ -351,7 +353,7 @@ test.describe('AI Agent Regression & Evaluation Test Suite (runChatAgent)', () =
       const { sendWhatsAppButtons } = await import('../../src/lib/whatsapp-notifier');
       const res = await sendWhatsAppButtons('5511999999999', 'Escolha uma opção:', ['10:00', '14:00', '16:00']);
 
-      expect(res).toBe(true);
+      expect(res.status).toBe('simulated');
     });
   });
 });

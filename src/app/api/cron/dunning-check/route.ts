@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { checkAndApplyGracefulDowngrade } from '@/lib/fiscal-subscription-agent';
+import { validateCronSecret } from '@/lib/security';
 
 export async function GET(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization');
-    const expectedSecret = process.env.CRON_SECRET || 'zelo_cron_secret_2026';
-
-    if (authHeader !== `Bearer ${expectedSecret}` && authHeader !== expectedSecret) {
+    if (!validateCronSecret(req)) {
       return NextResponse.json({ error: 'Unauthorized cron access' }, { status: 401 });
     }
 
@@ -42,10 +40,10 @@ export async function GET(req: NextRequest) {
       downgradedCount: results.filter(r => r.downgraded).length,
       details: results,
     });
-  } catch (error) {
-    console.error('[Dunning Cron] Internal Error:', error);
+  } catch {
+    console.error('[Dunning Cron] Internal Error.');
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal Cron Error' },
+      { error: 'Internal Cron Error' },
       { status: 500 }
     );
   }

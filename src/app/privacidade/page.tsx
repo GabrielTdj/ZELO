@@ -20,7 +20,7 @@ export default function PrivacyPolicyPage() {
           </Link>
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-1.5 text-xs font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-              <Lock className="w-4 h-4 text-emerald-500" /> 100% LGPD & GDPR Compliant
+              <Lock className="w-4 h-4 text-emerald-500" /> Controles de privacidade documentados
             </div>
             <ThemeToggle />
           </div>
@@ -50,14 +50,14 @@ export default function PrivacyPolicyPage() {
             <section className="space-y-2">
               <h2 className="text-lg font-bold font-display text-[var(--fg-primary)] tracking-tight">2. Armazenamento e Criptografia</h2>
               <p className="text-[var(--fg-secondary)] font-sans">
-                Todos os dados pessoais são armazenados de forma criptografada em banco de dados Supabase Postgres com políticas de isolamento Row-Level Security (RLS) ativas. O acesso é restrito apenas às pessoas e sistemas autorizados.
+                O serviço aplica controles de acesso e políticas de isolamento por tenant na aplicação e no banco. A efetividade desses controles depende da configuração e das migrations aplicadas no ambiente operacional.
               </p>
             </section>
 
             <section className="space-y-2">
               <h2 className="text-lg font-bold font-display text-[var(--fg-primary)] tracking-tight">3. Direitos dos Titulares de Dados (LGPD)</h2>
               <p className="text-[var(--fg-secondary)] font-sans">
-                Nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018), os titulares têm o direito de confirmar a existência de tratamento, acessar seus dados, solicitar a correção de dados incompletos ou requerer a <strong>eliminação total</strong> de suas informações da nossa base.
+                Nos termos da Lei Geral de Proteção de Dados (Lei nº 13.709/2018), os titulares podem solicitar confirmação de tratamento, acesso, correção e eliminação quando aplicável. O atendimento informa o escopo concluído, eventuais falhas parciais e retenções legalmente necessárias.
               </p>
             </section>
 

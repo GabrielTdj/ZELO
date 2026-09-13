@@ -1,3 +1,5 @@
+import { isExplicitTestMode } from '@/lib/runtime-mode';
+
 export interface PaymentChargeRequest {
   customerName: string;
   phone: string;
@@ -19,7 +21,9 @@ export interface IPaymentProvider {
 
 export class MercadoPagoProvider implements IPaymentProvider {
   async createPixCharge(req: PaymentChargeRequest, apiKey: string): Promise<PaymentChargeResponse> {
-    if (!apiKey || apiKey.startsWith('TEST-MERCADOPAGO-KEY') || apiKey === 'placeholder-key') {
+    if (!apiKey) throw new Error('Credencial Mercado Pago não configurada.');
+    if (apiKey.startsWith('TEST-MERCADOPAGO-KEY') || apiKey === 'placeholder-key') {
+      if (!isExplicitTestMode(process.env)) throw new Error('Credencial simulada proibida fora do modo de teste explícito.');
       const expMinutes = req.expirationMinutes || 30;
       const expiresAt = new Date(Date.now() + expMinutes * 60 * 1000).toISOString();
       return {
@@ -32,7 +36,10 @@ export class MercadoPagoProvider implements IPaymentProvider {
 
     const expMinutes = req.expirationMinutes || 30;
     const expiresAt = new Date(Date.now() + expMinutes * 60 * 1000).toISOString();
-    const cleanPhone = req.phone.replace(/\D/g, '') || '5511999999999';
+    const cleanPhone = req.phone.replace(/\D/g, '');
+    if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+      throw new Error('Telefone válido é obrigatório para gerar uma cobrança PIX.');
+    }
     const payerEmail = `lead_${cleanPhone}@zelo.ai`;
 
     const payload = {
@@ -79,7 +86,9 @@ export class MercadoPagoProvider implements IPaymentProvider {
 
 export class AsaasProvider implements IPaymentProvider {
   async createPixCharge(req: PaymentChargeRequest, apiKey: string): Promise<PaymentChargeResponse> {
-    if (!apiKey || apiKey.startsWith('TEST-ASAAS-KEY') || apiKey === 'placeholder-key') {
+    if (!apiKey) throw new Error('Credencial Asaas não configurada.');
+    if (apiKey.startsWith('TEST-ASAAS-KEY') || apiKey === 'placeholder-key') {
+      if (!isExplicitTestMode(process.env)) throw new Error('Credencial simulada proibida fora do modo de teste explícito.');
       const expMinutes = req.expirationMinutes || 30;
       const expiresAt = new Date(Date.now() + expMinutes * 60 * 1000).toISOString();
       return {

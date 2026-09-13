@@ -1,18 +1,16 @@
-# 🚀 Zelo.AI — Automação Comercial & Atendimento Inteligente para PMEs
+# Zelo.AI — implementação local em remediação
 
-> **Plataforma de Automação de Agendamentos, Qualificação de Leads via WhatsApp/Instagram e Marketing Visual de Desempenho.**
+> Status em 2026-09-02: `LOCAL-NO-GO`. O repositório contém fluxos de atendimento, agendamento e conteúdo, mas banco, provedores, staging, produção e validação comercial permanecem não comprovados. Consulte `PROJECT_STATUS.md`.
 
 ---
 
 ## 📌 Visão Geral & Arquitetura
 
-O **Zelo.AI** é uma plataforma SaaS multi-tenant desenvolvida para acelerar as vendas e o atendimento de pequenas e médias empresas (PMEs) na América Latina. A solução combina qualificação em tempo real via IA generativa no WhatsApp e Instagram DM, agendamento sincronizado com Google Calendar e gerador de anúncios e landing pages dinâmicas.
+O **Zelo.AI** é uma implementação SaaS multi-tenant em validação local. O código modela qualificação via WhatsApp/Instagram, agendamento, anúncios e landing pages. A presença desses módulos não comprova entrega de provedor, resultado comercial ou prontidão operacional.
 
-### 🏛️ Tríplice Fonte de Verdade (Governance Architecture)
-Para garantir clareza operacional e prevenir regressões entre desenvolvedores e agentes autônomos de IA:
-1. **[`AGENTS.md`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/AGENTS.md):** Declaração imutável das regras de engenharia, invariantes de segurança, React 19 / Next.js 16 e convenções de layout HSL.
-2. **[`.agents/skills/`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/.agents/skills/):** Procedimentos operacionais padrão (SOPs), esquemas de banco SQL, fluxos de webhooks e especificações de domínios.
-3. **[`PROJECT_STATUS.md`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/PROJECT_STATUS.md):** Decisões de negócio registradas, roadmap de tiers, status de integrações do MVP e pendências operacionais.
+### Governança auditável
+
+`AGENTS.md`, `.agents/skills/`, `PROJECT_STATUS.md`, prompts e harness orientam o trabalho, mas continuam sujeitos a revisão por contrato executável, documentação oficial e testes representativos. O handoff canônico desta remediação está em `docs/handoffs/ZELO_REMEDIATION_HANDOFF.md`.
 
 ---
 
@@ -21,23 +19,23 @@ Para garantir clareza operacional e prevenir regressões entre desenvolvedores e
 | Camada | Tecnologia | Descrição |
 | :--- | :--- | :--- |
 | **Framework Web** | Next.js 16 (App Router) | Server & Client Components com carregamento otimizado |
-| **Biblioteca UI** | React 19 | Interface moderna com reatividade fluida e zero JSX em try/catch |
-| **Linguagem** | TypeScript Estrito | Tipagem 100% estrita em callbacks, APIs e esquemas |
+| **Biblioteca UI** | React 19 | Interface local em App Router |
+| **Linguagem** | TypeScript | Compilação estrita local; lint ainda registra avisos não bloqueantes |
 | **Design System** | TailwindCSS + HSL Tokens | Palette Executive (Slate/Navy/Gold), Dark/Light Mode nativo |
-| **Engine de IA** | Google Gemini 2.5 Flash / Lite | Qualificação com Prompt Injection Defense e fallback síncrono |
-| **Banco de Dados** | Supabase Postgres (RLS) | Multi-tenant isolado por `client_id` via Row Level Security |
-| **Webhooks** | Evolution API & Meta Graph API | Integração WhatsApp e Instagram DM nativa ($0 serverless overhead) |
-| **Harness de Testes** | Playwright E2E & Unit | Cobertura end-to-end determinística sem timeouts estáticos |
+| **Engine de IA** | Adaptadores locais de IA | Provider/modelo real, custo e qualidade ainda não verificados |
+| **Banco de Dados** | Supabase Postgres (RLS) | Schema e migrations locais não aplicadas; isolamento real pendente |
+| **Webhooks** | Evolution API, Meta e Google | Contratos/fixtures locais; entrega e redelivery reais pendentes |
+| **Harness de Testes** | Playwright E2E & Unit | Evidência local agregada, sem equivalência com staging/produção |
 
 ---
 
-## 🛡️ Invariantes de Segurança & Conformidade
+## Controles locais de segurança
 
-- **Defesa SSRF:** Todas as chamadas HTTP externas transitam por `isSafeUrl()` para bloquear requisições a subredes privadas e serviços de metadados cloud (IMDS).
-- **Sanitização de Prompts LLM:** Entradas externas para a IA passam por `sanitizePromptInput()` com delimitadores estruturados para mitigar ataques de Prompt Injection.
+- **SSRF:** fluxos inventariados usam política de DNS/IP/porta/redirect/timeout/tamanho; staging de rede não foi validado.
+- **IA:** entrada e output recebem parsing e policy local; isso não elimina prompt injection nem autoriza efeitos.
 - **Opt-Out Síncrono LGPD:** Interrupção imediata de chatbots com palavras-chave ("PARAR", "SAIR") sem consumo desnecessário de tokens de LLM.
-- **Autenticação em APIs Mutativas:** Rotas POST/PUT/DELETE em `/api/` exigem validação de sessão (`validateApiSession`), `CRON_SECRET` ou assinatura de webhook.
-- **Isolamento de Chaves Privadas:** Chaves administrativas (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, etc.) jamais possuem o prefixo `NEXT_PUBLIC_`.
+- **Autorização:** rotas inventariadas exigem sessão, segredo ou policy pública; RLS real ainda precisa de banco isolado.
+- **Segredos:** chaves privadas permanecem no servidor; o webhook Evolution usa mapa de segredo exclusivo por instância.
 
 ---
 
@@ -48,7 +46,7 @@ Para garantir clareza operacional e prevenir regressões entre desenvolvedores e
 - npm >= 10.x
 
 ### 2. Configuração de Variáveis de Ambiente
-Crie um arquivo `.env.local` na raiz com as credenciais (utilize fallbacks seguros durante build estático conforme `AGENTS.md`):
+Use `.env.example` como referência e crie `.env.local` sem versioná-lo. Runtime real sem configuração obrigatória falha fechado; mocks exigem modo de teste explícito.
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://sua-instancia.supabase.co
@@ -57,7 +55,7 @@ SUPABASE_SERVICE_ROLE_KEY=sua-chave-service-role
 GEMINI_API_KEY=sua-chave-gemini
 EVOLUTION_API_URL=https://api.evolution.sua-instancia.com
 EVOLUTION_API_KEY=sua-chave-evolution
-EVOLUTION_WEBHOOK_SECRET=seu-segredo-webhook
+EVOLUTION_WEBHOOK_SECRETS_JSON={"nome-exato-da-instancia":"segredo-unico-com-16-ou-mais-caracteres"}
 CRON_SECRET=seu-segredo-cron
 ```
 
@@ -65,7 +63,7 @@ CRON_SECRET=seu-segredo-cron
 ```bash
 npm run dev
 ```
-Acesse `http://localhost:3000` ou `http://127.0.0.1:3000`.
+Acesse `http://127.0.0.1:3005`.
 
 ---
 

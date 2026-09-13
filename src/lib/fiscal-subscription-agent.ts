@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getPlanPermissions, ActiveTier } from '@/lib/plan-gates';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { emitFiscalInvoiceNotification } from '@/lib/fiscal-notifier';
@@ -85,32 +85,16 @@ export function generateFiscalInvoice(
 export async function processPaymentApproved(payload: PaymentEventPayload) {
   const targetTier = (payload.tier || 'intermediate') as ActiveTier;
   const currency = payload.currency || 'BRL';
-  let resolvedClientId = payload.clientId;
-
-  // Se clientId não for informado diretamente, tentar buscar pelo telefone
-  if (!resolvedClientId && payload.phone) {
-    const { data: client } = (await supabaseAdmin
-      .from('clients')
-      .select('id')
-      .eq('external_lp_url', payload.phone)
-      .maybeSingle()) as any;
-
-    if (client) {
-      resolvedClientId = client.id;
-    }
-  }
-
-  // Fallback se não encontrar o cliente específico
-  if (!resolvedClientId) {
-    const { data: firstClient } = (await supabaseAdmin
-      .from('clients')
-      .select('id')
-      .limit(1)
-      .maybeSingle()) as any;
-    resolvedClientId = firstClient?.id || 'default-client';
-  }
-
-  const clientId: string = resolvedClientId || 'default-client';
+  const allowedTiers = new Set<ActiveTier | string>(['basic', 'intermediate', 'premium', 'growth_media_ads']);
+  if (!payload.clientId || !allowedTiers.has(targetTier)) throw new Error('Payment event has no authorized client or plan.');
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) throw new Error('Payment amount is invalid.');
+  const clientId = payload.clientId;
+  const { data: existingClient, error: existingClientError } = await supabaseAdmin
+    .from('clients')
+    .select('id, name, slug')
+    .eq('id', clientId)
+    .maybeSingle();
+  if (existingClientError || !existingClient) throw new Error('Authorized payment client was not found.');
 
   // Emissão de Nota Fiscal conforme Regra Fiscal LatAm
   const fiscalInvoice = generateFiscalInvoice(payload.amount, currency, payload.phone);
@@ -118,8 +102,8 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
   // Notificar provedor de emissão de NF-e (eNotas / NFe.io / Mock)
   const fiscalNotificationResult = await emitFiscalInvoiceNotification({
     clientId,
-    clientName: payload.name || 'Cliente Zelo.AI',
-    clientEmail: payload.email || 'financeiro@zelo.ai',
+    clientName: payload.name || existingClient.name,
+    clientEmail: payload.email || '',
     taxId: payload.taxId,
     amount: payload.amount,
     currency,
@@ -139,7 +123,7 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
     .maybeSingle()) as any;
 
   if (updateErr) {
-    console.error('[Fiscal & Subscription Agent] Erro ao atualizar active_tier no cliente:', updateErr);
+    throw new Error(`Failed to update client subscription: ${String(updateErr)}`);
   }
 
   // Liberar permissões
@@ -153,22 +137,23 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
       event_type: 'payment_success',
       amount: payload.amount,
       currency: currency,
-      invoice_number: fiscalNotificationResult.invoiceId || fiscalInvoice.invoiceNumber,
-      tax_status: fiscalInvoice.taxStatus,
+      invoice_number: fiscalNotificationResult.status === 'delivered' ? (fiscalNotificationResult.invoiceId || fiscalInvoice.invoiceNumber) : null,
+      tax_status: fiscalNotificationResult.status === 'delivered' ? fiscalInvoice.taxStatus : 'pending',
       dunning_stage: 0,
     } as any)
     .select('*')
     .maybeSingle()) as any;
 
   if (auditErr) {
-    console.error('[Fiscal & Subscription Agent] Erro ao inserir auditoria financeira:', auditErr);
+    throw new Error(`Failed to write financial audit: ${String(auditErr)}`);
   }
 
   // Notificar cliente via WhatsApp se telefone disponível
   if (payload.phone) {
     await sendWhatsAppText(
       payload.phone,
-      `🎉 *Pagamento Aprovado!* Seu plano *${targetTier.toUpperCase()}* foi ativado no Zelo.AI.\n\nNota Fiscal: ${fiscalNotificationResult.invoiceId || fiscalInvoice.invoiceNumber}\nCota Mensal: ${permissions.monthlyMessageQuota} mensagens.`
+      `🎉 *Pagamento Aprovado!* Seu plano *${targetTier.toUpperCase()}* foi ativado no Zelo.AI.\n\n${fiscalNotificationResult.status === 'delivered' ? `Nota Fiscal: ${fiscalNotificationResult.invoiceId || fiscalInvoice.invoiceNumber}` : 'Emissão fiscal: pendente de confirmação do provedor.'}\nCota Mensal: ${permissions.monthlyMessageQuota} mensagens.`,
+      existingClient.slug
     );
   }
 
@@ -188,18 +173,15 @@ export async function processPaymentApproved(payload: PaymentEventPayload) {
  * Envia aviso de cobrança amigável via WhatsApp e atualiza dunning_stage.
  */
 export async function processPaymentFailed(payload: PaymentEventPayload) {
-  let resolvedClientId = payload.clientId;
-
-  if (!resolvedClientId) {
-    const { data: firstClient } = (await supabaseAdmin
-      .from('clients')
-      .select('id')
-      .limit(1)
-      .maybeSingle()) as any;
-    resolvedClientId = firstClient?.id || 'default-client';
-  }
-
-  const clientId: string = resolvedClientId || 'default-client';
+  if (!payload.clientId) throw new Error('Payment failure has no authorized client.');
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) throw new Error('Payment amount is invalid.');
+  const clientId = payload.clientId;
+  const { data: existingClient, error: existingClientError } = await supabaseAdmin
+    .from('clients')
+    .select('id, slug')
+    .eq('id', clientId)
+    .maybeSingle();
+  if (existingClientError || !existingClient) throw new Error('Authorized payment client was not found.');
 
   // Buscar auditorias anteriores para determinar o dunning_stage atual
   const { data: previousAudits } = (await supabaseAdmin
@@ -227,19 +209,20 @@ export async function processPaymentFailed(payload: PaymentEventPayload) {
     .maybeSingle()) as any;
 
   if (auditErr) {
-    console.error('[Fiscal & Subscription Agent] Erro ao registrar falha de pagamento:', auditErr);
+    throw new Error(`Failed to write failed-payment audit: ${String(auditErr)}`);
   }
 
   // Enviar aviso amigável via WhatsApp
   if (payload.phone) {
     await sendWhatsAppText(
       payload.phone,
-      `⚠️ *Aviso de Renovação Zelo.AI*\n\nIdentificamos uma falha ao tentar processar o pagamento da sua assinatura (R$ ${payload.amount.toFixed(2)}).\n\nPor favor, acesse o painel para atualizar a forma de pagamento e evitar o downgrade da sua conta em até 3 dias.`
+      `⚠️ *Aviso de Renovação Zelo.AI*\n\nIdentificamos uma falha ao tentar processar o pagamento da sua assinatura (R$ ${payload.amount.toFixed(2)}).\n\nPor favor, acesse o painel para atualizar a forma de pagamento e evitar o downgrade da sua conta em até 3 dias.`,
+      existingClient.slug
     );
   }
 
   // Verificar se ultrapassou a janela de 3 dias para downgrade gracioso
-  const downgradeResult = await checkAndApplyGracefulDowngrade(clientId || 'default-client', payload.phone || '');
+  const downgradeResult = await checkAndApplyGracefulDowngrade(clientId, payload.phone || '');
 
   return {
     success: true,
@@ -323,7 +306,8 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
       if (phone) {
         await sendWhatsAppText(
           phone,
-          `🔻 *Downgrade Efetuado*\n\nComo o pagamento não foi regularizado após 3 dias, sua conta Zelo.AI foi alterada temporariamente para o plano *Básico* (300 msgs/mês).\n\nAcesse o painel a qualquer momento para reativar seu plano Premium ou Intermediário.`
+          `🔻 *Downgrade Efetuado*\n\nComo o pagamento não foi regularizado após 3 dias, sua conta Zelo.AI foi alterada temporariamente para o plano *Básico* (300 msgs/mês).\n\nAcesse o painel a qualquer momento para reativar seu plano Premium ou Intermediário.`,
+          client.slug
         );
       }
 
@@ -340,12 +324,16 @@ export async function checkAndApplyGracefulDowngrade(clientId: string, phone?: s
  * Registra sugestões de planos de retenção automaticamente.
  */
 export async function analyzeChurnAndRetentionRisk(clientId: string) {
-  const { data: audits } = await supabaseAdmin
+  const { data: audits, error: auditsError } = await supabaseAdmin
     .from('financial_audits')
     .select('*')
     .eq('client_id', clientId)
     .order('created_at', { ascending: false })
     .limit(10);
+
+  if (auditsError) {
+    throw new Error('Financial audit history is unavailable.');
+  }
 
   const failures = (audits || []).filter((a: { event_type?: string }) => a.event_type === 'payment_failed');
   const downgrades = (audits || []).filter((a: { event_type?: string }) => a.event_type === 'downgrade_graceful');

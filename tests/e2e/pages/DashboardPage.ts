@@ -11,7 +11,7 @@ export class DashboardPage {
     this.page = page;
     this.clientHeading = page.locator('main h1, h1').first();
     this.sidebar = page.locator('aside');
-    this.mobileMenuToggle = page.locator('button.nav-menu, button[aria-label="Toggle menu"], button[aria-label="Menu"]').first();
+    this.mobileMenuToggle = page.locator('button.nav-menu, button[aria-label="Abrir menu"], button[aria-label="Fechar menu"], button[aria-label="Toggle menu"], button[aria-label="Menu"]').first();
   }
 
   async goto() {
@@ -33,7 +33,10 @@ export class DashboardPage {
   }
 
   async loginAndGoToDashboard() {
-    await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
+    // Seed from a neutral public page. /login redirects as soon as it sees an
+    // authenticated session, which can race the explicit dashboard navigation
+    // and leave a later assertion on the login page.
+    await this.page.goto('/', { waitUntil: 'domcontentloaded' });
     await this.setMockSession();
     await this.goto();
     await this.page.evaluate(() => document.fonts.ready);
