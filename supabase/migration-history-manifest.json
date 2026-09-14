@@ -42,6 +42,20 @@
       "user_profiles"
     ]
   },
+  "subsequentReadOnlyObservation": {
+    "observedAt": "2026-09-13",
+    "environmentClassification": "existing-production-preserve",
+    "migrationLedger": "confirmed-empty-via-dashboard",
+    "publicTableCount": 22,
+    "rlsEnabledTableCount": 22,
+    "tableNamesAndColumnCountsMatchHistoricalCatalog": true,
+    "historicalCatalog": "docs/handoffs/production-2026-09-10/production-catalog-after.json",
+    "knownHistoricalDeltaSha256": "42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724",
+    "legacyFilesIndividuallyReconciled": false,
+    "freshFullCatalogCompared": false,
+    "remoteSqlExecutedInThisObservation": false,
+    "evidence": "docs/handoffs/2026-09-13-account-readonly-validation.md"
+  },
   "supabaseCliVerification": {
     "version": "2.117.0",
     "controlledBaseline": {

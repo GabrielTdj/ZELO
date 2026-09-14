@@ -93,6 +93,7 @@ export async function inspectMigrationInventory({
       supabaseCliVersion: manifest.supabaseCliVerification?.version ?? null,
       controlledBaseline: controlledBaselineConfigured ? controlledBaseline : null,
       remoteObservation: manifest.remoteObservation ?? null,
+      subsequentReadOnlyObservation: manifest.subsequentReadOnlyObservation ?? null,
     },
     files,
     manifestMatches,
@@ -120,9 +121,15 @@ function printInventory(inventory) {
   console.log(`[migration-inventory] schema.sql snapshot integrity: ${inventory.snapshotMatches ? 'PASS' : 'FAIL'} sha256=${inventory.snapshotSha256}`);
   console.log(`[migration-inventory] recorded application state: ${inventory.manifest.applicationState}`);
   if (inventory.manifest.remoteObservation) {
+    console.log(`[migration-inventory] historical observation date: ${inventory.manifest.remoteObservation.observedAt}`);
     console.log(`[migration-inventory] observed remote ledger: ${inventory.manifest.remoteObservation.migrationLedger}`);
     console.log(`[migration-inventory] observed remote schema: ${inventory.manifest.remoteObservation.publicTables?.length ?? 0} public tables; provenance ${inventory.manifest.remoteObservation.schemaProvenance}`);
     console.log(`[migration-inventory] observed remote backups: ${inventory.manifest.remoteObservation.scheduledBackups}`);
+  }
+  const subsequent = inventory.manifest.subsequentReadOnlyObservation;
+  if (subsequent) {
+    console.log(`[migration-inventory] subsequent read-only observation (${subsequent.observedAt}): ${subsequent.publicTableCount} public tables; ${subsequent.rlsEnabledTableCount} with RLS enabled; ledger ${subsequent.migrationLedger}`);
+    console.log('[migration-inventory] dashboard observation does not reconcile individual migration files or promote the pipeline gate.');
   }
   console.log(`[migration-inventory] controlled CLI baseline candidate: ${inventory.controlledBaselineConfigured ? 'CONFIGURED' : 'INVALID'}`);
   console.log(`[migration-inventory] application state confirmed: ${inventory.applicationStateConfirmed ? 'YES' : 'NO'}`);
