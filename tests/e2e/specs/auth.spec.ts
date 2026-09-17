@@ -4,6 +4,44 @@ import path from 'node:path';
 import { LoginPage } from '../pages/LoginPage';
 import { DashboardPage } from '../pages/DashboardPage';
 
+for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+  test(`login hydration protects input and actions at ${viewport.width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    let release: () => void = () => {};
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/_next\/.*\.js(?:\?.*)?$/, async route => { await ready; await route.continue(); });
+    try {
+      await page.goto('/login', { waitUntil: 'commit' });
+      await expect(page.getByTestId('login-email')).toBeVisible();
+      for (const id of ['login-email', 'login-password', 'login-submit', 'social-login-google', 'toggle-other-providers-btn', 'toggle-signup-btn']) {
+        expect(await page.getByTestId(id).isDisabled(), `${id} must not accept pre-hydration input`).toBe(true);
+      }
+      await expect(page.getByRole('status')).toHaveText('Preparando acesso...');
+      expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: testInfo.outputPath(`login-preparing-${viewport.width}.png`), fullPage: true });
+    } finally { release(); }
+    await expect(page.getByTestId('login-email')).toBeEnabled();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await page.getByTestId('login-email').fill('admin@zelo.ai');
+    await page.getByTestId('login-password').fill('local-fixture-only');
+    await page.getByTestId('toggle-other-providers-btn').click();
+    await expect(page.getByTestId('social-login-microsoft')).toBeVisible();
+    await expect(page.getByTestId('login-email')).toHaveValue('admin@zelo.ai');
+    await page.getByTestId('toggle-signup-btn').click();
+    await expect(page).toHaveURL(/signup=true/);
+    await expect(page.getByTestId('signup-email')).toHaveValue('admin@zelo.ai');
+    await page.getByTestId('toggle-login-btn').click();
+    await expect(page.getByTestId('login-email')).toHaveValue('admin@zelo.ai');
+    await page.getByTestId('login-submit').focus();
+    await expect(page.getByTestId('login-submit')).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`login-ready-${viewport.width}.png`), fullPage: true });
+    await page.getByTestId('login-submit').press('Enter');
+    await expect(page).toHaveURL(/\/dashboard(?:\?clientId=mock-client-123)?$/);
+  });
+}
+
 test.describe('User Authentication & Session Management', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -90,7 +128,7 @@ test.describe('User Authentication & Session Management', () => {
 
     const toggleBtn = page.locator('[data-testid="toggle-signup-btn"], button:has-text("Cadastrar"), button:has-text("Crear"), button:has-text("Get started")').first();
     await expect(toggleBtn).toBeVisible({ timeout: 10000 });
-    await toggleBtn.evaluate((el: HTMLElement) => el.click());
+    await toggleBtn.click();
 
     // Verify registration mode is active
     await expect(page).toHaveURL(/signup=true/);

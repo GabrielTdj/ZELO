@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabaseBrowser as supabase, isMockMode } from '@/lib/supabase-browser';
@@ -56,7 +56,13 @@ function AppleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
 export default function LoginPage() {
+  // SSR is a preview; input must wait until React owns state and handlers.
+  const hydrated = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const router = useRouter();
   const socialProviders = configuredSocialProviders(process.env.NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS);
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
@@ -143,6 +149,7 @@ export default function LoginPage() {
   }, []);
 
   const toggleSignUp = (targetState: boolean) => {
+    if (!hydrated) return;
     modeChanged.current = true;
     setIsSignUp(targetState);
     setErrorMsg('');
@@ -153,7 +160,7 @@ export default function LoginPage() {
   };
 
   const handleSocialLogin = async (provider: 'google' | 'azure' | 'apple') => {
-    if (!socialProviders.includes(provider) || socialLoading) return;
+    if (!hydrated || !socialProviders.includes(provider) || socialLoading) return;
     setSocialLoading(provider);
     setErrorMsg('');
     try {
@@ -191,7 +198,7 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
+    if (!hydrated || !email || !password) return;
 
     if (isSignUp && !acceptedTerms) {
       setErrorMsg(
@@ -278,7 +285,7 @@ export default function LoginPage() {
       {socialProviders.includes('google') && <button
         type="button"
         data-testid="social-login-google"
-        disabled={loading || !!socialLoading}
+        disabled={!hydrated || loading || !!socialLoading}
         onClick={() => handleSocialLogin('google')}
         className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/50 text-[var(--fg-primary)] text-xs font-bold font-sans flex items-center justify-center gap-3 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group"
       >
@@ -295,6 +302,7 @@ export default function LoginPage() {
         <button
           type="button"
           data-testid="toggle-other-providers-btn"
+          disabled={!hydrated || loading || !!socialLoading}
           onClick={() => setShowOtherProviders(!showOtherProviders)}
           className="w-full min-h-[36px] py-2 px-3 text-[11px] font-mono text-[var(--fg-secondary)] hover:text-emerald-500 transition-colors flex items-center justify-center gap-1.5 cursor-pointer rounded-lg"
           aria-expanded={showOtherProviders}
@@ -316,7 +324,7 @@ export default function LoginPage() {
             {socialProviders.includes('azure') && <button
               type="button"
               data-testid="social-login-microsoft"
-              disabled={loading || !!socialLoading}
+              disabled={!hydrated || loading || !!socialLoading}
               onClick={() => handleSocialLogin('azure')}
               className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/40 text-[var(--fg-primary)] text-xs font-semibold font-sans flex items-center justify-center gap-2 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 group"
             >
@@ -331,7 +339,7 @@ export default function LoginPage() {
             {socialProviders.includes('apple') && <button
               type="button"
               data-testid="social-login-apple"
-              disabled={loading || !!socialLoading}
+              disabled={!hydrated || loading || !!socialLoading}
               onClick={() => handleSocialLogin('apple')}
               className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-emerald-500/40 text-[var(--fg-primary)] text-xs font-semibold font-sans flex items-center justify-center gap-2 transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50 group"
             >
@@ -388,7 +396,11 @@ export default function LoginPage() {
       </header>
 
       {/* Layout Diferenciado */}
-      <main id="main-content" className={`w-full relative z-10 pt-16 transition-all duration-300 ${isSignUp ? 'max-w-4xl' : 'max-w-md'}`}>
+      <main id="main-content" aria-busy={!hydrated} className={`w-full relative z-10 pt-16 transition-all duration-300 ${isSignUp ? 'max-w-4xl' : 'max-w-md'}`}>
+        {!hydrated && <p role="status" className="mb-3 text-center text-sm text-[var(--fg-secondary)]">
+          {locale.startsWith('en') ? 'Preparing sign-in...' : locale.startsWith('es') ? 'Preparando el acceso...' : 'Preparando acesso...'}
+        </p>}
+        <noscript><p className="mb-3 text-center text-sm">Ative o JavaScript e recarregue a página para acessar sua conta.</p></noscript>
         {!isSignUp ? (
           /* =================================================== */
           /* 🔑 DESIGN EXCLUSIVO DA TELA DE LOGIN (ACESSO RÁPIDO) */
@@ -448,6 +460,7 @@ export default function LoginPage() {
                     required
                     autoComplete="email"
                     data-testid="login-email"
+                    disabled={!hydrated}
                     placeholder="name@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -468,6 +481,7 @@ export default function LoginPage() {
                     required
                     autoComplete="current-password"
                     data-testid="login-password"
+                    disabled={!hydrated}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -479,7 +493,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 data-testid="login-submit"
-                disabled={loading || !!socialLoading}
+                disabled={!hydrated || loading || !!socialLoading}
                 className="btn btn-primary w-full py-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-center cursor-pointer shadow-md"
               >
                 {loading ? '...' : dict.nav.login}
@@ -493,6 +507,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 data-testid="toggle-signup-btn"
+                disabled={!hydrated || loading || !!socialLoading}
                 onClick={() => toggleSignUp(true)}
                 className="text-xs font-mono text-[var(--fg-secondary)] hover:text-emerald-500 cursor-pointer font-bold transition-colors py-3 px-4 min-h-[44px] inline-flex items-center justify-center gap-1.5 w-full"
               >
@@ -596,6 +611,7 @@ export default function LoginPage() {
                         required
                         autoComplete="email"
                         data-testid="signup-email"
+                        disabled={!hydrated}
                         placeholder="you@company.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -616,6 +632,7 @@ export default function LoginPage() {
                         required
                         autoComplete="new-password"
                         data-testid="signup-password"
+                        disabled={!hydrated}
                         placeholder="••••••••"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -629,6 +646,7 @@ export default function LoginPage() {
                       type="checkbox"
                       id="acceptedTerms"
                       data-testid="signup-terms"
+                      disabled={!hydrated}
                       checked={acceptedTerms}
                       onChange={(e) => setAcceptedTerms(e.target.checked)}
                       className="mt-0.5 rounded bg-[var(--bg-tertiary)] border-[var(--border-color)] text-emerald-500 focus:ring-emerald-500 shrink-0 cursor-pointer w-4 h-4"
@@ -647,7 +665,7 @@ export default function LoginPage() {
                   <button
                     type="submit"
                     data-testid="signup-submit"
-                    disabled={loading || !!socialLoading}
+                    disabled={!hydrated || loading || !!socialLoading}
                     className="btn btn-primary w-full py-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-center cursor-pointer shadow-md flex items-center justify-center gap-2"
                   >
                     {loading ? '...' : `🚀 ${dict.nav.signup}`}
@@ -658,6 +676,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     data-testid="toggle-login-btn"
+                    disabled={!hydrated || loading || !!socialLoading}
                     onClick={() => toggleSignUp(false)}
                     className="text-xs font-mono text-[var(--fg-secondary)] hover:text-emerald-500 cursor-pointer font-bold transition-colors py-2 px-4 min-h-[44px] inline-flex items-center justify-center gap-1.5 w-full"
                   >

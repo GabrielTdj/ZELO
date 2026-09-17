@@ -6,11 +6,14 @@
 
 ## Regressão e CI atual — 2026-09-17
 
+- Snapshot `12e12d9` enviado à branch autorizada sem autodeploy; [CI 35185229139](https://github.com/GabrielTdj/ZELO/actions/runs/35185229139) **reprovado**: core 15/15 e 398 testes passaram; E2E 142 passaram/9 falharam, todas as falhas em auth; build não executado. Artefato baixado com hash conferido. Main/HEAD e índice real preservados, sem merge/deploy.
+- CI revelou controles de login habilitados antes da hidratação. Negativo com JavaScript retido reproduziu em desktop/mobile (2 falhas antes da correção). Componente corrigido; lint/TypeScript aprovados; regressão focal **22/22 E2E**, sem failed/skipped/flaky/retry (`artifacts/e2e/1789662141134-9780-fcbfb3ea/summary.json`). Não declarar o CI corrigido antes da reexecução remota.
 - E2E global de 16/09 terminou reprovado: 132 testes passaram nos primeiros 24 specs; o último (WhatsApp) não produziu testes e o runner encerrou com `EPERM` na limpeza da cópia temporária. Relatório preservado: `artifacts/harness/runs/1789589029253-9428.json`.
 - Corrigido o runner para registrar o resultado do subprocesso antes do cleanup, preservar falhas originais e reprovar cleanup persistente. Remoção da cópia usa retry limitado do filesystem, sem repetir testes. **8 testes locais do runner passaram**, lint estrito e TypeScript passaram.
 - Reexecução focal WhatsApp: **19 passed / 0 failed / 0 skipped / 0 flaky, retry 0**, `artifacts/e2e/1789621996244-23280-a4c54fb2/summary.json`. Evidência composta: 132 anteriores + 19 focais; não reclassifica o agregado histórico. Novo CI do snapshot completo ainda pendente.
 - Banco descartável/CLI aprovados após remover somente uma linha vazia final da migration nova de primeira empresa e atualizar seu hash (`73F99B299ADFA4D4698EBEFC5429BF79257D80403DA4D3AD1927D339F317DBFF`): `artifacts/harness/runs/1789588098365-10980.json`. Nenhuma migration remota aplicada.
 - `.env.sandbox.local` existe; existência não prova credenciais válidas nem integração. Permanecem reconciliação Supabase, sandbox real de provedores/Auth, scheduler/redelivery e versão publicada. Detalhes: `docs/activity_logs/2026-09-17-regression-ci.md`.
+- Preflight local atual, sem rede: Meta bloqueado por token ausente; Mercado Pago/Asaas/Evolution/Calendar sem configuração sandbox completa. Gemini bloqueado pelo contrato sem sandbox isolado. Não há probe real aprovado.
 
 ## Recuperação de senha — 2026-09-16, validada localmente
 

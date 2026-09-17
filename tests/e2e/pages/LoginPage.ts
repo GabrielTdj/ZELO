@@ -24,9 +24,10 @@ export class LoginPage {
     // Readiness is the form's observable state, not background network silence.
     // Next development traffic may remain active after the form is usable.
     await this.page.evaluate(() => document.fonts.ready);
-    // Wait for the email input to be visible — React hydration guard (no static timeout)
+    // Visibility alone does not prove hydration: SSR can already be visible.
     await expect(this.emailInput).toBeVisible({ timeout: 15000 });
-    // Ensure the submit button is enabled before any interaction
+    // The application keeps inputs/actions disabled until React is ready.
+    await expect(this.emailInput).toBeEnabled();
     await expect(this.submitButton).toBeEnabled({ timeout: 10000 });
   }
 
