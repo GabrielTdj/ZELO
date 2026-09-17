@@ -859,33 +859,6 @@ const mockSupabase = {
       const emailSlug = email.toLowerCase().replace(/[^a-z0-9]/g, '');
       const userId = `mock-user-${emailSlug}`;
 
-      if (typeof window !== 'undefined') {
-        const storedProfilesKey = 'zelo_mock_db_user_profiles';
-        let profiles: Array<Record<string, unknown>> = [];
-        try {
-          const stored = localStorage.getItem(storedProfilesKey);
-          if (stored) {
-            profiles = JSON.parse(stored);
-          } else {
-            profiles = getStaticDefaultData('user_profiles');
-          }
-        } catch {
-          profiles = getStaticDefaultData('user_profiles');
-        }
-
-        // Check if profile already exists
-        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
-        if (!exists) {
-          profiles.push({
-            id: userId,
-            client_id: null,
-            role: 'user',
-            created_at: new Date().toISOString()
-          });
-          localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
-        }
-      }
-
       const mockUser = {
         id: userId,
         email: email,
@@ -894,10 +867,8 @@ const mockSupabase = {
       return {
         data: {
           user: mockUser,
-          session: {
-            user: mockUser,
-            expires_at: Math.floor(Date.now() / 1000) + 3600,
-          }
+          // Explicit fixture: email confirmation is pending. No profile/session is provisioned.
+          session: null,
         },
         error: null
       };
@@ -919,6 +890,12 @@ const mockSupabase = {
         userId = 'mock-user-123';
         userRole = 'admin';
         client_id = 'mock-client-123';
+        if (typeof window !== 'undefined' && localStorage.getItem('zelo_test_recovery_password_hash')) {
+          const { hashMockRecoveryPassword } = await import('./password-recovery-mock');
+          if (await hashMockRecoveryPassword(password) !== localStorage.getItem('zelo_test_recovery_password_hash')) {
+            return { data: { user: null, session: null }, error: { message: 'Erro de Login: Credenciais inválidas.' } };
+          }
+        }
       } else {
         const emailSlug = email.toLowerCase().replace(/[^a-z0-9]/g, '');
         userId = `mock-user-${emailSlug}`;
@@ -989,66 +966,31 @@ const mockSupabase = {
       return { data: { user: null }, error: null };
     },
     signInWithOAuth: async ({ provider, options }: { provider: 'google' | 'azure' | 'apple' | string; options?: { redirectTo?: string; queryParams?: Record<string, string> } }) => {
-      const providerSlug = (provider || 'google').toLowerCase();
-      const email = `demo.${providerSlug}@zelo.ai`;
-      const userId = `mock-user-${providerSlug}`;
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('zelo_mock_session', 'true');
-        localStorage.setItem('zelo_mock_user', JSON.stringify({ 
-          id: userId, 
-          email, 
-          app_metadata: { provider: providerSlug },
-          user_metadata: { full_name: `Demo ${providerSlug.toUpperCase()} User` } 
-        }));
-
-        const storedProfilesKey = 'zelo_mock_db_user_profiles';
-        let profiles: Array<Record<string, unknown>> = [];
-        try {
-          const stored = localStorage.getItem(storedProfilesKey);
-          if (stored) {
-            profiles = JSON.parse(stored);
-          } else {
-            profiles = getStaticDefaultData('user_profiles');
-          }
-        } catch {
-          profiles = getStaticDefaultData('user_profiles');
-        }
-
-        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
-        if (!exists) {
-          profiles.push({
-            id: userId,
-            client_id: 'mock-client-123',
-            role: 'user',
-            accepted_terms_at: new Date().toISOString(),
-            accepted_terms_version: 'v1.0',
-            accepted_ip: '127.0.0.1',
-            created_at: new Date().toISOString()
-          });
-          localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
-        }
-
-        if (options?.redirectTo) {
-          const redirectUrl = options.redirectTo.startsWith('http')
-            ? new URL(options.redirectTo)
-            : new URL(options.redirectTo, window.location.origin);
-          redirectUrl.searchParams.set('code', `mock-oauth-code-${providerSlug}`);
-          return { data: { provider, url: redirectUrl.toString() }, error: null };
-        }
+      if (typeof window === 'undefined' || !['google', 'azure', 'apple'].includes(provider) || !options?.redirectTo) {
+        return { data: { provider, url: null }, error: { message: 'Fluxo OAuth de teste indisponível.' } };
       }
-
-      return {
-        data: {
-          provider,
-          url: options?.redirectTo || '/dashboard'
-        },
-        error: null
-      };
+      const redirectUrl = new URL(options.redirectTo, window.location.origin);
+      if (redirectUrl.origin !== window.location.origin || redirectUrl.pathname !== '/auth/callback') {
+        return { data: { provider, url: null }, error: { message: 'Retorno OAuth de teste inválido.' } };
+      }
+      const code = `mock-oauth-code-${crypto.randomUUID()}`;
+      sessionStorage.setItem('zelo_mock_oauth_pending', JSON.stringify({ code, provider, issuedAt: Date.now() }));
+      redirectUrl.searchParams.set('code', code);
+      // A test authorization response is not a session. Only the callback can complete it.
+      return { data: { provider, url: redirectUrl.href }, error: null };
     },
     exchangeCodeForSession: async (code: string) => {
-      const codeStr = String(code || '');
-      const providerSlug = codeStr.includes('azure') ? 'azure' : codeStr.includes('apple') ? 'apple' : 'google';
+      const rejected = { data: { user: null, session: null }, error: { message: 'Código OAuth de teste inválido ou expirado.' } };
+      if (typeof window === 'undefined') return rejected;
+      const stored = sessionStorage.getItem('zelo_mock_oauth_pending');
+      sessionStorage.removeItem('zelo_mock_oauth_pending');
+      if (!stored) return rejected;
+      let pending: { code?: unknown; provider?: unknown; issuedAt?: unknown };
+      try { pending = JSON.parse(stored); } catch { return rejected; }
+      if (!pending || pending.code !== code || typeof pending.provider !== 'string' ||
+          !['google', 'azure', 'apple'].includes(pending.provider) || typeof pending.issuedAt !== 'number' ||
+          Date.now() - pending.issuedAt < 0 || Date.now() - pending.issuedAt > 300_000) return rejected;
+      const providerSlug = pending.provider;
       const email = `demo.${providerSlug}@zelo.ai`;
       const userId = `mock-user-${providerSlug}`;
 
@@ -1065,6 +1007,9 @@ const mockSupabase = {
         refresh_token: 'mock-oauth-refresh-token',
         expires_at: Math.floor(Date.now() / 1000) + 3600,
       };
+
+      localStorage.setItem('zelo_mock_session', 'true');
+      localStorage.setItem('zelo_mock_user', JSON.stringify(mockUser));
 
       return {
         data: { user: mockUser, session: mockSession },
@@ -1095,7 +1040,13 @@ const mockSupabase = {
   }
 };
 
-const realSupabase = createClient<Database>(supabaseUrl, supabaseAnonKey);
+const realSupabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    flowType: 'pkce',
+    // The browser callback owns the single code exchange and its failure states.
+    detectSessionInUrl: false,
+  },
+});
 
 // Public client. Mock behavior is available only in an explicitly marked non-production test process.
 export const supabase: any = new Proxy({} as any, {

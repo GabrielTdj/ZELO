@@ -7,7 +7,7 @@ const ALLOWED_MOCK_TABLES = new Set([
   'landing_pages', 'faq_base', 'broadcast_campaigns', 'broadcast_items', 'pix_transactions',
   'failed_webhooks_dlq', 'ad_performance_learnings', 'financial_audits', 'system_incidents',
   'ad_budget_pacing_history',
-  'payment_checkout_intents', 'payment_webhook_events',
+  'payment_checkout_intents', 'payment_webhook_events', 'company_provisioning_requests',
   'memory_review_queue', 'agent_action_effects', 'outbound_delivery_effects', 'inbound_webhook_events', 'privacy_requests',
 ]);
 

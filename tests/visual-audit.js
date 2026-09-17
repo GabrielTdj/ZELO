@@ -9,6 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('@playwright/test');
 const { allowLoopbackPort } = require('../scripts/test-network-guard.cjs');
+const { createIsolatedTestEnvironment } = require('../scripts/test-environment.cjs');
+const { createIsolatedAppCopy } = require('../scripts/isolated-app-copy.cjs');
 
 const VALID_WORDS = new Set([
   'abaixo', 'absolute', 'acabei', 'accent', 'acelere', 'acessar', 'acordo', 'activetab', 'addeventlistener', 'admin',
@@ -119,6 +121,7 @@ const VALID_WORDS = new Set([
 
 let serverProcess = null;
 let serverReady = false;
+let appCopy = null;
 
 // Kill spawned processes cleanly
 function killServer(pid) {
@@ -140,6 +143,10 @@ async function cleanup() {
     console.log(`Stopping Next.js server (PID: ${serverProcess.pid})...`);
     await killServer(serverProcess.pid);
     serverProcess = null;
+  }
+  if (appCopy) {
+    appCopy.dispose();
+    appCopy = null;
   }
 }
 
@@ -193,29 +200,16 @@ async function run() {
     console.log(`Preparing isolated Next.js test server on port ${port}...`);
     // Explicit isolated test runtime. Never inherit provider credentials or
     // select mocks merely because real configuration is absent.
-    process.env.ZELO_TEST_MODE = 'true';
-    process.env.ZELO_NEXT_DIST_DIR = `.next-visual-audit-${process.pid}`;
-    process.env.NEXT_PUBLIC_ZELO_TEST_MODE = 'true';
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://placeholder-supabase-url.supabase.co';
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon-key';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service-role-key';
-    process.env.GEMINI_API_KEY = 'placeholder-gemini-key';
-    process.env.OPENROUTER_API_KEY = '';
-    process.env.MERCADOPAGO_ACCESS_TOKEN = '';
-    process.env.MERCADOPAGO_WEBHOOK_SECRET = 'visual-audit-test-only';
-    process.env.EVOLUTION_API_URL = '';
-    process.env.EVOLUTION_API_KEY = '';
-    process.env.META_ACCESS_TOKEN = '';
-    process.env.INSTAGRAM_ACCESS_TOKEN = '';
-    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = '';
-    process.env.GOOGLE_PRIVATE_KEY = '';
-    process.env.ADMIN_WHATSAPP_NUMBER = '';
-    process.env.NODE_OPTIONS = '--max-old-space-size=4096';
+    const serverEnvironment = createIsolatedTestEnvironment({
+      allowLoopbackPorts: [port],
+      overrides: { ZELO_NEXT_DIST_DIR: `.next-visual-audit-${process.pid}`, PORT: port.toString() },
+    });
+    appCopy = createIsolatedAppCopy(path.join(__dirname, '..'));
 
     const nextBin = require.resolve('next/dist/bin/next');
     serverProcess = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-H', '127.0.0.1', '-p', port.toString()], {
-      cwd: path.join(__dirname, '..'),
-      env: { ...process.env, PORT: port.toString(), NODE_OPTIONS: '--max-old-space-size=4096' },
+      cwd: appCopy.directory,
+      env: serverEnvironment,
       shell: false,
       detached: process.platform !== 'win32',
       windowsHide: true,

@@ -1,8 +1,49 @@
 # Zelo.AI — estado, decisões e nível de prova
 
-> Snapshot principal: 2026-09-13; blocos anteriores são históricos.
+> Snapshot principal: 2026-09-17; blocos anteriores são históricos.
 > Remediação canônica: `docs/handoffs/ZELO_REMEDIATION_HANDOFF.md`
 > Código, harness, prompts e documentos não provam integração, produção, conformidade jurídica ou validação comercial.
+
+## Regressão e CI atual — 2026-09-17
+
+- E2E global de 16/09 terminou reprovado: 132 testes passaram nos primeiros 24 specs; o último (WhatsApp) não produziu testes e o runner encerrou com `EPERM` na limpeza da cópia temporária. Relatório preservado: `artifacts/harness/runs/1789589029253-9428.json`.
+- Corrigido o runner para registrar o resultado do subprocesso antes do cleanup, preservar falhas originais e reprovar cleanup persistente. Remoção da cópia usa retry limitado do filesystem, sem repetir testes. **8 testes locais do runner passaram**, lint estrito e TypeScript passaram.
+- Reexecução focal WhatsApp: **19 passed / 0 failed / 0 skipped / 0 flaky, retry 0**, `artifacts/e2e/1789621996244-23280-a4c54fb2/summary.json`. Evidência composta: 132 anteriores + 19 focais; não reclassifica o agregado histórico. Novo CI do snapshot completo ainda pendente.
+- Banco descartável/CLI aprovados após remover somente uma linha vazia final da migration nova de primeira empresa e atualizar seu hash (`73F99B299ADFA4D4698EBEFC5429BF79257D80403DA4D3AD1927D339F317DBFF`): `artifacts/harness/runs/1789588098365-10980.json`. Nenhuma migration remota aplicada.
+- `.env.sandbox.local` existe; existência não prova credenciais válidas nem integração. Permanecem reconciliação Supabase, sandbox real de provedores/Auth, scheduler/redelivery e versão publicada. Detalhes: `docs/activity_logs/2026-09-17-regression-ci.md`.
+
+## Recuperação de senha — 2026-09-16, validada localmente
+
+- Implementados solicitação/reset por PKCE, sessão isolada do painel e fixture de senha sintética. Contrato e rollback: ADR 0009. Nenhum e-mail ou senha real alterados.
+- **59 testes de unidade/contrato/OAuth/sessão e 28 E2E passaram**, sem failed/skipped/flaky/retry nos testes; TypeScript aprovado. Rodada comportamental `artifacts/harness-commands/1789587082373-40236-5233c023/summary.json`. Seu agregado ficou reprovado no lint por arquivos de teste ignorados; runner corrigido e lint estrito aprovado separadamente em `1789587412567-11796-5718fc4e`, sem reclassificar a rodada anterior. Corrigidos evento SDK, payload de fixture, hidratação e asserção de destino tenant; falhas preservadas no log.
+- Build isolado posterior ao ajuste da aplicação passou (67 páginas). Core terminou **14/15 checks, 392 testes aprovados, status geral failed** durante suspensão por bateria. Auditoria visual posterior passou nas 30 combinações (`artifacts/harness/runs/1789587624591-39876.json`); não reclassificar o agregado histórico. E2E global em execução (`artifacts/e2e/1789587644076-20984-fec1ca55`), CI atual pendente. Evidências e limites em `docs/activity_logs/2026-09-16-password-recovery.md`; gates remotos preservados.
+
+## Exclusão da própria conta — 2026-09-16
+
+- Corrigido o falso sucesso em `DELETE /api/user/delete`: sem alteração antecipada do perfil, escopo próprio confirmado, preflight e verificação Auth/perfil/recibo. Resultados distinguem `deleted`, `simulated`, `failed`, `indeterminate` e `partial`; sem claim de conformidade LGPD. Empresas, assinaturas/provedores e auditoria não são apagados pela ação. ADR 0008 registra contrato, retenção, limites e rollback.
+- Tela `/account` implementada, inclusive para conta sem tenant: confirmação explícita, navegação, foco no resultado e tratamento de falhas sem repetição automática. **24 testes de unidade/contrato/sessão e 6 E2E focais passaram**, 0 failed/skipped/flaky, retry 0; TypeScript e lint focal aprovados. Artefato final: `artifacts/harness-commands/1789538155183-33116-a47217c8/summary.json`. Revisão visual desktop/mobile: `ship`, com badge Next identificado como interferência somente de desenvolvimento, não de produto publicado.
+- PostgreSQL 18.4 descartável passou novamente 16 SQL/10 superfícies, com negativos adicionais: cascata perfil/recibo, preservação da empresa/outro ator, repetição sem efeito e ator excluído sem acesso via RLS. Não equivale a exclusão no Supabase Auth gerenciado.
+- Permanecem: recuperação de senha, regressão global/build/CI do diff atual, reconciliação remota, provedores/OAuth/scheduler/redelivery e fluxo publicado. Exclusão real exclusivamente sandbox, retenção operacional e revisão de resultados parciais ainda exigem validação; a entrega não inclui recibo persistente de exclusão nem eliminação global de dados empresariais. Nenhum efeito externo nesta rodada. Detalhes: `docs/activity_logs/2026-09-16-own-account-deletion.md`.
+
+## Primeira empresa e validação pendente — 2026-09-15 (histórico)
+
+- Implementados API/RPC e formulário para primeira empresa do administrador sem vínculo, com aceite transacional e idempotência; nenhum plano/canal é ativado. Migration somente local, histórico remoto continua `unknown`. ADR 0007 e `docs/activity_logs/2026-09-15-first-company.md` delimitam contrato, rollback e evidência.
+- PostgreSQL descartável e CLI passaram, incluindo RLS A/B, rollback, concorrência e equivalência do novo RPC; 25 testes de API/sessão passaram. Clique nativo revelou ciclo de estado no Copilot, corrigido. Rodada focal final: **10/10 E2E**, sem retry/failed/skipped/flaky, e TypeScript aprovado em `artifacts/harness-commands/1789513793751-31544-2ad3e4ff/summary.json`. Fluxo cadastro → configuração → painel validado com mock explícito, desktop/mobile. Não equivale ao E2E global ou site publicado.
+- Build de 15/09 às 17:05 UTC passou **antes** deste incremento. Os 133 testes do agregado anterior terminaram verdes após timeout do controlador; não equivalem a execução supervisionada aprovada. CI remoto ainda corresponde aos commits antigos abaixo.
+- Inspeção atual contradiz conclusão global de exclusão de conta: `DELETE /api/user/delete` pode responder sucesso após falha. Correção/negativos ainda necessários, além de reset de senha, OAuth/provedores, scheduler/redelivery e reconciliação remota.
+
+## Continuação autorizada dos itens 1–4 — 2026-09-14 (histórico)
+
+- Incremento local posterior aos dois CI: OAuth/cadastro corrigidos conforme ADR 0006, com PKCE browser, usuário/perfil verificados, allowlist de provedores e remoção de provisioning/consentimento fictício. Passaram 45 testes focais e 20 E2E de auth, sem retry; desktop/mobile e recuperação por teclado inspecionados. E2E/auditor visual agora usam cópia temporária sem `.env*`/gerados do checkout. Evidência e resultado agregado final em `docs/activity_logs/2026-09-14-oauth-local.md`. Novo diff ainda não está nos CI remotos citados abaixo.
+- Regressão do incremento: core **15/15 e 332 testes** passou antes dos últimos ajustes; E2E completo posterior **132 passed / 1 failed**, reprovado. Detalhe perdido por truncamento/reuso de artefatos; harness corrigido com logs integrais redigidos e artefatos exclusivos por spec, negativos passaram. Nova execução completa em andamento; build final pendente. Auth final passou novamente **20/20**, com cadastro desktop/mobile inspecionado. Não promover o CI anterior a prova do novo diff.
+- Meta: portfólio **Zelo AI**, app **Zelo AI Sandbox** (`938820199291383`, **não publicado**) e telefone de teste criados após os aceites específicos. Token temporário gerado após confirmação, sem expor seu valor. Arquivo `.env.sandbox.local` preparado com IDs de teste e token vazio; aguarda preenchimento direto, não via chat, e probe GET. Não houve mensagem, número real, publicação, verificação empresarial ou migração do envio Evolution para Cloud API. A existência dos recursos não prova integração sandbox.
+
+- CI Linux/Node v24.20.0 aprovado no run [34785645259](https://github.com/GabrielTdj/ZELO/actions/runs/34785645259): core 15/15 checks, 300 passed; E2E 123 passed; ambos com 0 failed/skipped/flaky; build isolado e upload concluídos. Os JSON foram inspecionados no artefato baixado, com digest conferido. Prova de testes isolados em GitHub, não integração externa.
+- Branch `codex/ci-sandbox-validation-20260913`, sem autodeploy, preserva main/índice/checkout. O follow-up `8d521cb` atualiza actions para Node 24 e reprova ausência de artefatos; run [34809963936](https://github.com/GabrielTdj/ZELO/actions/runs/34809963936) **Success**, 14m17s, sem anotação de depreciação. Artefato conferido: core 15/15 e 300 testes, E2E 123, ambos com 0 failed/skipped/flaky; build 62/62 e upload aprovados. Nenhum merge ou deploy desta rodada; documentação final ainda local.
+- Supabase read-only: 22 tabelas com RLS, ledger vazio, amostra DLQ tenant-scoped. A observação não reconcilia individualmente as migrations: manifesto continua `unknown`, gate bloqueado, sem SQL remoto.
+- Login por senha real funcionou, mas admin sem tenant encontra ciclo no CTA de onboarding e CRUD administrativo indisponível. Google/Azure/Apple estão desabilitados; Site URL localhost e redirects vazios. Nenhuma configuração alterada. OAuth tem agora prova local, não publicada; provisioning administrativo/primeira empresa e consentimento persistido continuam pendentes.
+- A primeira tentativa Meta foi rejeitada por conta nova; o resultado posterior está no incremento acima. Mercado Pago/Asaas aguardam login. Nenhum provider sandbox foi validado e nenhum token ou mensagem foi usado. Quatro crons configurados observados na Vercel; reminders ausente e nenhuma execução disparada.
+- Evidência e riscos: `docs/handoffs/2026-09-13-account-readonly-validation.md`. Leitura de produção não equivale a validação comportamental completa; as mudanças de hosting/schema de 10/09 e Auth/API/RLS de 12/09 continuam delimitadas aos registros históricos.
 
 ## Fechamento local de CI e build — 2026-09-13
 
@@ -88,11 +129,11 @@
 
 A promoção entre níveis é manual e exige evidência registrada.
 
-## Veredito atual — atualizado em 2026-09-13
+## Veredito atual — atualizado em 2026-09-14
 
 - Readiness: hosting/schema e os contratos Auth/API/RLS descritos no Envio 5 têm evidência de produção delimitada; integrações de providers, OAuth completo, schedules e operação comercial permanecem pendentes.
 - Estágio comercial: `C0`. Não há evidência auditável de problema recente com workaround observado (C2), piloto/pagamento/acesso (C3) ou PMF.
-- Nesta revalidação local, nenhum segredo foi aberto ou impresso. O preflight padrão é offline e `.env.sandbox.local` está ausente; por isso nenhum probe de provedor foi executado. O build final também usa uma cópia sem arquivos `.env*`.
+- Nenhum segredo foi aberto ou impresso. O preflight padrão é offline e `.env.sandbox.local` está ausente; nenhum probe autenticado de provedor foi executado. A continuação externa se limitou à observação autenticada, CI isolado e tentativa aprovada de portfólio Meta rejeitada. O build usa cópia sem arquivos `.env*`.
 - Riscos principais remanescentes: credenciais/ativos e flags de provedores incompletos, OAuth/callback operacional, execução dos schedules não comprovada, política jurídica/comercial pendente e texto público técnico a revisar.
 - Envio 2 — cache de renderização privada: correção local verificada por handler com fixture; prova E2E com Auth/API locais sem mock permanece pendente e obrigatória no Envio 32. Cache efetivo no hosting também depende de ambiente aprovado.
 
@@ -111,7 +152,7 @@ A promoção entre níveis é manual e exige evidência registrada.
 | FAQ/tone learning | `unidade` + `integração-local`; RLS de quarentena em PostgreSQL descartável | Retenção e revisão operacional/jurídica pendentes. |
 | LGPD | `unidade` + `integração-local` parcial; constraints reproduzidas em PostgreSQL descartável | Fluxo completo com falha parcial/retry, política de retenção e revisão jurídica pendentes. |
 | DLQ/observabilidade | `unidade`; análise read-only | SLO, alertas, scheduler e runbook em staging pendentes. |
-| Harness/CI | perfis explícitos + relatório imutável; CI localmente reproduzido em core/E2E/build isolado; preflight offline, PostgreSQL descartável, contratos-fixture e negativos do gate sandbox | Workflow GitHub não executado; checks estáticos continuam inventário; provider sandbox, Supabase API e demais ambientes externos não fazem parte desta evidência. |
+| Harness/CI | perfis explícitos + relatório imutável; duas execuções core/E2E/build isolado aprovadas no GitHub/Linux/Node 24; artefatos conferidos | Branch testada não mesclada; checks estáticos continuam inventário; provider sandbox, Supabase API e demais ambientes externos não fazem parte desta evidência. |
 
 ## Remediação por risco
 
@@ -125,7 +166,7 @@ A promoção entre níveis é manual e exige evidência registrada.
 | F06 RLS global | P0 | SQL legados e baseline candidato equivalentes; ledger Supabase CLI local verificado | Supabase Auth/API e staging |
 | F07 memória/ações de IA | P0 | schema/policy/quarentena + migration/RLS/concorrência local | provedor sandbox |
 | F08 simulação como entrega | P1 | estados tipados, gates e probe sandbox restrito a leitura | confirmação em provider sandbox |
-| F09 harness falso positivo | P1 | perfis, rejeição de resumo ausente/skip/flaky, relatório imutável concorrência-safe, E2E por spec isolado e build sem `.env*` | executar o workflow no runner GitHub e ampliar somente com gates externos autorizados |
+| F09 harness falso positivo | P1 | perfis, rejeição de resumo ausente/skip/flaky, relatório imutável concorrência-safe, E2E por spec isolado e build sem `.env*`; duas execuções de CI remoto aprovadas | ampliar somente com gates externos autorizados; CI não prova fluxo operacional nem provider |
 | F10 schema/migrations | P1 | falha legada real reproduzida; baseline candidato único aplicado e reexecutado pelo ledger CLI com catálogo equivalente | proprietário reconcilia histórico/backup e decide promoção do baseline antes de staging |
 | F11 LGPD best-effort | P1 | ledger parcial + constraints locais | fluxo DB completo de falha/retry + jurídico/retenção |
 | F12 fontes divergentes | P1 | ADRs/status/handoff alinhados localmente | decisões comerciais externas |

@@ -14,6 +14,10 @@ Após autorização posterior do proprietário, o Supabase CLI `2.117.0` foi ins
 
 Na inspeção read-only posterior do único projeto disponível no painel, chamado `Zelo`, a tela Database Migrations exibiu `Run your first migration`, confirmando ledger vazio. Porém, o Table Editor listou 13 tabelas no schema `public`; portanto, o banco não está vazio e a procedência do schema continua sem reconciliação. A inspeção mínima de dados encontrou 10 usuários estimados no Auth e um perfil administrativo, embora `clients`, `pix_transactions`, `chat_sessions`, `calendar_events`, `broadcast_campaigns` e `faq_base` estejam vazias; Storage não possui bucket. Nenhum identificador ou valor sensível foi registrado. O plano Free/NANO não oferece backups agendados. Essa combinação classifica o projeto como existente e preservável, não como staging descartável, impede tratar `confirmed-none-applied` como banco novo e impede promover o baseline diretamente.
 
+### Observação posterior — 2026-09-13/14
+
+As 13 tabelas acima pertencem ao snapshot de 08/09. A navegação read-only atual lista 22 tabelas públicas com RLS habilitado; nomes e contagens de colunas coincidem com o catálogo histórico de 10/09, e o ledger continua vazio. O delta aplicado em 10/09 tem registro histórico próprio; não é evidência de aplicação individual dos 15 SQL legados. Não houve novo SQL remoto, catálogo completo ou repair nesta observação. O manifesto registra a observação separadamente e mantém `applicationState: unknown`; o negativo do gate continua retornando 2. A decisão de preservação não muda. Evidência: [continuação dos itens 1–4](../handoffs/2026-09-13-account-readonly-validation.md).
+
 ## Decisão
 
 1. `supabase/migrations/` é preservado como cadeia legada de origem desconhecida; não pode ser chamado de pipeline Supabase canônico até a transição abaixo ser aprovada e comprovada.

@@ -50,9 +50,9 @@ function OnboardingContent() {
   // Etapa 2: Campos 4 e 5 (Top 3 FAQs + Objetivo de Conversão)
   const [objetivoConversao, setObjetivoConversao] = useState('Agendamento de Consulta de Avaliação');
   const [faqs, setFaqs] = useState<FaqItem[]>([
-    { id: '1', question: 'Como faço para agendar uma consulta?', answer: 'Você pode agendar diretamente aqui no WhatsApp ou escolhendo o melhor dia em nossa agenda digital!' },
-    { id: '2', question: 'Quais as formas de pagamento aceitas?', answer: 'Aceitamos PIX, cartões de crédito/débito e parcelamento.' },
-    { id: '3', question: 'Onde fica localizado o atendimento?', answer: 'Atendemos presencialmente na nossa matriz e também oferecemos avaliação online.' }
+    { id: '1', question: '', answer: '' },
+    { id: '2', question: '', answer: '' },
+    { id: '3', question: '', answer: '' }
   ]);
 
   // Etapa 3: WhatsApp QR Code (Evolution API)
@@ -225,7 +225,7 @@ function OnboardingContent() {
       });
 
       const result = await response.json();
-      if (!response.ok) {
+      if (!response.ok || result.status !== 'configuration_saved') {
         throw new Error(result.error || 'Erro ao concluir onboarding.');
       }
 
@@ -407,10 +407,9 @@ function OnboardingContent() {
           <div className="flex justify-end pt-4 border-t border-zinc-200 dark:border-white/10">
             <button
               data-testid="onboarding-step1-next-btn"
+              disabled={!companyName.trim()}
               onClick={() => {
-                if (!companyName.trim()) {
-                  setCompanyName('Minha Empresa');
-                }
+                if (!companyName.trim()) return;
                 setStep(2);
               }}
               className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 cursor-pointer"
@@ -488,7 +487,7 @@ function OnboardingContent() {
                 Campo 4: Top 3 Perguntas Frequentes (Base de Conhecimento FAQ) *
               </label>
               <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-bold">
-                Salvo na sua base de conhecimento
+                Enviado para revisão antes de uso
               </span>
             </div>
 
@@ -580,7 +579,7 @@ function OnboardingContent() {
             )}
 
             <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono pt-2">
-              Modo nativo $0 overhead sem n8n. Você pode pular esta etapa e conectar a qualquer momento em Configurações.
+              Você pode pular esta etapa. A conexão depende de plano, configuração e confirmação do provedor.
             </p>
           </div>
 
@@ -750,16 +749,16 @@ function OnboardingContent() {
                   className="btn-primary px-8 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 cursor-pointer"
                 >
                   {saving ? <RotateCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  {saving ? 'Ativando Bot...' : 'Finalizar Onboarding 🚀'}
+                  {saving ? 'Salvando configuração...' : 'Salvar configuração'}
                 </button>
               </div>
             </>
           ) : (
             <div data-testid="onboarding-success-card" className="text-center py-8 space-y-4">
               <CheckCircle2 className="w-16 h-16 text-emerald-600 dark:text-emerald-400 mx-auto animate-bounce" />
-              <h2 className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">Ativação Concluída!</h2>
+              <h2 className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">Configuração salva</h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-sm mx-auto">
-                A IA do Zelo foi treinada e configurada com sucesso para a <strong>{companyName}</strong>. Sua base de conhecimento e tom de voz já estão operacionais.
+                Os dados de <strong>{companyName}</strong> foram salvos. Perguntas enviadas ficam sujeitas à revisão antes de uso pela IA. Nenhum canal, plano ou envio foi ativado por esta etapa.
               </p>
               <button
                 data-testid="onboarding-dashboard-btn"

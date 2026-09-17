@@ -13,7 +13,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export type ClientTier = 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
+export type ClientTier = 'pending' | 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
 export type InstagramPostStatus = 'draft' | 'manual_review' | 'approved' | 'scheduled' | 'posted';
 export type InstagramPostType = 'carousel' | 'video_script';
 export type CalendarEventStatus = 'pending_provider' | 'simulated' | 'scheduled' | 'cancelled' | 'no_show';
@@ -294,6 +294,20 @@ export interface Database {
         Insert: Omit<UserProfile, 'created_at'> & { created_at?: string };
         Update: Partial<Omit<UserProfile, 'id'>>;
       };
+      company_provisioning_requests: {
+        Row: {
+          request_id: string; actor_id: string; client_id: string;
+          company_name: string; company_slug: string; terms_version: string;
+          privacy_version: string; accepted_at: string;
+        };
+        Insert: {
+          request_id: string; actor_id: string; client_id: string;
+          company_name: string; company_slug: string; terms_version: string;
+          privacy_version: string; accepted_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
       ad_budget_pacing_history: {
         Row: AdBudgetPacingHistory;
         Insert: Omit<AdBudgetPacingHistory, 'id' | 'created_at'> & { id?: string; created_at?: string };
@@ -384,7 +398,17 @@ export interface Database {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      provision_first_company: {
+        Args: {
+          p_request_id: string;
+          p_name: string;
+          p_slug: string;
+          p_accept_terms: boolean;
+          p_terms_version: string;
+          p_privacy_version: string;
+        };
+        Returns: { client_id: string; replayed: boolean }[];
+      };
     };
     Enums: {
       [_ in never]: never;

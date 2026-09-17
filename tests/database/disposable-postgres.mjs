@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
 import networkGuard from '../../scripts/test-network-guard.cjs';
 import { inspectMigrationInventory } from '../../scripts/migration-inventory.mjs';
+import { testCompanyProvisioning } from './company-provisioning.mjs';
 
 const TEST_PREFIX = 'zelo-disposable-pg-';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -100,6 +101,11 @@ async function replaySchemaSnapshot(postgres) {
 
 export async function readApplicationCatalog(client) {
   const queries = {
+    provisioningFunction: `
+      SELECT pg_get_functiondef(p.oid) AS definition, p.proconfig, p.proacl::text AS privileges
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname = 'provision_first_company'
+    `,
     tablesAndRls: `
       SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
       FROM pg_class c
@@ -538,6 +544,7 @@ async function main() {
   try {
     await postgres.initialise();
     await postgres.start();
+    console.log('[db-disposable] Started owned PostgreSQL; checking migrations and security.');
     admin = postgres.getPgClient();
     await admin.connect();
     const endpoint = await admin.query(`SELECT inet_server_addr()::text AS address, current_setting('server_version') AS version`);
@@ -549,6 +556,8 @@ async function main() {
     await testRlsMatrix(postgres);
     await testConcurrency(postgres);
     await testConstraints(admin);
+    console.log('[db-disposable] Legacy checks passed; testing first-company transaction.');
+    await testCompanyProvisioning(postgres, admin);
     await testCatalogHardening(admin);
     const legacyCatalog = await readApplicationCatalog(admin);
     const snapshotCatalog = await replaySchemaSnapshot(postgres);
@@ -559,11 +568,11 @@ async function main() {
     );
 
     console.log(`[db-disposable] PASS: PostgreSQL ${endpoint.rows[0].version} on loopback only.`);
-    console.log(`[db-disposable] PASS: ${migrationInventory.files.length} preserved legacy SQL files replayed lexically from an empty application schema.`);
+    console.log(`[db-disposable] PASS: ${migrationInventory.files.length} SQL files (preserved legacy plus additive candidates) replayed lexically from an empty application schema.`);
     console.log('[db-disposable] PASS: anonymous, A->A, A->B, browser-admin, service-role and global-row RLS matrix.');
     console.log('[db-disposable] PASS: real lock contention and unique-ledger rejection for payment and agent actions.');
     console.log('[db-disposable] PASS: RLS/catalog/column-grant hardening and schema snapshot inventory.');
-    console.log('[db-disposable] PASS: schema.sql independently replayed and matched the legacy catalog across 8 semantic surfaces.');
+    console.log(`[db-disposable] PASS: schema.sql independently replayed and matched the catalog across ${Object.keys(legacyCatalog).length} semantic surfaces, including the provisioning RPC definition/privileges.`);
     console.log(`[db-disposable] LIMITATION: this runner has no migration ledger; ${migrationInventory.nonNumericNames.length} filenames are nonnumeric and version ${migrationInventory.duplicateVersions[0]?.version ?? '<none>'} is duplicated.`);
     console.log('[db-disposable] Evidence: integration-local/security-local on disposable native PostgreSQL; not a Supabase CLI pipeline, Supabase Auth/API, staging or production.');
   } finally {

@@ -48,6 +48,7 @@ const SAFE_PROCESS_OVERRIDE_KEYS = Object.freeze([
   'ZELO_HARNESS_REPORT_PATH',
   'ZELO_NEXT_DIST_DIR',
   'ZELO_PLAYWRIGHT_NO_WEB_SERVER',
+  'ZELO_PLAYWRIGHT_APP_DIR',
 ]);
 
 // These are emitted by Next's dev CLI for its own forked server. They never enter
@@ -65,6 +66,7 @@ const SYNTHETIC_TEST_ENV = Object.freeze({
   NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD: '1',
   NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder-supabase-url.supabase.co',
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key',
+  NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS: 'google,azure,apple',
   NEXT_FONT_GOOGLE_MOCKED_RESPONSES: path.join(REPOSITORY_ROOT, 'tests', 'fixtures', 'next-font-google-responses.cjs'),
   SUPABASE_SERVICE_ROLE_KEY: 'placeholder-service-role-key',
   CRON_SECRET: 'synthetic-cron-secret',
@@ -158,6 +160,7 @@ function createIsolatedBuildEnvironment(options = {}) {
   result.NODE_ENV = 'production';
   result.ZELO_TEST_MODE = 'false';
   result.NEXT_PUBLIC_ZELO_TEST_MODE = 'false';
+  result.NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS = '';
   result[ISOLATED_BUILD_MARKER] = '1';
   result.NEXT_TELEMETRY_DISABLED = '1';
   return result;

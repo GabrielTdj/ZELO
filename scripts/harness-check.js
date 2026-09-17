@@ -42,6 +42,8 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { auditEvolutionaryLearn } = require('./evolutionary-learn');
+const { redactOutput, createEvidenceRun, writeOutputArtifact } = require('./evidence-output.cjs');
+const { runOwnedNode } = require('./owned-node-process.cjs');
 
 const REPOSITORY_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_REPORT_PATH = path.join(REPOSITORY_ROOT, 'artifacts', 'harness', 'latest.json');
@@ -74,6 +76,7 @@ const skipE2ESanity = args.includes('--skip-e2e-sanity');
 const isAutoFix = args.includes('--fix');
 
 let activeCheck = null;
+let commandEvidenceRun = null;
 const evidenceChecks = [];
 
 const CHECK_METADATA = Object.freeze({
@@ -108,14 +111,6 @@ function logError(msg) {
   console.log(`  ${COLORS.red}✖ ${msg}${COLORS.reset}`);
 }
 
-function redactOutput(value) {
-  return String(value || '')
-    .replace(/(authorization\s*:\s*bearer\s+)[^\s]+/gi, '$1[REDACTED]')
-    .replace(/((?:password|secret|token|api[_-]?key|private[_-]?key|access[_-]?token)\s*[=:]\s*)[^\s,;}]+/gi, '$1[REDACTED]')
-    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, '$1[REDACTED]@')
-    .slice(-8000);
-}
-
 function extractTestCounts(output) {
   const text = String(output || '');
   const hasPlaywrightSummary = /\b\d+\s+passed\b/i.test(text);
@@ -144,19 +139,33 @@ function isCleanPlaywrightResult(result) {
     && result.counts.flaky === 0;
 }
 
+function extractFullE2ECounts(output) {
+  const marker = '[full-e2e] Aggregate result';
+  const index = String(output).lastIndexOf(marker);
+  return extractTestCounts(index < 0 ? '' : String(output).slice(index));
+}
+
 function recordCommandResult(result) {
   if (!activeCheck) return;
+  commandEvidenceRun ??= createEvidenceRun('harness-commands');
+  const outputArtifact = writeOutputArtifact(commandEvidenceRun.directory,
+    `${activeCheck.id}-${activeCheck.commands.length + 1}.log`, result.output);
+  const redacted = redactOutput(result.output);
   activeCheck.commands.push({
     command: result.command,
     status: result.status,
     durationMs: result.durationMs,
     counts: result.counts,
-    output: redactOutput(result.output),
+    output: redacted.slice(-8000),
+    outputTruncated: redacted.length > 8000,
+    outputArtifact,
+    lifecycle: result.lifecycle ?? null,
   });
 }
 
 function runCommand(command, options = {}) {
   const started = Date.now();
+  let result;
   try {
     const output = execSync(command, {
       encoding: 'utf8',
@@ -165,7 +174,7 @@ function runCommand(command, options = {}) {
       timeout: options.timeout ?? 300_000,
       ...options,
     });
-    const result = {
+    result = {
       success: true,
       status: 'passed',
       command,
@@ -173,14 +182,12 @@ function runCommand(command, options = {}) {
       durationMs: Date.now() - started,
       counts: extractTestCounts(output),
     };
-    recordCommandResult(result);
-    return result;
   } catch (err) {
     const output = [err.stdout, err.stderr, err.message]
       .filter((value) => value !== undefined && value !== null && String(value).length > 0)
       .map((value) => String(value))
       .join('\n');
-    const result = {
+    result = {
       success: false,
       status: 'failed',
       command,
@@ -188,12 +195,13 @@ function runCommand(command, options = {}) {
       durationMs: Date.now() - started,
       counts: extractTestCounts(output),
     };
-    recordCommandResult(result);
-    return result;
   }
+  // A persistence failure is a harness failure, not a retry of the command.
+  recordCommandResult(result);
+  return result;
 }
 
-function executeCheck(id, fn) {
+async function executeCheck(id, fn) {
   const metadata = CHECK_METADATA[id];
   if (!metadata) throw new Error(`Unknown harness check metadata: ${id}`);
 
@@ -213,7 +221,7 @@ function executeCheck(id, fn) {
   activeCheck = check;
   let passed = false;
   try {
-    passed = fn() === true;
+    passed = await fn() === true;
   } catch (error) {
     check.error = redactOutput(error instanceof Error ? error.stack || error.message : error);
     logError(`Unhandled harness check error (${id}).`);
@@ -750,17 +758,19 @@ function checkPlaywrightSanity(stepNum, totalSteps) {
 // Full local E2E profile. Deliberately separate from the default core profile
 // so a green core run cannot be mistaken for full product-flow coverage.
 // -------------------------------------------------------------
-function checkFullE2E(stepNum, totalSteps) {
+async function checkFullE2E(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Full Local Playwright E2E Suite');
-  // Invoke Playwright directly so a package-manager wrapper cannot orphan the
-  // Next webServer child on Windows after the suite exits.
-  const res = runCommand(
-    'node scripts/run-e2e-full.cjs',
-    // The full profile intentionally gives every E2E spec its own isolated
-    // Next runtime. On the required sequential Windows runner this takes about
-    // 22 minutes, so the generic five-minute command limit is not applicable.
-    { timeout: 2_400_000 },
-  );
+  const started = Date.now();
+  const owned = await runOwnedNode(path.join(__dirname, 'run-e2e-full.cjs'), [], {
+    cwd: REPOSITORY_ROOT, timeoutMs: 2_400_000,
+  });
+  const res = {
+    success: owned.success, status: owned.success ? 'passed' : 'failed',
+    command: 'node scripts/run-e2e-full.cjs', output: owned.output,
+    durationMs: Date.now() - started, counts: extractFullE2ECounts(owned.output),
+    lifecycle: { code: owned.code, signal: owned.signal, reason: owned.reason, termination: owned.termination },
+  };
+  recordCommandResult(res);
   if (isCleanPlaywrightResult(res)) {
     const counts = res.counts;
     const summary = counts.passed === null ? 'test counts unavailable in reporter output' : `${counts.passed} passed`;
@@ -792,14 +802,15 @@ function checkVisualAudit(stepNum, totalSteps) {
 // -------------------------------------------------------------
 // Main Harness Runner
 // -------------------------------------------------------------
-function runHarness() {
+async function runHarness() {
   const startedAt = new Date().toISOString();
   console.log(`\n=================================================`);
   console.log(`${COLORS.bright}${COLORS.green}  Zelo.AI - Local Evidence Harness  ${COLORS.reset}`);
   console.log(`=================================================`);
 
-  let results = [];
-  const addCheck = (id, fn) => results.push(executeCheck(id, fn));
+  const results = [];
+  const selectedChecks = [];
+  const addCheck = (id, fn) => selectedChecks.push({ id, fn });
   
   if (isGovernanceOnly) {
     addCheck('governance', () => auditEvolutionaryLearn(1, 1));
@@ -858,6 +869,7 @@ function runHarness() {
     addCheck('visual', () => checkVisualAudit(step++, totalSteps));
   }
 
+  for (const check of selectedChecks) results.push(await executeCheck(check.id, check.fn));
   const allPassed = results.every(res => res === true);
   const finishedAt = new Date().toISOString();
   const reportWritten = writeEvidenceReport({
@@ -884,5 +896,6 @@ if (require.main === module) {
 
 module.exports = {
   extractTestCounts,
+  extractFullE2ECounts,
   isCleanPlaywrightResult,
 };

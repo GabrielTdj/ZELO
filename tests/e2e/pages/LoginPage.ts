@@ -20,9 +20,9 @@ export class LoginPage {
   }
 
   async goto() {
-    await this.page.goto('/login', { waitUntil: 'load' });
-    await this.page.waitForLoadState('networkidle');
-    // Wait for fonts to be fully loaded (AGENTS.md §5 — Font Readiness)
+    await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
+    // Readiness is the form's observable state, not background network silence.
+    // Next development traffic may remain active after the form is usable.
     await this.page.evaluate(() => document.fonts.ready);
     // Wait for the email input to be visible — React hydration guard (no static timeout)
     await expect(this.emailInput).toBeVisible({ timeout: 15000 });

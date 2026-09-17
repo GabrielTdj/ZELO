@@ -2,70 +2,53 @@
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 
-const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { runOwnedNode } = require('./owned-node-process.cjs');
+const { createEvidenceRun, writeOutputArtifact, redactOutput } = require('./evidence-output.cjs');
+const { createIsolatedAppCopy } = require('./isolated-app-copy.cjs');
 const {
   NETWORK_GUARD_PATH,
   REPOSITORY_ROOT,
   createIsolatedBuildEnvironment,
 } = require('./test-environment.cjs');
 
+async function main() {
 const nextCli = path.join(REPOSITORY_ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
-const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'zelo-isolated-build-'));
-const resolvedTemp = path.resolve(os.tmpdir());
-if (
-  !path.basename(temporaryRoot).startsWith('zelo-isolated-build-')
-  || !temporaryRoot.startsWith(`${resolvedTemp}${path.sep}`)
-) {
-  console.error('[isolated-build] Refusing a temporary directory outside the operating-system temp boundary.');
-  process.exit(1);
-}
-const nodeModulesLink = path.join(temporaryRoot, 'node_modules');
-const excludedRoots = new Set([
-  '.git',
-  '.vercel',
-  'artifacts',
-  'node_modules',
-  'playwright-report',
-  'screenshots',
-  'test-results',
-]);
-const shouldCopy = (source) => {
-  const relative = path.relative(REPOSITORY_ROOT, source);
-  if (!relative) return true;
-  const segments = relative.split(path.sep);
-  if (excludedRoots.has(segments[0]) || segments[0].startsWith('.next')) return false;
-  return !segments.some((segment) => segment.startsWith('.env'));
-};
+// The same tested allowlist as E2E: do not copy docs/backups/scratch or merely
+// rely on filtering .env files from an otherwise unrestricted checkout clone.
+const appCopy = createIsolatedAppCopy(REPOSITORY_ROOT);
+const temporaryRoot = appCopy.directory;
 const environment = createIsolatedBuildEnvironment();
 let status = 1;
+const evidence = createEvidenceRun('build');
 
 try {
-  fs.cpSync(REPOSITORY_ROOT, temporaryRoot, { recursive: true, filter: shouldCopy });
-  fs.symlinkSync(path.join(REPOSITORY_ROOT, 'node_modules'), nodeModulesLink, process.platform === 'win32' ? 'junction' : 'dir');
-  const result = spawnSync(
-    process.execPath,
-    ['--require', NETWORK_GUARD_PATH, nextCli, 'build', temporaryRoot, '--webpack'],
+  const result = await runOwnedNode(
+    '--require',
+    [NETWORK_GUARD_PATH, nextCli, 'build', temporaryRoot, '--webpack'],
     {
       cwd: temporaryRoot,
       env: environment,
-      stdio: 'inherit',
-      shell: false,
-      windowsHide: true,
+      timeoutMs: 600000,
     },
   );
-  if (result.error) {
-    console.error(`[isolated-build] ${result.error.message}`);
-  }
-  status = result.status ?? 1;
+  const outputArtifact = writeOutputArtifact(evidence.directory, 'build.log', result.output);
+  console.log(redactOutput(result.output));
+  status = result.success ? 0 : 1;
+  writeOutputArtifact(evidence.directory, 'summary.json', JSON.stringify({
+    status: result.success ? 'passed' : 'failed', evidenceLevel: 'build-local',
+    node: process.version, platform: process.platform, finishedAt: new Date().toISOString(),
+    code: result.code, reason: result.reason, termination: result.termination, outputArtifact,
+    externalNetwork: 'blocked', mocks: 'disabled', envFiles: 'excluded',
+  }, null, 2));
 } finally {
-  if (fs.existsSync(nodeModulesLink)) fs.unlinkSync(nodeModulesLink);
-  fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  appCopy.dispose();
 }
 
 if (status === 0) {
   console.log('[isolated-build] PASS: production-mode build completed from an env-free temporary copy with external network blocked.');
 }
 process.exit(status);
+}
+
+main().catch((error) => { console.error(redactOutput(error.message)); process.exitCode = 1; });

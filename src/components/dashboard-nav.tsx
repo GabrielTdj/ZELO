@@ -118,6 +118,12 @@ export function DashboardNav({
         ]
       : []),
     {
+      href: '/account',
+      icon: Users,
+      label: 'Minha conta',
+      match: '/account',
+    },
+    {
       href: `/dashboard/settings?clientId=${activeClient.id}`,
       icon: Settings,
       label: dict.dashboard.settings || 'Configurações',

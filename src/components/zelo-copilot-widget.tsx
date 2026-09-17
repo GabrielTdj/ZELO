@@ -14,9 +14,10 @@ export interface CopilotMessage {
 
 export interface ZeloCopilotWidgetProps {
   currentLocale?: SupportedLocale;
+  embedded?: boolean;
 }
 
-export function ZeloCopilotWidget({ currentLocale }: ZeloCopilotWidgetProps) {
+export function ZeloCopilotWidget({ currentLocale, embedded = false }: ZeloCopilotWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,16 +51,13 @@ export function ZeloCopilotWidget({ currentLocale }: ZeloCopilotWidgetProps) {
 
   // Update initial welcome message if locale changes and user hasn't sent messages
   useEffect(() => {
-    if (messages.length === 1 && messages[0].id === 'welcome-1') {
+    if (messages.length === 1 && messages[0].id === 'welcome-1' && messages[0].text !== dict.copilot.welcome) {
       Promise.resolve().then(() => {
-        setMessages([
-          {
-            id: 'welcome-1',
-            role: 'model',
-            text: dict.copilot.welcome,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]);
+        // Preserve reference when unchanged and recheck in case a user message
+        // arrived before this microtask. Never feed an identical array into the effect.
+        setMessages(current => current.length === 1 && current[0].id === 'welcome-1' && current[0].text !== dict.copilot.welcome
+          ? [{ ...current[0], text: dict.copilot.welcome }]
+          : current);
       });
     }
   }, [dict.copilot.welcome, messages]);
@@ -140,10 +138,10 @@ export function ZeloCopilotWidget({ currentLocale }: ZeloCopilotWidgetProps) {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className={embedded ? 'mx-6 mb-6 flex flex-col items-end' : 'fixed bottom-6 right-6 z-50 flex flex-col items-end'}>
       {/* Chat Window Drawer */}
       {isOpen && (
-        <div className="mb-4 w-80 sm:w-96 h-[480px] rounded-2xl bg-zinc-900/95 border border-white/10 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="mb-4 w-80 sm:w-96 max-w-full h-[480px] rounded-2xl bg-zinc-900/95 border border-white/10 shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Header */}
           <div className="px-4 py-3 bg-zinc-950/80 border-b border-white/10 flex items-center justify-between">
             <div className="flex items-center gap-2.5">

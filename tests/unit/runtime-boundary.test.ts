@@ -72,6 +72,7 @@ test.describe('runtime and tenant boundaries', () => {
     expect(childEnvironment.ZELO_TEST_NETWORK_ALLOWLIST).toBe('127.0.0.1:3015');
     expect(childEnvironment.REAL_DB).toBe('false');
     expect(childEnvironment.REAL_PAYMENTS).toBe('false');
+    expect(childEnvironment.NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS).toBe('google,azure,apple');
     expect(childEnvironment).not.toHaveProperty('GEMINI_API_KEY', 'external-secret-must-not-propagate');
   });
 
@@ -103,6 +104,7 @@ test.describe('runtime and tenant boundaries', () => {
     expect(buildEnvironment.NODE_ENV).toBe('production');
     expect(buildEnvironment.ZELO_TEST_MODE).toBe('false');
     expect(buildEnvironment.NEXT_PUBLIC_ZELO_TEST_MODE).toBe('false');
+    expect(buildEnvironment.NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS).toBe('');
     expect(buildEnvironment.ZELO_ISOLATED_BUILD_MODE).toBe('1');
     expect(buildEnvironment.ZELO_TEST_NETWORK_GUARD).toBe('1');
     expect(buildEnvironment.REAL_DB).toBe('false');

@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 import { LoginPage } from '../pages/LoginPage';
 import { DashboardPage } from '../pages/DashboardPage';
 
@@ -162,5 +164,124 @@ test.describe('User Authentication & Session Management', () => {
     const isSessionSet = await page.evaluate(() => localStorage.getItem('zelo_mock_session') === 'true');
     expect(isSessionSet).toBe(true);
   });
-});
 
+  test('OAuth initiation does not create a session before the callback', async ({ page }) => {
+    await page.route('**/auth/callback?**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Callback paused by local test</h1>' }));
+    await page.getByTestId('social-login-google').click();
+    await expect(page.getByRole('heading', { name: 'Callback paused by local test' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+  });
+
+  test('unknown callback code fails closed and removes callback parameters from the address', async ({ page }) => {
+    await page.goto('/auth/callback?code=unissued-local-code&next=https://evil.test');
+    await expect(page.getByRole('heading', { name: 'Não foi possível concluir o acesso' })).toBeVisible();
+    await expect(page).toHaveURL(/\/auth\/callback$/);
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+    await expect(page.getByRole('link', { name: 'Voltar ao login' })).toBeVisible();
+  });
+
+  test('provider error details are not rendered or retained in the URL', async ({ page }) => {
+    await page.goto('/auth/callback?error=access_denied&error_description=DO_NOT_EXPOSE_FIXTURE');
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('O provedor não concluiu');
+    await expect(page.locator('body')).not.toContainText('DO_NOT_EXPOSE_FIXTURE');
+    await expect(page).toHaveURL(/\/auth\/callback$/);
+  });
+
+  test('OAuth callback does not provision a missing profile or fabricate consent', async ({ page }) => {
+    const profileWrites: string[] = [];
+    // The browser mock reads this HTTP endpoint before its localStorage cache.
+    // Override that boundary, not only the cache, without mutating shared fixtures.
+    await page.route('**/api/mock-db?table=user_profiles', route => route.fulfill({ json: { data: [] } }));
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/mock-db' && request.method() !== 'GET') profileWrites.push(request.method());
+    });
+    await page.evaluate(() => localStorage.setItem('zelo_mock_db_user_profiles', '[]'));
+    await page.getByTestId('social-login-google').click();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('perfil de acesso');
+    const state = await page.evaluate(() => ({ profiles: localStorage.getItem('zelo_mock_db_user_profiles'), session: localStorage.getItem('zelo_mock_session') }));
+    expect(state).toEqual({ profiles: '[]', session: null });
+    expect(profileWrites).toEqual([]);
+  });
+
+  test('callback rejects replay without granting a new session', async ({ page }) => {
+    let callbackPath = '';
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname === '/auth/callback' && url.searchParams.has('code')) callbackPath = `${url.pathname}${url.search}`;
+    });
+    await page.getByTestId('social-login-google').click();
+    await expect(page).toHaveURL(/\/dashboard/);
+    expect(callbackPath).toContain('code=');
+    await page.evaluate(() => { localStorage.removeItem('zelo_mock_session'); localStorage.removeItem('zelo_mock_user'); });
+    await page.goto(callbackPath);
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('código pode ter expirado');
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+  });
+
+  test('password login with a missing profile does not redirect or retain the new session', async ({ page }) => {
+    await page.route('**/api/mock-db?table=user_profiles', route => route.fulfill({ json: { data: [] } }));
+    await page.getByTestId('login-email').fill('admin@zelo.ai');
+    await page.getByTestId('login-password').fill('local-fixture-only');
+    await page.getByTestId('login-submit').click();
+    await expect(page.locator('#login-error-alert')).toContainText('Perfil de acesso indisponível');
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+  });
+
+  test('email enrollment does not provision a profile, fabricate consent or claim company creation', async ({ page }) => {
+    const writes: string[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/mock-db' && request.method() !== 'GET') writes.push(request.method());
+    });
+    const before = await page.evaluate(() => localStorage.getItem('zelo_mock_db_user_profiles'));
+    await page.getByTestId('toggle-signup-btn').click();
+    await page.getByTestId('signup-email').fill('new-local-fixture@example.test');
+    await page.getByTestId('signup-password').fill('local-fixture-only');
+    await page.getByTestId('signup-terms').check();
+    await page.getByTestId('signup-submit').click();
+    await expect(page.locator('#login-success-alert')).toContainText('depende da configuração do seu perfil');
+    expect(writes).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_db_user_profiles'))).toBe(before);
+    expect(await page.evaluate(() => localStorage.getItem('zelo_mock_session'))).toBeNull();
+  });
+
+  test('malformed percent input in login error does not crash the form', async ({ page }) => {
+    await page.goto('/login?error=%E0%A4%A');
+    await expect(page.getByTestId('login-email')).toBeVisible();
+    await expect(page.locator('#login-error-alert')).toBeVisible();
+  });
+
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+    test(`OAuth recovery and login visual states ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+      const evidenceDirectory = path.join(process.cwd(), 'artifacts', 'oauth-local', `${Date.now()}-${testInfo.workerIndex}-${viewport.width}`);
+      fs.mkdirSync(evidenceDirectory, { recursive: true });
+      await page.setViewportSize(viewport);
+      await page.goto('/auth/callback?code=invalid-visual-fixture');
+      await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.getByRole('heading', { name: 'Não foi possível concluir o acesso' })).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `callback-${viewport.width}.png`), fullPage: true });
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('link', { name: 'Voltar ao login' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('login-email')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `login-${viewport.width}.png`), fullPage: true });
+      await page.getByTestId('toggle-signup-btn').click();
+      const enrollmentHeading = page.getByRole('heading', { name: 'Solicite uma conta' });
+      await expect(enrollmentHeading).toBeFocused();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      await page.evaluate(() => document.fonts.ready);
+      const headingBox = await enrollmentHeading.boundingBox();
+      const headerBox = await page.getByRole('banner').boundingBox();
+      expect(headingBox).not.toBeNull();
+      expect(headerBox).not.toBeNull();
+      expect(headingBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `enrollment-${viewport.width}.png`), fullPage: true });
+      console.log(`Auth visual evidence: ${evidenceDirectory}`);
+    });
+  }
+});

@@ -12,6 +12,10 @@ const { sanitizeCurrentProcessEnvironment, createIsolatedTestEnvironment } = req
 };
 
 const disableWebServer = process.env.ZELO_PLAYWRIGHT_NO_WEB_SERVER === '1';
+// Only the isolated runner owns/creates this env-free application snapshot.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { validateAppDirectory } = require('./scripts/isolated-app-copy.cjs') as { validateAppDirectory: (candidate: string | undefined) => string };
+const appDirectory = disableWebServer ? undefined : validateAppDirectory(process.env.ZELO_PLAYWRIGHT_APP_DIR);
 const playwrightDistDir = process.env.ZELO_NEXT_DIST_DIR || `.next-playwright-${process.pid}`;
 const allowedLoopbackPorts = disableWebServer ? [] : [3015];
 
@@ -75,6 +79,7 @@ export default defineConfig({
     // Invoke the installed CLI directly. On Windows, the extra npx/cmd wrapper
     // can outlive Playwright and leave Next's start-server child on port 3015.
     command: 'node ./node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 3015',
+    cwd: appDirectory,
     url: 'http://127.0.0.1:3015/api/healthz',
     reuseExistingServer: false,
     timeout: 120000,

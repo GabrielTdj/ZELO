@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
+import { supabaseBrowser as supabase, isMockMode } from '@/lib/supabase-browser';
+import { configuredSocialProviders, oauthAuthorizationUrl } from '@/lib/oauth-policy';
 import { 
   Lock, 
   Mail, 
@@ -57,6 +58,7 @@ function AppleIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 export default function LoginPage() {
   const router = useRouter();
+  const socialProviders = configuredSocialProviders(process.env.NEXT_PUBLIC_AUTH_SOCIAL_PROVIDERS);
   const [locale, setLocale] = useState<SupportedLocale>('pt-BR');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -67,6 +69,15 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const modeHeading = useRef<HTMLHeadingElement>(null);
+  const modeChanged = useRef(false);
+
+  useEffect(() => {
+    if (!modeChanged.current) return;
+    modeChanged.current = false;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    modeHeading.current?.focus({ preventScroll: true });
+  }, [isSignUp]);
 
   useEffect(() => {
     const saved = localStorage.getItem('zelo_locale') as SupportedLocale;
@@ -80,8 +91,8 @@ export default function LoginPage() {
   const dict = getDictionary(locale);
   const signupCopy = locale.startsWith('en') ? {
     badge: 'Guided workspace setup',
-    title: 'Create an isolated workspace',
-    subtitle: 'Connectors and provider effects remain unavailable until configuration, tenant policy, and provider confirmation are valid.',
+    title: 'Request an account',
+    subtitle: 'Email registration does not create a workspace. Dashboard access requires an administrator to configure your profile and company.',
     item1Title: 'Controlled conversations',
     item1Body: 'Model output is a proposal and does not authorize an external action.',
     item2Title: 'Booking under policy',
@@ -91,8 +102,8 @@ export default function LoginPage() {
     footer: 'Plans, prices, SLA, and commercial outcomes remain pending approved evidence.',
   } : locale.startsWith('es') ? {
     badge: 'Configuración guiada del entorno',
-    title: 'Crea un entorno aislado',
-    subtitle: 'Los conectores y efectos del proveedor permanecen inactivos hasta validar configuración, tenant, políticas y confirmación.',
+    title: 'Solicita una cuenta',
+    subtitle: 'El registro por correo no crea una empresa. El acceso al panel requiere que un administrador configure tu perfil y empresa.',
     item1Title: 'Conversaciones controladas',
     item1Body: 'La salida del modelo es una propuesta y no autoriza una acción externa.',
     item2Title: 'Agenda bajo políticas',
@@ -102,8 +113,8 @@ export default function LoginPage() {
     footer: 'Planes, precios, SLA y resultados comerciales esperan evidencia aprobada.',
   } : {
     badge: 'Configuração guiada do ambiente',
-    title: 'Crie um ambiente isolado',
-    subtitle: 'Conectores e efeitos de provedor permanecem indisponíveis até configuração, tenant, políticas e confirmação válidos.',
+    title: 'Solicite uma conta',
+    subtitle: 'O cadastro por e-mail não cria uma empresa. O acesso ao painel depende da configuração do seu perfil e empresa por um administrador.',
     item1Title: 'Conversas controladas',
     item1Body: 'A saída do modelo é uma proposta e não autoriza uma ação externa.',
     item2Title: 'Agenda sob política',
@@ -123,7 +134,8 @@ export default function LoginPage() {
         }
         const errorParam = params.get('error');
         if (errorParam) {
-          setErrorMsg(decodeURIComponent(errorParam));
+          // URLSearchParams already decodes once. Malformed percent input must not crash login.
+          setErrorMsg(errorParam.slice(0, 500));
         }
       }
     };
@@ -131,6 +143,7 @@ export default function LoginPage() {
   }, []);
 
   const toggleSignUp = (targetState: boolean) => {
+    modeChanged.current = true;
     setIsSignUp(targetState);
     setErrorMsg('');
     if (typeof window !== 'undefined') {
@@ -140,6 +153,7 @@ export default function LoginPage() {
   };
 
   const handleSocialLogin = async (provider: 'google' | 'azure' | 'apple') => {
+    if (!socialProviders.includes(provider) || socialLoading) return;
     setSocialLoading(provider);
     setErrorMsg('');
     try {
@@ -149,7 +163,8 @@ export default function LoginPage() {
         provider,
         options: {
           redirectTo,
-          queryParams: provider === 'google' ? { access_type: 'offline', prompt: 'consent' } : undefined,
+          skipBrowserRedirect: true,
+          scopes: provider === 'azure' ? 'email' : undefined,
         },
       });
 
@@ -157,18 +172,19 @@ export default function LoginPage() {
         throw new Error(authErr.message);
       }
 
-      if (data?.url) {
-        if (data.url.startsWith('/') || (origin && data.url.startsWith(origin))) {
-          router.replace('/dashboard');
-        } else if (typeof window !== 'undefined') {
-          window.location.href = data.url;
-        }
-      } else {
-        router.replace('/dashboard');
-      }
-    } catch (err) {
-      console.error(`[Social Auth] Error initiating login with ${provider}:`, err);
-      setErrorMsg(err instanceof Error ? err.message : dict.auth?.socialAuthError || 'Erro na autenticação social.');
+      const authorizationUrl = oauthAuthorizationUrl(data?.url, process.env.NEXT_PUBLIC_SUPABASE_URL);
+      const testUrl = isMockMode && data?.url ? new URL(data.url, origin) : null;
+      if (testUrl?.origin === origin && testUrl.pathname === '/auth/callback') {
+        window.location.assign(testUrl.href);
+      } else if (authorizationUrl) {
+        window.location.assign(authorizationUrl);
+      } else throw new Error('OAuth authorization URL unavailable.');
+    } catch {
+      setErrorMsg(locale.startsWith('en')
+        ? 'Social sign-in is unavailable. Try again or use email and password.'
+        : locale.startsWith('es')
+          ? 'El acceso social no está disponible. Inténtalo de nuevo o usa correo y contraseña.'
+          : 'O acesso social está indisponível. Tente novamente ou use e-mail e senha.');
       setSocialLoading(null);
     }
   };
@@ -196,6 +212,7 @@ export default function LoginPage() {
         const { data: authData, error: authErr } = await supabase.auth.signUp({
           email,
           password,
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
         });
 
         if (authErr) {
@@ -203,22 +220,14 @@ export default function LoginPage() {
         }
 
         if (authData.user) {
-          await supabase
-            .from('user_profiles')
-            .upsert({
-              id: authData.user.id,
-              role: 'user',
-              accepted_terms_at: new Date().toISOString(),
-              accepted_terms_version: 'v1.0',
-              accepted_ip: typeof window !== 'undefined' ? (window.location.hostname || 'client-ip') : 'client-ip',
-            } as any);
-
+          // Auth enrollment is not profile provisioning or auditable consent storage.
+          // Do not write role, tenant, acceptance timestamps or a fabricated client IP.
           setSuccessMsg(
             locale.startsWith('es')
-              ? '¡Registro completado! Revisa tu correo o inicia sesión con tu contraseña.'
+              ? 'Solicitud procesada. Si recibes un correo de confirmación, ábrelo en este navegador. El acceso al panel depende de la configuración de tu perfil por un administrador.'
               : locale.startsWith('en')
-              ? 'Account created! Please check your email or sign in with your credentials.'
-              : 'Cadastro realizado com sucesso! Verifique seu e-mail de confirmação ou acesse com sua senha.'
+              ? 'Request processed. If you receive a confirmation email, open it in this browser. Dashboard access requires an administrator to configure your profile.'
+              : 'Solicitação processada. Se receber um e-mail de confirmação, abra-o neste navegador. O acesso ao painel depende da configuração do seu perfil por um administrador.'
           );
           toggleSignUp(false);
           setErrorMsg('');
@@ -233,14 +242,17 @@ export default function LoginPage() {
           throw new Error(authErr?.message || (locale.startsWith('en') ? 'Invalid credentials.' : locale.startsWith('es') ? 'Credenciales incorrectas.' : 'Erro de Login: Credenciais inválidas.'));
         }
 
-        const { data: profile, error: profileErr } = (await supabase
+        const { data: profile, error: profileErr } = await supabase
           .from('user_profiles')
           .select('client_id, role')
           .eq('id', authData.user.id)
-          .single()) as any;
+          .maybeSingle();
 
-        if (profileErr || !profile) {
-          router.replace('/dashboard');
+        if (profileErr || !profile || !['user', 'admin'].includes(profile.role)) {
+          const cleared = await supabase.auth.signOut({ scope: 'local' });
+          setErrorMsg(cleared.error
+            ? (locale.startsWith('en') ? 'Unable to clear this session. Close this tab before trying again.' : locale.startsWith('es') ? 'No se pudo cerrar la sesión. Cierra esta pestaña antes de intentarlo de nuevo.' : 'Não foi possível encerrar esta sessão. Feche esta aba antes de tentar novamente.')
+            : (locale.startsWith('en') ? 'Access profile unavailable. Ask an administrator to configure your access.' : locale.startsWith('es') ? 'Perfil de acceso no disponible. Solicita la configuración a un administrador.' : 'Perfil de acesso indisponível. Solicite a configuração do seu acesso a um administrador.'));
           return;
         }
 
@@ -251,9 +263,8 @@ export default function LoginPage() {
         }
       }
 
-    } catch (err) {
-      console.error(err);
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao realizar login. Verifique suas credenciais.');
+    } catch {
+      setErrorMsg(locale.startsWith('en') ? 'Unable to complete authentication. Check your credentials and try again.' : locale.startsWith('es') ? 'No se pudo completar la autenticación. Revisa tus credenciales e inténtalo de nuevo.' : 'Erro de Login: não foi possível concluir a autenticação. Verifique suas credenciais e tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -261,10 +272,10 @@ export default function LoginPage() {
 
   const backLabel = locale.startsWith('es') ? 'Volver al Inicio' : locale.startsWith('en') ? 'Back to Home' : 'Voltar para o Início';
 
-  const renderSocialButtons = () => (
+  const renderSocialButtons = () => socialProviders.length === 0 ? null : (
     <div className="space-y-3.5 pt-1">
       {/* Primary Google Auth Button */}
-      <button
+      {socialProviders.includes('google') && <button
         type="button"
         data-testid="social-login-google"
         disabled={loading || !!socialLoading}
@@ -277,10 +288,10 @@ export default function LoginPage() {
           <GoogleIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
         )}
         <span>{dict.auth?.googleContinue || 'Continuar com o Google'}</span>
-      </button>
+      </button>}
 
       {/* Expandable Dropdown for Secondary Providers */}
-      <div className="space-y-2">
+      {socialProviders.some(provider => provider !== 'google') && <div className="space-y-2">
         <button
           type="button"
           data-testid="toggle-other-providers-btn"
@@ -302,7 +313,7 @@ export default function LoginPage() {
 
         {showOtherProviders && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <button
+            {socialProviders.includes('azure') && <button
               type="button"
               data-testid="social-login-microsoft"
               disabled={loading || !!socialLoading}
@@ -315,9 +326,9 @@ export default function LoginPage() {
                 <MicrosoftIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" />
               )}
               <span className="truncate">{dict.auth?.microsoftContinue || 'Microsoft'}</span>
-            </button>
+            </button>}
 
-            <button
+            {socialProviders.includes('apple') && <button
               type="button"
               data-testid="social-login-apple"
               disabled={loading || !!socialLoading}
@@ -330,14 +341,14 @@ export default function LoginPage() {
                 <AppleIcon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-105" />
               )}
               <span className="truncate">{dict.auth?.appleContinue || 'Apple'}</span>
-            </button>
+            </button>}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Legal Compliance Notice */}
       <div className="text-[10px] text-center text-[var(--fg-secondary)] font-sans px-1 leading-relaxed flex flex-wrap items-center justify-center gap-x-1">
-        <span>{dict.auth?.termsLegalNotice || 'Ao continuar, você concorda com nossos'}</span>
+        <span>{locale.startsWith('en') ? 'Read our' : locale.startsWith('es') ? 'Consulta nuestros' : 'Consulte nossos'}</span>
         <Link href="/termos" target="_blank" className="underline hover:text-emerald-500 text-[var(--fg-primary)] font-medium inline-block">
           {dict.auth?.termsLink || 'Termos de Uso'}
         </Link>
@@ -390,7 +401,7 @@ export default function LoginPage() {
                 </div>
               </Link>
               
-              <h1 className="text-3xl font-extrabold font-display text-[var(--fg-primary)] tracking-[-0.035em]">
+              <h1 ref={modeHeading} tabIndex={-1} className="text-3xl font-extrabold font-display text-[var(--fg-primary)] tracking-[-0.035em] focus:outline-none">
                 {locale.startsWith('es') ? 'Bienvenido de nuevo' : locale.startsWith('en') ? 'Welcome Back' : 'Bem-vindo de volta'}
               </h1>
               <p className="text-xs text-[var(--fg-secondary)] font-sans">
@@ -473,6 +484,9 @@ export default function LoginPage() {
               >
                 {loading ? '...' : dict.nav.login}
               </button>
+              <Link href="/auth/forgot-password" className="min-h-[44px] inline-flex items-center text-sm text-emerald-800 dark:text-emerald-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+                {locale.startsWith('en') ? 'Forgot password?' : locale.startsWith('es') ? '¿Olvidaste tu contraseña?' : 'Esqueci minha senha'}
+              </Link>
             </form>
 
             <div className="text-center pt-2 border-t border-[var(--border-color)]">
@@ -482,7 +496,7 @@ export default function LoginPage() {
                 onClick={() => toggleSignUp(true)}
                 className="text-xs font-mono text-[var(--fg-secondary)] hover:text-emerald-500 cursor-pointer font-bold transition-colors py-3 px-4 min-h-[44px] inline-flex items-center justify-center gap-1.5 w-full"
               >
-                <span>{locale.startsWith('es') ? '¿No tienes cuenta? Crear una nueva' : locale.startsWith('en') ? 'No account yet? Get started' : 'Não tem conta? Cadastrar nova empresa'}</span>
+                <span>{locale.startsWith('es') ? '¿No tienes cuenta? Solicitar acceso' : locale.startsWith('en') ? 'No account yet? Request access' : 'Não tem conta? Solicitar acesso'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -502,7 +516,7 @@ export default function LoginPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h1 className="text-3xl font-extrabold font-display text-[var(--fg-primary)] tracking-tight">
+                  <h1 ref={modeHeading} tabIndex={-1} className="text-3xl font-extrabold font-display text-[var(--fg-primary)] tracking-tight focus:outline-none">
                     {signupCopy.title}
                   </h1>
                   <p className="text-xs text-[var(--fg-secondary)] font-sans leading-relaxed">
@@ -555,7 +569,7 @@ export default function LoginPage() {
                     {dict.nav.signup}
                   </h2>
                   <p className="text-xs text-[var(--fg-secondary)]">
-                    {locale.startsWith('es') ? 'Completa tus datos para crear tu cuenta:' : locale.startsWith('en') ? 'Fill in your details to get started:' : 'Preencha os dados abaixo para iniciar o seu ambiente isolado:'}
+                    {locale.startsWith('es') ? 'Completa tus datos para solicitar acceso:' : locale.startsWith('en') ? 'Fill in your details to request access:' : 'Preencha os dados abaixo para solicitar acesso:'}
                   </p>
                 </div>
 

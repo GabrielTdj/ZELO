@@ -67,7 +67,7 @@
   },
   "snapshot": {
     "name": "schema.sql",
-    "sha256": "DAA88A9BAB6E0C971E68688699A71F8E58690E263EDD092D5C2D8768AFC1B8C2",
+    "sha256": "CF565378895243ADFB11CCBFA7A43E6A946996994539C7E8E0B200DE20C72F1C",
     "deploymentStatus": "not-a-migration"
   },
   "files": [
@@ -114,6 +114,10 @@
     {
       "name": "20260820_zz_inbound_webhook_integrity.sql",
       "sha256": "0E68C0553E4ECB0C271FF22B9CE2D9264021F781CD4EC18A324D303FC117C5E6"
+    },
+    {
+      "name": "20260915180000_first_company_provisioning.sql",
+      "sha256": "73F99B299ADFA4D4698EBEFC5429BF79257D80403DA4D3AD1927D339F317DBFF"
     },
     {
       "name": "agent_learnings_schema.sql",

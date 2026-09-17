@@ -41,6 +41,7 @@ jobs:
         run: |
           npm run test:governance-negative
           npm run test:harness-negative
+          npm run test:harness-processes
 
       - name: Run core evidence profile
         run: npm run harness:ci-core
@@ -58,6 +59,11 @@ jobs:
           name: zelo-local-evidence-${{ github.run_id }}
           path: |
             artifacts/harness/
+            artifacts/harness-commands/
+            artifacts/build/
+            artifacts/e2e/
+            artifacts/oauth-local/
+            artifacts/company-local/
             artifacts/visual-audit/
             playwright-report/
             test-results/

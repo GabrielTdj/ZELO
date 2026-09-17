@@ -175,12 +175,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
             <div className="space-y-2">
               <h2 className="text-2xl font-extrabold font-display text-[var(--fg-primary)] tracking-tight">
-                {isUserAdmin ? 'Nenhuma Empresa Cadastrada' : 'Bem-vindo ao Zelo.AI!'}
+                {isUserAdmin ? 'Sua conta ainda não tem empresa' : 'Sua conta aguarda vínculo com uma empresa'}
               </h2>
               <p className="text-xs text-[var(--fg-secondary)] font-sans leading-relaxed">
                 {isUserAdmin 
-                  ? 'Você está autenticado como Administrador, mas ainda não há empresas registradas no ecossistema.' 
-                  : 'Sua conta foi criada com sucesso! Agora só falta cadastrar sua empresa para ativar seu robô comercial de qualificação por IA.'}
+                  ? 'Cadastre sua primeira empresa para continuar a configuração. Nenhum plano ou canal será ativado automaticamente.'
+                  : 'Peça ao administrador responsável para vincular sua conta à empresa. Nenhum plano ou canal foi ativado.'}
               </p>
             </div>
 
@@ -205,11 +205,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               {isUserAdmin ? (
                 <>
                   <Link 
-                    href="/dashboard/onboarding" 
+                    href="/admin"
                     className="w-full btn btn-primary flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold text-xs font-display shadow-md transition-all hover:scale-[1.01]"
                   >
                     <Building2 className="w-4 h-4" />
-                    <span>Cadastrar Nova Empresa</span>
+                    <span>Cadastrar minha empresa</span>
                     <ArrowRight className="w-4 h-4 ml-auto" />
                   </Link>
                   <Link 
@@ -221,18 +221,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   </Link>
                 </>
               ) : (
-                <Link 
-                  href="/dashboard/onboarding" 
-                  className="w-full btn btn-primary flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold text-xs font-display shadow-md transition-all hover:scale-[1.01]"
-                >
-                  <Building2 className="w-4 h-4" />
-                  <span>Iniciar Configuração da Empresa</span>
-                  <ArrowRight className="w-4 h-4 ml-auto" />
-                </Link>
+                <p className="text-sm text-[var(--fg-secondary)]">O cadastro de empresas é restrito a contas administrativas.</p>
               )}
             </div>
 
             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/50">
+              <Link href="/account" className="flex min-h-11 items-center justify-center text-sm text-emerald-800 dark:text-emerald-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">Minha conta</Link>
               <button 
                 onClick={handleSignOut} 
                 className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
@@ -281,7 +275,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         )}
         {pathname !== '/dashboard' && (
-          <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs font-mono border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md sticky top-0 z-10">
+          <div className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs font-mono border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md md:sticky md:top-0 z-10">
             <div className="flex items-center gap-2 flex-wrap">
               <Link 
                 href={`/dashboard${clientId ? `?clientId=${clientId}` : ''}`} 
@@ -306,7 +300,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         )}
         {children}
-        <ZeloCopilotWidget currentLocale={locale} />
+        <ZeloCopilotWidget currentLocale={locale} embedded={pathname === '/dashboard/onboarding'} />
       </main>
     </div>
   );

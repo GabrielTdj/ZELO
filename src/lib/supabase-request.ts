@@ -15,10 +15,10 @@ export interface RequestSupabaseClientOptions {
  * The bearer is propagated to Auth and PostgREST; no session is persisted or
  * shared with another request.
  */
-export function createRequestSupabaseClient(
+function createAuthenticatedClient<Schema>(
   accessToken: string,
   options: RequestSupabaseClientOptions = {},
-): SupabaseClient<Database> {
+): SupabaseClient<Schema> {
   const supabaseUrl = options.supabaseUrl ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = options.supabaseAnonKey ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const environment = {
@@ -30,7 +30,7 @@ export function createRequestSupabaseClient(
     throw new Error('Authenticated Supabase request client is not configured.');
   }
 
-  return createClient<Database>(supabaseUrl!, supabaseAnonKey!, {
+  return createClient<Schema>(supabaseUrl!, supabaseAnonKey!, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -41,4 +41,23 @@ export function createRequestSupabaseClient(
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   });
+}
+
+export function createRequestSupabaseClient(accessToken: string, options: RequestSupabaseClientOptions = {}): SupabaseClient<Database> {
+  return createAuthenticatedClient<Database>(accessToken, options);
+}
+
+// RPC-only typed surface: the legacy table interfaces do not implement the SDK's
+// GenericTable contract (Relationships/record rows). Do not cast RPC args to never
+// or invent foreign-key metadata to make a new function call type-check.
+type RequestRpcDatabase = {
+  public: {
+    Tables: Record<string, never>;
+    Views: Record<string, never>;
+    Functions: Database['public']['Functions'];
+  };
+};
+
+export function createRequestRpcClient(accessToken: string, options: RequestSupabaseClientOptions = {}) {
+  return createAuthenticatedClient<RequestRpcDatabase>(accessToken, options);
 }

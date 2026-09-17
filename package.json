@@ -22,6 +22,7 @@
     "harness:governance": "node scripts/harness-check.js --governance",
     "test:governance-negative": "node scripts/evolutionary-learn.js --self-test",
     "test:harness-negative": "node scripts/harness-evidence-self-test.js",
+    "test:harness-processes": "node scripts/owned-node-process-self-test.cjs",
     "harness:fix": "node scripts/harness-check.js --fix",
     "harness:install-hook": "node scripts/git-hook-harness.js --install",
     "audit:visual": "node scripts/run-isolated-node.cjs tests/visual-audit.js",

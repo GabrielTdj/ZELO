@@ -107,7 +107,8 @@ async function connectDatabase(postgres, name, createRoles) {
 async function main() {
   const inventory = await inspectMigrationInventory();
   assert.equal(inventory.manifestMatches, true, 'legacy migration bytes must match the preservation manifest');
-  assert.equal(inventory.files.length, 15);
+  assert.equal(inventory.files.length, 16, '15 preserved migrations plus the additive first-company candidate');
+  assert(inventory.files.some(file => file.name === '20260915180000_first_company_provisioning.sql'));
   assert.equal(inventory.nonNumericNames.length, 4);
   assert.equal(inventory.duplicateVersions.some(group => group.version === '20260820'), true);
   assert.equal(inventory.controlledBaselineConfigured, true);
@@ -188,7 +189,7 @@ async function main() {
     console.log(`[supabase-cli] PASS: CLI ${inventory.manifest.supabaseCliVersion} reproduced the direct legacy-folder failure on an isolated loopback PostgreSQL database.`);
     console.log('[supabase-cli] PASS: four nonnumeric files were skipped and duplicate version 20260820 was rejected by the real migration ledger.');
     console.log(`[supabase-cli] PASS: controlled baseline ${baselineConfig.version} applied once to an empty database; the second run had no pending migrations.`);
-    console.log('[supabase-cli] PASS: controlled baseline and lexical runner catalogs match across tables/RLS, columns, constraints, indexes, policies, table grants, column grants, triggers and private functions.');
+    console.log('[supabase-cli] PASS: controlled baseline and lexical runner catalogs match across tables/RLS, columns, constraints, indexes, policies, table grants, column grants, triggers, private functions and provisioning RPC definition/privileges.');
     console.log('[supabase-cli] LIMITATION: the baseline is generated only in a disposable workdir; remote applied history remains unknown and no link, reset, repair, push or remote SQL was executed.');
   } finally {
     await Promise.allSettled(clients.map(client => client.end()));

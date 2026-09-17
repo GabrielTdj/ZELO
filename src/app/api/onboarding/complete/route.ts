@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { authorizeTenant, validateApiSession } from '@/lib/security';
 import { queueMemoryCandidate } from '@/lib/memory-quarantine';
+import { isMockMode } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
@@ -87,7 +88,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Onboarding concluído com sucesso e dados salvos!'
+      status: 'configuration_saved',
+      mode: isMockMode ? 'simulated' : 'persisted',
+      channelsActivated: false,
+      message: 'Configuração salva. Perguntas enviadas ficam sujeitas à revisão; nenhum canal foi ativado.'
     });
 
   } catch (err) {

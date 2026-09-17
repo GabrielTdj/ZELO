@@ -17,6 +17,22 @@ const realSupabaseAdmin = hasRealSupabaseAdminConfig(process.env)
     })
   : null;
 
+/** Typed real capability. Never falls back to the loose legacy/mock proxy. */
+export function requireRealSupabaseAdmin() {
+  if (isMockMode || resolveDataRuntimeMode(process.env) !== 'real' || !realSupabaseAdmin) {
+    throw new Error('Real administrative runtime is unavailable.');
+  }
+  return createClient<Database>(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      fetch: (input, init) => {
+        const timeout = AbortSignal.timeout(15_000);
+        return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+      },
+    },
+  });
+}
+
 /**
  * Administrative capability for authorized server code only.
  *

@@ -37,4 +37,5 @@ if (result.error) {
   console.error(`[isolated-node-bootstrap] ${result.error.message}`);
   process.exit(1);
 }
+if (result.signal) console.error(`[isolated-node-bootstrap] Child terminated by ${result.signal}.`);
 process.exit(result.status ?? 1);
