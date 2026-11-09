@@ -2,20 +2,27 @@ import { test, expect } from '@playwright/test';
 import { getPlanPermissions, Client } from '../../src/lib/plan-gates';
 
 test.describe('Plan Gates Unit Tests (src/lib/plan-gates.ts)', () => {
-  test('should return default enabled permissions when client is null or undefined', () => {
+  test('fails closed when client or tier is absent or unknown', () => {
     const permNull = getPlanPermissions(null);
-    expect(permNull.canUseWhatsAppBot).toBe(true);
-    expect(permNull.canGenerateInstagramPosts).toBe(true);
-    expect(permNull.canGenerateAds).toBe(true);
-    expect(permNull.canGenerateHighResPNG).toBe(true);
-    expect(permNull.defaultTrafficUrl).toBe('');
-
     const permUndefined = getPlanPermissions(undefined);
-    expect(permUndefined.canUseWhatsAppBot).toBe(true);
-    expect(permUndefined.canGenerateInstagramPosts).toBe(true);
-    expect(permUndefined.canGenerateAds).toBe(true);
-    expect(permUndefined.canGenerateHighResPNG).toBe(true);
-    expect(permUndefined.defaultTrafficUrl).toBe('');
+    const permMissingTier = getPlanPermissions({ id: 'cli_missing' });
+    const permUnknownTier = getPlanPermissions({ id: 'cli_unknown', active_tier: 'invented' });
+
+    for (const permissions of [permNull, permUndefined, permMissingTier, permUnknownTier]) {
+      expect(permissions).toEqual({
+        canUseWhatsAppBot: false,
+        canGenerateInstagramPosts: false,
+        canGenerateAds: false,
+        canGenerateHighResPNG: false,
+        canAccessWinback: false,
+        canAccessCrmMemory: false,
+        canAccessWeeklyReport: false,
+        canUseBrandEngine: false,
+        canUseExclusiveLp: false,
+        monthlyMessageQuota: 0,
+        defaultTrafficUrl: '',
+      });
+    }
   });
 
   test('should evaluate permissions for Basic tier client', () => {
@@ -100,6 +107,7 @@ test.describe('Plan Gates Unit Tests (src/lib/plan-gates.ts)', () => {
     const clientWithExternalLp: Partial<Client> = {
       id: 'cli_6',
       slug: 'meu-consultorio',
+      active_tier: 'basic',
       external_lp_url: '  https://consultorio.com.br/landing  ',
     };
 
@@ -111,6 +119,7 @@ test.describe('Plan Gates Unit Tests (src/lib/plan-gates.ts)', () => {
     const clientEmptyExternalLp: Partial<Client> = {
       id: 'cli_7',
       slug: 'meu-consultorio',
+      active_tier: 'basic',
       external_lp_url: '   ',
     };
 

@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
-import { validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   // 0. Session Auth Check
-  const { authorized } = await validateApiSession(request);
-  if (!authorized) {
+  const { authorized, profile } = await validateApiSession(request);
+  if (!authorized || !profile) {
     return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
   }
 
@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
   if (!clientId) {
     return NextResponse.json({ error: 'clientId query parameter is required.' }, { status: 400 });
   }
+  const tenant = authorizeTenant(profile, clientId);
+  if (!tenant.authorized) return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
 
   const encoder = new TextEncoder();
 
@@ -32,7 +34,7 @@ export async function GET(request: NextRequest) {
           const { data: sessionData, error } = await supabaseAdmin
             .from('chat_sessions')
             .select('*')
-            .eq('client_id', clientId)
+            .eq('client_id', tenant.clientId)
             .order('last_message_at', { ascending: false });
 
           if (!error && sessionData) {

@@ -1,0 +1,16 @@
+{
+  "verifiedAt": "2026-09-12T16:32:37.647972+00:00",
+  "runId": "579c6a0f-010a-41b7-8bb0-b577e854af3a",
+  "source": "local final report and manifest produced by authorized live runner; no remote rerun",
+  "resultSha256": "26245ca0a63ba374be3eb61c78ad924ef71ec6819437e4c53c082558495ed937",
+  "manifestSha256": "ebceb87520bd3a7a4c4cd906f522d395ba8c33bc0c2a9085a63afad74e745e48",
+  "matchingRunIds": true,
+  "passedChecks": 34,
+  "expiryAndRecoveryChecksPresent": true,
+  "finishedAfterNaturalExpiryWait": true,
+  "cleanupComplete": true,
+  "temporaryUsersRemoved": 3,
+  "temporaryClientsRemoved": 2,
+  "cleanupErrors": [],
+  "acceptance": "Envio 5 Auth/API/RLS exercised in production with controlled synthetic records; remaining product flows excluded"
+}

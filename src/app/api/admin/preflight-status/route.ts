@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateApiSession, isSafeUrl } from '@/lib/security';
-import { supabaseAdmin, isMockMode } from '@/lib/supabase';
+import { validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { PreflightStatusResponse, ServiceHealth } from '@/types/admin';
 
 export const dynamic = 'force-dynamic';
@@ -17,24 +17,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    let isAdmin = profile?.role === 'admin';
-    if (!isAdmin && userId && !isMockMode) {
-      try {
-        const { data: userProfile } = await supabaseAdmin
-          .from('user_profiles')
-          .select('role')
-          .eq('id', userId)
-          .maybeSingle();
-
-        if (userProfile?.role === 'admin') {
-          isAdmin = true;
-        }
-      } catch (dbErr) {
-        console.error('[Preflight Status API] Erro ao consultar user_profiles:', dbErr);
-      }
-    }
-
-    if (!isAdmin) {
+    if (profile?.role !== 'admin') {
       return NextResponse.json(
         { error: 'Acesso negado. Esta rota requer privilégios de administrador.' },
         { status: 403 }
@@ -60,7 +43,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         databaseHealth = {
           status: 'ok',
           latencyMs,
-          message: 'Conectividade Supabase e permissões RLS operacionais.',
+          message: 'Consulta administrativa ao Supabase respondeu; service role não prova RLS de usuário.',
         };
       }
     } catch {
@@ -71,112 +54,34 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       };
     }
 
-    // 3. Service 2: Gemini AI Engine SDK / API Ping Check
-    const aiStart = Date.now();
-    let aiHealth: ServiceHealth;
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey || apiKey.includes('placeholder')) {
-        aiHealth = {
+    // 3. Provider configuration is reported without implicit external probes.
+    // Connectivity belongs to the explicit sandbox runner or an authorized
+    // environment-specific monitor, never to a dashboard GET.
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const aiHealth: ServiceHealth = !geminiKey || geminiKey.includes('placeholder')
+      ? {
           status: 'unconfigured',
-          latencyMs: 0,
-          message: 'GEMINI_API_KEY ausente ou em modo placeholder.',
-        };
-      } else {
-        const geminiPingUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
-        const ssrfCheck = isSafeUrl(geminiPingUrl);
-
-        if (!ssrfCheck.safe) {
-          aiHealth = {
-            status: 'error',
-            message: ssrfCheck.reason || 'URL do Gemini rejeitada pelo guardrail SSRF.',
-          };
-        } else {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 4000);
-          const res = await fetch(geminiPingUrl, { signal: controller.signal });
-          clearTimeout(timer);
-          const latencyMs = Date.now() - aiStart;
-
-          if (res.ok) {
-            aiHealth = {
-              status: 'ok',
-              latencyMs,
-              message: 'Gemini AI API respondendo com sucesso (gemini-2.5-flash).',
-            };
-          } else {
-            aiHealth = {
-              status: 'error',
-              latencyMs,
-              message: `Gemini API respondeu com status HTTP ${res.status}.`,
-            };
-          }
+          message: 'Gemini não configurado; nenhuma chamada externa foi feita.',
         }
-      }
-    } catch {
-      aiHealth = {
-        status: 'error',
-        latencyMs: Date.now() - aiStart,
-        message: 'Falha de comunicação com a API do Gemini.',
-      };
-    }
+      : {
+          status: 'degraded',
+          message: 'Gemini configurado, mas conectividade e ambiente não foram verificados por esta rota.',
+        };
 
-    // 4. Service 3: Evolution API (WhatsApp Instance Connectivity Status)
-    const evoStart = Date.now();
-    let evolutionHealth: ServiceHealth;
-    try {
-      const evoUrl = process.env.EVOLUTION_API_URL;
-      const evoKey = process.env.EVOLUTION_API_KEY;
-
-      if (!evoUrl || !evoKey || evoUrl.includes('placeholder') || evoKey.includes('placeholder')) {
-        evolutionHealth = {
+    const evolutionUrl = process.env.EVOLUTION_API_URL;
+    const evolutionKey = process.env.EVOLUTION_API_KEY;
+    const evolutionHealth: ServiceHealth = !evolutionUrl
+      || !evolutionKey
+      || evolutionUrl.includes('placeholder')
+      || evolutionKey.includes('placeholder')
+      ? {
           status: 'unconfigured',
-          latencyMs: 0,
-          message: 'Evolution API (WhatsApp) não configurada no ambiente.',
-        };
-      } else {
-        const fetchInstancesUrl = `${evoUrl.replace(/\/$/, '')}/instance/fetchInstances`;
-        const ssrfCheck = isSafeUrl(fetchInstancesUrl);
-
-        if (!ssrfCheck.safe) {
-          evolutionHealth = {
-            status: 'error',
-            message: ssrfCheck.reason || 'URL da Evolution API rejeitada pelo guardrail SSRF.',
-          };
-        } else {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 4000);
-          const res = await fetch(fetchInstancesUrl, {
-            headers: { apikey: evoKey },
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
-          const latencyMs = Date.now() - evoStart;
-
-          if (res.ok) {
-            const data = await res.json().catch(() => null);
-            evolutionHealth = {
-              status: 'ok',
-              latencyMs,
-              message: 'Instância WhatsApp ativa na Evolution API.',
-              detail: Array.isArray(data) ? { active_instances: data.length } : undefined,
-            };
-          } else {
-            evolutionHealth = {
-              status: 'error',
-              latencyMs,
-              message: `Evolution API respondeu com status HTTP ${res.status}.`,
-            };
-          }
+          message: 'Evolution não configurada; nenhuma chamada externa foi feita.',
         }
-      }
-    } catch {
-      evolutionHealth = {
-        status: 'error',
-        latencyMs: Date.now() - evoStart,
-        message: 'Falha de comunicação com a Evolution API.',
-      };
-    }
+      : {
+          status: 'degraded',
+          message: 'Evolution configurada, mas instância e conectividade não foram verificadas por esta rota.',
+        };
 
     // 5. DLQ Pending Count (failed_webhooks_dlq table status = 'pending')
     let dlqPendingCount = 0;
@@ -199,7 +104,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
     if (statuses.includes('error')) {
       overallStatus = 'unhealthy';
-    } else if (statuses.includes('unconfigured') || dlqPendingCount > 5) {
+    } else if (statuses.includes('unconfigured') || statuses.includes('degraded') || dlqPendingCount > 5) {
       overallStatus = 'degraded';
     }
 

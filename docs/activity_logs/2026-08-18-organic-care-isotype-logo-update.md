@@ -8,7 +8,7 @@
 ---
 
 ## 🎯 Contexto e Objetivo
-Reconstrução e vetorização em alta definição 1:1 do isotipo oficial da Zelo.AI (`v3_var3_tapered_ribbon.jpg`) no componente centralizador [`src/components/ZeloLogo.tsx`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/components/ZeloLogo.tsx), garantindo fidelidade geométrica absoluta (traço de fita com fenda diagonal, folha/hook superior, arcos de abraço em Verde Floresta e Grafite).
+Reconstrução e vetorização em alta definição 1:1 do isotipo oficial da Zelo.AI (`v3_var3_tapered_ribbon.jpg`) no componente centralizador [`src/components/ZeloLogo.tsx`](<WORKSPACE_ROOT>/src/components/ZeloLogo.tsx), garantindo fidelidade geométrica absoluta (traço de fita com fenda diagonal, folha/hook superior, arcos de abraço em Verde Floresta e Grafite).
 
 ## 🛠️ Implementações Realizadas
 1. **Reconstrução Vetorial Fiel 1:1 (`src/components/ZeloLogo.tsx` & `public/logos/zelo_logo_symbol.svg`):**

@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { Menu, X, ArrowRight } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import ZeloLogo from '@/components/ZeloLogo';
 import ThemeToggle from '@/components/ThemeToggle';
 import { LanguageSelector } from '@/components/LanguageSelector';
-import { getDictionary, SupportedLocale } from '@/lib/i18n';
+import { getDictionary, type SupportedLocale } from '@/lib/i18n';
 
 export interface NavbarProps {
   currentLocale: SupportedLocale;
@@ -17,176 +17,83 @@ export interface NavbarProps {
 export function Navbar({ currentLocale, onChangeLocale, className = '' }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dict = getDictionary(currentLocale);
+  const publicNav = currentLocale.startsWith('en')
+    ? { flow: 'The cycle', resources: 'Resources', studio: 'Workspace', boundaries: 'Boundaries' }
+    : currentLocale.startsWith('es')
+      ? { flow: 'El ciclo', resources: 'Recursos', studio: 'Entorno', boundaries: 'Límites' }
+      : { flow: 'O ciclo', resources: 'Recursos', studio: 'Experiência', boundaries: 'Limites' };
+
+  const navItems = [
+    { href: '#fluxo', label: publicNav.flow },
+    { href: '#recursos', label: publicNav.resources },
+    { href: '#estudio', label: publicNav.studio },
+    { href: '#limites', label: publicNav.boundaries },
+  ];
 
   return (
-    <header className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[96%] max-w-7xl flex flex-col items-center transition-all duration-300 ${className}`}>
-      {/* Floating Pill Navigation Dock - Luxury Minimalist Standard */}
-      <div className="floating-dock-pill w-full py-1.5 sm:py-2 px-3 sm:px-6 md:px-7 flex items-center justify-between gap-1.5 sm:gap-4 border border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.4)] rounded-full relative">
-        
-        {/* Left: Brand Island */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <Link href="/" className="shrink-0 whitespace-nowrap flex items-center gap-2 transition-opacity hover:opacity-90">
-            <ZeloLogo size="md" showText={true} />
-          </Link>
-        </div>
+    <header className={`fixed left-1/2 top-4 z-50 flex w-[96%] max-w-7xl -translate-x-1/2 flex-col items-center transition-all duration-300 ${className}`}>
+      <div className="floating-dock-pill relative flex w-full items-center justify-between gap-1.5 border border-zinc-200/80 bg-white/90 px-3 py-1.5 shadow-[0_8px_30px_rgb(0,0,0,0.08)] backdrop-blur-2xl dark:border-zinc-800/80 dark:bg-zinc-950/90 dark:shadow-[0_8px_30px_rgb(0,0,0,0.4)] sm:gap-4 sm:px-6 sm:py-2 md:px-7">
+        <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap transition-opacity hover:opacity-90">
+          <ZeloLogo size="md" showText />
+        </Link>
 
-        {/* Center: Curated Navigation Links (Spacious & Clean Typography) */}
-        <nav aria-label="Navegação Principal" className="hidden lg:flex items-center gap-1 xl:gap-1.5 text-[13px] font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
-          <Link
-            href="#como-funciona"
-            className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
-          >
-            {dict.nav.solutions}
-          </Link>
-          <Link
-            href="#como-resolve"
-            className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
-          >
-            {dict.nav.features}
-          </Link>
-          <Link
-            href="#comparativo"
-            className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
-          >
-            {dict.nav.comparison}
-          </Link>
-          <Link
-            href="#precos"
-            className="px-3 py-1.5 rounded-full hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-all"
-          >
-            {dict.nav.plans}
-          </Link>
+        <nav aria-label="Navegação principal" className="hidden items-center gap-1 whitespace-nowrap text-[13px] font-medium text-zinc-600 dark:text-zinc-300 lg:flex xl:gap-1.5">
+          {navItems.map((item) => (
+            <Link key={item.href} href={item.href} className="rounded-full px-3 py-1.5 transition-all hover:bg-zinc-100/80 hover:text-zinc-950 dark:hover:bg-zinc-800/60 dark:hover:text-white">
+              {item.label}
+            </Link>
+          ))}
         </nav>
 
-        {/* Right: Actions & Utilities Island */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
-          {/* SVG Country Flag Selector & Theme Toggle (Hidden on <sm to keep dock compact) */}
-          <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <LanguageSelector
-              currentLocale={currentLocale}
-              onChangeLocale={onChangeLocale}
-            />
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
+          <div className="hidden shrink-0 items-center gap-1.5 sm:flex sm:gap-2">
+            <LanguageSelector currentLocale={currentLocale} onChangeLocale={onChangeLocale} />
             <ThemeToggle />
           </div>
 
-          {/* Login Link */}
-          <Link
-            href="/login"
-            className="hidden sm:inline-flex items-center justify-center text-xs font-semibold px-3.5 py-1.5 rounded-full text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-all"
-          >
+          <Link href="/login" className="hidden items-center justify-center rounded-full border border-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-zinc-700 transition-all hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-200 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 sm:inline-flex">
             {dict.nav.login}
           </Link>
-
-          {/* Primary High-Contrast Emerald CTA */}
-          <Link
-            href="/login?signup=true"
-            className="btn btn-primary text-[11px] sm:text-xs font-extrabold uppercase tracking-wider py-1.5 sm:py-2 px-3 sm:px-5 rounded-full shadow-sm flex items-center gap-1 sm:gap-1.5 shrink-0"
-          >
+          <Link href="/login?signup=true" className="btn btn-primary flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider sm:gap-1.5 sm:px-5 sm:py-2 sm:text-xs">
             <span>{dict.nav.signup}</span>
-            <ArrowRight className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-white" />
+            <ArrowRight className="h-3 w-3 text-white sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           </Link>
-
-          {/* Mobile Menu Trigger */}
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden h-9 w-9 rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 flex items-center justify-center hover:border-zinc-300 shrink-0 cursor-pointer"
-            aria-label="Alternar Menu"
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100/80 text-zinc-700 transition-colors hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900/80 dark:text-zinc-300 lg:hidden"
+            aria-label="Alternar menu"
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-navigation-drawer"
           >
-            {mobileMenuOpen ? (
-              <X className="w-4 h-4 text-rose-500" />
-            ) : (
-              <Menu className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
-            )}
+            {mobileMenuOpen ? <X className="h-4 w-4 text-rose-500" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div id="mobile-navigation-drawer" className="lg:hidden w-full mt-3 bg-white/98 dark:bg-zinc-950/98 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-2xl backdrop-blur-2xl flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-200 z-50">
-          <div className="flex items-center justify-between pb-3.5 border-b border-zinc-100 dark:border-zinc-900">
-            <span className="text-xs font-mono font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-              {dict.dashboard?.settings || 'Preferências'}
-            </span>
+        <div id="mobile-navigation-drawer" className="mt-3 flex w-full flex-col gap-4 rounded-3xl border border-zinc-200 bg-white/98 p-6 shadow-2xl backdrop-blur-2xl dark:border-zinc-800 dark:bg-zinc-950/98 lg:hidden">
+          <div className="flex items-center justify-between border-b border-zinc-100 pb-3.5 dark:border-zinc-900">
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{currentLocale.startsWith('en') ? 'Navigate' : currentLocale.startsWith('es') ? 'Navegar' : 'Navegar'}</span>
             <div className="flex items-center gap-2">
-              <LanguageSelector
-                currentLocale={currentLocale}
-                onChangeLocale={(loc) => {
-                  onChangeLocale(loc);
-                  setMobileMenuOpen(false);
-                }}
-              />
+              <LanguageSelector currentLocale={currentLocale} onChangeLocale={(locale) => { onChangeLocale(locale); setMobileMenuOpen(false); }} />
               <ThemeToggle />
             </div>
           </div>
 
           <div className="flex flex-col gap-1">
-            <Link
-              href="#como-funciona"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.solutions}
-            </Link>
-            <Link
-              href="#como-resolve"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.features}
-            </Link>
-            <Link
-              href="#comparativo"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.comparison}
-            </Link>
-            <Link
-              href="#calculadora"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.calculator}
-            </Link>
-            <Link
-              href="#depoimentos"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.testimonials || 'Depoimentos'}
-            </Link>
-            <Link
-              href="#precos"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.plans}
-            </Link>
-            <Link
-              href="#duvidas"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[14px] font-medium text-zinc-700 dark:text-zinc-300 hover:text-emerald-500 py-2.5 border-b border-zinc-100 dark:border-zinc-900 transition-colors"
-            >
-              {dict.nav.faq || 'Dúvidas'}
-            </Link>
+            {navItems.map((item) => (
+              <Link key={item.href} href={item.href} onClick={() => setMobileMenuOpen(false)} className="border-b border-zinc-100 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-emerald-600 dark:border-zinc-900 dark:text-zinc-300 dark:hover:text-emerald-400">
+                {item.label}
+              </Link>
+            ))}
           </div>
 
-          <div className="pt-3 flex items-center justify-between gap-3">
-            <Link
-              href="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[13px] font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 px-4 py-2.5 rounded-full w-1/2 text-center hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
-            >
+          <div className="flex items-center gap-3 pt-3">
+            <Link href="/login" onClick={() => setMobileMenuOpen(false)} className="w-1/2 rounded-full border border-zinc-200 px-4 py-2.5 text-center text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900">
               {dict.nav.login}
             </Link>
-            <Link
-              href="/login?signup=true"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[13px] font-semibold bg-emerald-500 text-white hover:bg-emerald-600 px-4 py-2.5 rounded-full w-1/2 text-center shadow-sm transition-colors"
-            >
+            <Link href="/login?signup=true" onClick={() => setMobileMenuOpen(false)} className="w-1/2 rounded-full bg-emerald-500 px-4 py-2.5 text-center text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-600">
               {dict.nav.signup}
             </Link>
           </div>

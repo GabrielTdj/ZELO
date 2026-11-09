@@ -1,10 +1,30 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import { Database } from '@/types/database.types';
+import { resolveDataRuntimeMode } from './runtime-mode';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder-supabase-url.supabase.co';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
-export const isMockMode = process.env.REAL_DB !== 'true';
+// NEXT_PUBLIC values must be referenced statically so Next.js can inline them
+// into the browser test bundle. Server-only test flags never cross that boundary.
+const publicRuntimeEnvironment = {
+  NODE_ENV: process.env.NODE_ENV,
+  ZELO_TEST_MODE: typeof window === 'undefined' ? process.env.ZELO_TEST_MODE : undefined,
+  ZELO_TEST_NETWORK_GUARD: typeof window === 'undefined' ? process.env.ZELO_TEST_NETWORK_GUARD : undefined,
+  NEXT_PUBLIC_ZELO_TEST_MODE: process.env.NEXT_PUBLIC_ZELO_TEST_MODE,
+  NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD: process.env.NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+};
+
+export const dataRuntimeMode = resolveDataRuntimeMode(publicRuntimeEnvironment);
+export const isMockMode = dataRuntimeMode === 'test';
+
+function assertConfiguredRuntime(): void {
+  if (dataRuntimeMode === 'misconfigured') {
+    throw new Error('Supabase runtime is not configured. Set real Supabase public variables or enable explicit non-production ZELO_TEST_MODE.');
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -28,7 +48,10 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
               background: '#0b0f19'
             },
             font: 'Outfit',
-            toneOfVoice: 'Profissional e acolhedor'
+            toneOfVoice: 'Profissional e acolhedor',
+            // Explicit provider identities used only by the local test runtime.
+            instagram_page_id: '178414000000000',
+            meta_page_id: 'page_meta_123'
           },
           brand_description: 'Clínica de estética e bem-estar focada em tratamentos faciais e autocuidado.',
           feedback_rules: [
@@ -256,13 +279,17 @@ export function getStaticDefaultData(tableName: string): Array<Record<string, un
         {
           id: 'mock-lp-1',
           client_id: 'mock-client-123',
-          headline: 'Cuide da Sua Pele',
-          subheadline: 'Tratamentos estéticos personalizados para você se sentir incrível.',
-          sections: {
-            benefits: ['Resultados rápidos', 'Profissionais qualificados', 'Ambiente acolhedor']
-          },
-          cta_destination: 'https://wa.me/5511999999999',
-          is_published: true,
+            headline: 'Informações da empresa',
+            subheadline: 'Conteúdo local em rascunho, pendente de revisão antes da publicação.',
+            sections: {
+              benefits: [{ title: 'Informações', description: 'Detalhes fornecidos pelo operador e ainda não aprovados para publicação.' }]
+            },
+            cta_destination: 'whatsapp',
+            is_published: false,
+            claim_review_status: 'pending',
+            claim_evidence: {},
+            claim_reviewed_by: null,
+            claim_reviewed_at: null,
           updated_at: new Date().toISOString()
         }
       ];
@@ -425,7 +452,7 @@ class MockQueryBuilder {
   private tableName: string;
   private isCountQuery: boolean = false;
   private isSingleQuery: boolean = false;
-  private filters: Array<{ type: 'eq' | 'gte' | 'lte' | 'lt' | 'gt'; col: string; val: unknown }> = [];
+  private filters: Array<{ type: 'eq' | 'neq' | 'gte' | 'lte' | 'lt' | 'gt' | 'contains'; col: string; val: unknown }> = [];
   private orderCol: string | null = null;
   private orderAsc: boolean = true;
   private limitCount: number | null = null;
@@ -454,6 +481,11 @@ class MockQueryBuilder {
     return this;
   }
 
+  neq(column: string, value: unknown) {
+    this.filters.push({ type: 'neq', col: column, val: value });
+    return this;
+  }
+
   gte(column: string, value: unknown) {
     this.filters.push({ type: 'gte', col: column, val: value });
     return this;
@@ -471,6 +503,11 @@ class MockQueryBuilder {
 
   gt(column: string, value: unknown) {
     this.filters.push({ type: 'gt', col: column, val: value });
+    return this;
+  }
+
+  contains(column: string, value: unknown) {
+    this.filters.push({ type: 'contains', col: column, val: value });
     return this;
   }
 
@@ -618,10 +655,16 @@ class MockQueryBuilder {
           for (const filter of this.filters) {
             const itemVal = item[filter.col];
             if (filter.type === 'eq' && itemVal !== filter.val) match = false;
+            if (filter.type === 'neq' && itemVal === filter.val) match = false;
             if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
             if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
             if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
             if (filter.type === 'gt' && !((itemVal as number | string) > (filter.val as number | string))) match = false;
+            if (filter.type === 'contains') {
+              const expected = filter.val as Record<string, unknown>;
+              const actual = itemVal as Record<string, unknown> | null;
+              if (!actual || !Object.entries(expected).every(([key, value]) => actual[key] === value)) match = false;
+            }
           }
           if (match) {
             deletedRecords.push(item);
@@ -657,6 +700,7 @@ class MockQueryBuilder {
           for (const filter of this.filters) {
             const itemVal = item[filter.col];
             if (filter.type === 'eq' && itemVal !== filter.val) match = false;
+            if (filter.type === 'neq' && itemVal === filter.val) match = false;
             if (filter.type === 'gte' && !((itemVal as number | string) >= (filter.val as number | string))) match = false;
             if (filter.type === 'lte' && !((itemVal as number | string) <= (filter.val as number | string))) match = false;
             if (filter.type === 'lt' && !((itemVal as number | string) < (filter.val as number | string))) match = false;
@@ -702,10 +746,17 @@ class MockQueryBuilder {
             }
             return itemVal === filter.val;
           }
+          if (filter.type === 'neq') return itemVal !== filter.val;
           if (filter.type === 'gte') return (itemVal as number | string) >= (filter.val as number | string);
           if (filter.type === 'lte') return (itemVal as number | string) <= (filter.val as number | string);
           if (filter.type === 'lt') return (itemVal as number | string) < (filter.val as number | string);
           if (filter.type === 'gt') return (itemVal as number | string) > (filter.val as number | string);
+          if (filter.type === 'contains') {
+            const expected = filter.val as Record<string, unknown>;
+            const actual = itemVal as Record<string, unknown> | null;
+            if (!actual) return false;
+            return Object.entries(expected).every(([key, value]) => actual[key] === value);
+          }
           return true;
         });
       }
@@ -783,10 +834,32 @@ class MockQueryBuilder {
 }
 
 // Custom Mock Client
+const MOCK_SESSION_EXPIRY_KEY = 'zelo_mock_session_expires_at';
+
+function mockSessionExpiry(): number | null {
+  if (typeof window === 'undefined' || localStorage.getItem('zelo_mock_session') !== 'true') return null;
+  const stored = localStorage.getItem(MOCK_SESSION_EXPIRY_KEY);
+  if (stored === null) {
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+    localStorage.setItem(MOCK_SESSION_EXPIRY_KEY, String(expiresAt));
+    return expiresAt;
+  }
+  const expiresAt = Number(stored);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) {
+    localStorage.removeItem('zelo_mock_session');
+    localStorage.removeItem('zelo_mock_user');
+    localStorage.removeItem(MOCK_SESSION_EXPIRY_KEY);
+    return null;
+  }
+  return expiresAt;
+}
+
 const mockSupabase = {
   auth: {
     getSession: async () => {
       if (typeof window !== 'undefined' && localStorage.getItem('zelo_mock_session') === 'true') {
+        const expiresAt = mockSessionExpiry();
+        if (!expiresAt) return { data: { session: null }, error: null };
         const mockUserJson = localStorage.getItem('zelo_mock_user');
         const mockUser = mockUserJson ? JSON.parse(mockUserJson) : {
           id: 'mock-user-123',
@@ -794,7 +867,7 @@ const mockSupabase = {
         };
         const mockSession = {
           user: mockUser,
-          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          expires_at: expiresAt,
         };
         return { data: { session: mockSession }, error: null };
       }
@@ -808,33 +881,6 @@ const mockSupabase = {
       const emailSlug = email.toLowerCase().replace(/[^a-z0-9]/g, '');
       const userId = `mock-user-${emailSlug}`;
 
-      if (typeof window !== 'undefined') {
-        const storedProfilesKey = 'zelo_mock_db_user_profiles';
-        let profiles: Array<Record<string, unknown>> = [];
-        try {
-          const stored = localStorage.getItem(storedProfilesKey);
-          if (stored) {
-            profiles = JSON.parse(stored);
-          } else {
-            profiles = getStaticDefaultData('user_profiles');
-          }
-        } catch {
-          profiles = getStaticDefaultData('user_profiles');
-        }
-
-        // Check if profile already exists
-        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
-        if (!exists) {
-          profiles.push({
-            id: userId,
-            client_id: null,
-            role: 'user',
-            created_at: new Date().toISOString()
-          });
-          localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
-        }
-      }
-
       const mockUser = {
         id: userId,
         email: email,
@@ -843,10 +889,8 @@ const mockSupabase = {
       return {
         data: {
           user: mockUser,
-          session: {
-            user: mockUser,
-            expires_at: Math.floor(Date.now() / 1000) + 3600,
-          }
+          // Explicit fixture: email confirmation is pending. No profile/session is provisioned.
+          session: null,
         },
         error: null
       };
@@ -868,6 +912,12 @@ const mockSupabase = {
         userId = 'mock-user-123';
         userRole = 'admin';
         client_id = 'mock-client-123';
+        if (typeof window !== 'undefined' && localStorage.getItem('zelo_test_recovery_password_hash')) {
+          const { hashMockRecoveryPassword } = await import('./password-recovery-mock');
+          if (await hashMockRecoveryPassword(password) !== localStorage.getItem('zelo_test_recovery_password_hash')) {
+            return { data: { user: null, session: null }, error: { message: 'Erro de Login: Credenciais inválidas.' } };
+          }
+        }
       } else {
         const emailSlug = email.toLowerCase().replace(/[^a-z0-9]/g, '');
         userId = `mock-user-${emailSlug}`;
@@ -907,6 +957,7 @@ const mockSupabase = {
       if (typeof window !== 'undefined') {
         localStorage.setItem('zelo_mock_session', 'true');
         localStorage.setItem('zelo_mock_user', JSON.stringify({ id: userId, email }));
+        localStorage.setItem(MOCK_SESSION_EXPIRY_KEY, String(Math.floor(Date.now() / 1000) + 3600));
       }
 
       const mockUser = {
@@ -927,6 +978,7 @@ const mockSupabase = {
     },
     getUser: async () => {
       if (typeof window !== 'undefined' && localStorage.getItem('zelo_mock_session') === 'true') {
+        if (!mockSessionExpiry()) return { data: { user: null }, error: null };
         const mockUserJson = localStorage.getItem('zelo_mock_user');
         const mockUser = mockUserJson ? JSON.parse(mockUserJson) : {
           id: 'mock-user-123',
@@ -938,66 +990,31 @@ const mockSupabase = {
       return { data: { user: null }, error: null };
     },
     signInWithOAuth: async ({ provider, options }: { provider: 'google' | 'azure' | 'apple' | string; options?: { redirectTo?: string; queryParams?: Record<string, string> } }) => {
-      const providerSlug = (provider || 'google').toLowerCase();
-      const email = `demo.${providerSlug}@zelo.ai`;
-      const userId = `mock-user-${providerSlug}`;
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('zelo_mock_session', 'true');
-        localStorage.setItem('zelo_mock_user', JSON.stringify({ 
-          id: userId, 
-          email, 
-          app_metadata: { provider: providerSlug },
-          user_metadata: { full_name: `Demo ${providerSlug.toUpperCase()} User` } 
-        }));
-
-        const storedProfilesKey = 'zelo_mock_db_user_profiles';
-        let profiles: Array<Record<string, unknown>> = [];
-        try {
-          const stored = localStorage.getItem(storedProfilesKey);
-          if (stored) {
-            profiles = JSON.parse(stored);
-          } else {
-            profiles = getStaticDefaultData('user_profiles');
-          }
-        } catch {
-          profiles = getStaticDefaultData('user_profiles');
-        }
-
-        const exists = profiles.some((p: Record<string, unknown>) => p.id === userId);
-        if (!exists) {
-          profiles.push({
-            id: userId,
-            client_id: 'mock-client-123',
-            role: 'user',
-            accepted_terms_at: new Date().toISOString(),
-            accepted_terms_version: 'v1.0',
-            accepted_ip: '127.0.0.1',
-            created_at: new Date().toISOString()
-          });
-          localStorage.setItem(storedProfilesKey, JSON.stringify(profiles));
-        }
-
-        if (options?.redirectTo) {
-          const redirectUrl = options.redirectTo.startsWith('http')
-            ? new URL(options.redirectTo)
-            : new URL(options.redirectTo, window.location.origin);
-          redirectUrl.searchParams.set('code', `mock-oauth-code-${providerSlug}`);
-          return { data: { provider, url: redirectUrl.toString() }, error: null };
-        }
+      if (typeof window === 'undefined' || !['google', 'azure', 'apple'].includes(provider) || !options?.redirectTo) {
+        return { data: { provider, url: null }, error: { message: 'Fluxo OAuth de teste indisponível.' } };
       }
-
-      return {
-        data: {
-          provider,
-          url: options?.redirectTo || '/dashboard'
-        },
-        error: null
-      };
+      const redirectUrl = new URL(options.redirectTo, window.location.origin);
+      if (redirectUrl.origin !== window.location.origin || redirectUrl.pathname !== '/auth/callback') {
+        return { data: { provider, url: null }, error: { message: 'Retorno OAuth de teste inválido.' } };
+      }
+      const code = `mock-oauth-code-${crypto.randomUUID()}`;
+      sessionStorage.setItem('zelo_mock_oauth_pending', JSON.stringify({ code, provider, issuedAt: Date.now() }));
+      redirectUrl.searchParams.set('code', code);
+      // A test authorization response is not a session. Only the callback can complete it.
+      return { data: { provider, url: redirectUrl.href }, error: null };
     },
     exchangeCodeForSession: async (code: string) => {
-      const codeStr = String(code || '');
-      const providerSlug = codeStr.includes('azure') ? 'azure' : codeStr.includes('apple') ? 'apple' : 'google';
+      const rejected = { data: { user: null, session: null }, error: { message: 'Código OAuth de teste inválido ou expirado.' } };
+      if (typeof window === 'undefined') return rejected;
+      const stored = sessionStorage.getItem('zelo_mock_oauth_pending');
+      sessionStorage.removeItem('zelo_mock_oauth_pending');
+      if (!stored) return rejected;
+      let pending: { code?: unknown; provider?: unknown; issuedAt?: unknown };
+      try { pending = JSON.parse(stored); } catch { return rejected; }
+      if (!pending || pending.code !== code || typeof pending.provider !== 'string' ||
+          !['google', 'azure', 'apple'].includes(pending.provider) || typeof pending.issuedAt !== 'number' ||
+          Date.now() - pending.issuedAt < 0 || Date.now() - pending.issuedAt > 300_000) return rejected;
+      const providerSlug = pending.provider;
       const email = `demo.${providerSlug}@zelo.ai`;
       const userId = `mock-user-${providerSlug}`;
 
@@ -1015,6 +1032,10 @@ const mockSupabase = {
         expires_at: Math.floor(Date.now() / 1000) + 3600,
       };
 
+      localStorage.setItem('zelo_mock_session', 'true');
+      localStorage.setItem('zelo_mock_user', JSON.stringify(mockUser));
+      localStorage.setItem(MOCK_SESSION_EXPIRY_KEY, String(Math.floor(Date.now() / 1000) + 3600));
+
       return {
         data: { user: mockUser, session: mockSession },
         error: null
@@ -1024,6 +1045,7 @@ const mockSupabase = {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('zelo_mock_session');
         localStorage.removeItem('zelo_mock_user');
+        localStorage.removeItem(MOCK_SESSION_EXPIRY_KEY);
       }
       return { error: null };
     }
@@ -1044,28 +1066,23 @@ const mockSupabase = {
   }
 };
 
-const realSupabase = createClient(supabaseUrl, supabaseAnonKey);
+const realSupabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    flowType: 'pkce',
+    persistSession: true,
+    autoRefreshToken: true,
+    // The browser callback owns the single code exchange and its failure states.
+    detectSessionInUrl: false,
+  },
+});
 
-// standard public client with dynamic mock mode delegation for local environment and tests
+// Public client. Mock behavior is available only in an explicitly marked non-production test process.
 export const supabase: any = new Proxy({} as any, {
   get(_target, prop) {
     const mockRecord = mockSupabase as unknown as Record<string | symbol, unknown>;
     const realRecord = realSupabase as unknown as Record<string | symbol, unknown>;
-    if (typeof window !== 'undefined' && (localStorage.getItem('zelo_mock_session') === 'true' || ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && isMockMode))) {
-      return mockRecord[prop];
-    }
-    return isMockMode ? mockRecord[prop] : realRecord[prop];
+    if (isMockMode) return mockRecord[prop];
+    assertConfiguredRuntime();
+    return realRecord[prop];
   }
 });
-
-// admin client for backend queries requiring service role privileges
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-export const supabaseAdmin: any = (supabaseServiceRoleKey && !isMockMode
-  ? createClient(supabaseUrl, supabaseServiceRoleKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    })
-  : supabase);

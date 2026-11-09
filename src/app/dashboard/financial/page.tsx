@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getPlanPermissions } from '@/lib/plan-gates';
+import { authenticatedFetch } from '@/lib/auth';
 
 interface FinancialMetrics {
   totalRevenueBrl: number;
@@ -42,55 +43,9 @@ interface ChurnAnalysis {
   analyzedAt: string;
 }
 
-const DEFAULT_CLIENT = {
-  id: 'mock-client-123',
-  name: 'Cliente Zelo',
-  activeTier: 'intermediate',
-  currencyCode: 'BRL',
-  currencySymbol: 'R$',
-  paymentGateway: 'mercadopago',
-};
-
-const DEFAULT_METRICS: FinancialMetrics = {
-  totalRevenueBrl: 598,
-  successfulPaymentsCount: 2,
-  failedPaymentsCount: 0,
-  latAmExemptInvoicesCount: 1,
-  currentDunningStage: 0,
-};
-
-const DEFAULT_CHURN: ChurnAnalysis = {
-  churnRiskScore: 15,
-  primaryReason: 'Baixa ocorrência de inadimplência e bom uso do bot',
-  retentionPlan: 'Manter oferta de renovação com desconto no plano anual',
-  analyzedAt: '2026-08-07T00:00:00.000Z',
-};
-
-const DEFAULT_AUDITS: AuditRecord[] = [
-  {
-    id: 'aud-1',
-    event_type: 'payment_success',
-    amount: 299,
-    currency: 'BRL',
-    invoice_number: 'NFE-BR-99A1X',
-    tax_status: 'issued',
-    dunning_stage: 0,
-    created_at: '2026-08-07T00:00:00.000Z',
-  },
-  {
-    id: 'aud-2',
-    event_type: 'payment_success',
-    amount: 199,
-    currency: 'USD',
-    invoice_number: 'NFE-EXP-77B2Z',
-    tax_status: 'exempt',
-    dunning_stage: 0,
-    created_at: '2026-08-06T00:00:00.000Z',
-  },
-];
-
 export default function FinancialDashboardPage() {
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [data, setData] = useState<{
     client: {
       id: string;
@@ -107,16 +62,22 @@ export default function FinancialDashboardPage() {
 
   const fetchFinancialData = useCallback(async () => {
     setLoading(true);
+    setErrorMessage(null);
     try {
-      const res = await fetch('/api/financial/audits');
+      const res = await authenticatedFetch('/api/financial/audits');
       if (res.ok) {
         const json = await res.json();
         if (json.success) {
           setData(json);
+        } else {
+          setErrorMessage('Dados financeiros indisponíveis.');
         }
+      } else {
+        setErrorMessage('Dados financeiros indisponíveis.');
       }
     } catch (err) {
       console.error('Erro ao carregar dados financeiros:', err);
+      setErrorMessage('Não foi possível consultar os dados financeiros.');
     } finally {
       setLoading(false);
     }
@@ -130,16 +91,34 @@ export default function FinancialDashboardPage() {
     init();
   }, [fetchFinancialData]);
 
-  const client = data?.client || DEFAULT_CLIENT;
-  const metrics = data?.metrics || DEFAULT_METRICS;
-  const churn = data?.churnAnalysis || DEFAULT_CHURN;
-  const audits = data?.audits || DEFAULT_AUDITS;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-primary)] flex items-center justify-center text-zinc-500" role="status">
+        <RefreshCw className="w-5 h-5 animate-spin mr-2" /> Carregando dados financeiros...
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-primary)] flex items-center justify-center p-6 text-[var(--fg-primary)]">
+        <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 text-center space-y-4" role="alert">
+          <ShieldCheck className="w-10 h-10 mx-auto text-amber-500" aria-hidden="true" />
+          <h1 className="text-xl font-bold">Dados financeiros indisponíveis</h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{errorMessage || 'Nenhum registro financeiro foi disponibilizado para este tenant.'}</p>
+          <button type="button" onClick={fetchFinancialData} className="min-h-[44px] px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Tentar novamente</button>
+        </div>
+      </div>
+    );
+  }
+
+  const { client, metrics, churnAnalysis: churn, audits } = data;
 
   const permissions = getPlanPermissions({ active_tier: client.activeTier });
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 p-4 sm:p-6 lg:p-8 transition-colors">
-      <div className="max-w-7xl mx-auto space-y-8">
+    <div className="w-full min-w-0 max-w-full overflow-x-hidden min-h-screen bg-[#FAF9F6] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 p-4 sm:p-6 lg:p-8 transition-colors">
+      <div className="max-w-7xl mx-auto space-y-8 min-w-0">
         {/* Header Section */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-6">
           <div>
@@ -162,9 +141,10 @@ export default function FinancialDashboardPage() {
           </div>
 
           <button
+            type="button"
             onClick={fetchFinancialData}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shadow-sm cursor-pointer shrink-0"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shadow-sm cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-4 h-4 text-emerald-500 ${loading ? 'animate-spin' : ''}`} />
             Atualizar Status
@@ -175,27 +155,27 @@ export default function FinancialDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm">
             <div className="flex items-center justify-between text-zinc-500 text-xs font-semibold mb-2">
-              <span>Faturamento Processado</span>
+              <span>Receita conciliada (observada)</span>
               <CreditCard className="w-4 h-4 text-emerald-500" />
             </div>
             <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
               {client.currencySymbol} {metrics.totalRevenueBrl.toFixed(2)}
             </div>
             <div className="text-xs text-zinc-500 mt-1">
-              {metrics.successfulPaymentsCount} pagamentos aprovados via Mercado Pago
+              {metrics.successfulPaymentsCount} registros de pagamento persistidos
             </div>
           </div>
 
           <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm">
             <div className="flex items-center justify-between text-zinc-500 text-xs font-semibold mb-2">
-              <span>Isenção Fiscal LatAm</span>
+              <span>Classificação fiscal informada</span>
               <Globe className="w-4 h-4 text-sky-500" />
             </div>
             <div className="text-2xl font-bold text-sky-600 dark:text-sky-400">
-              {metrics.latAmExemptInvoicesCount} NF-e
+              {metrics.latAmExemptInvoicesCount} registros
             </div>
             <div className="text-xs text-zinc-500 mt-1">
-              Exportação de Serviços (Isenção ISS/PIS/COFINS)
+              Não é comprovação de isenção ou emissão fiscal
             </div>
           </div>
 
@@ -205,23 +185,23 @@ export default function FinancialDashboardPage() {
               <AlertTriangle className="w-4 h-4 text-amber-500" />
             </div>
             <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-              {metrics.failedPaymentsCount > 0 ? `Estágio ${metrics.currentDunningStage}` : 'Em dia'}
+              {metrics.failedPaymentsCount > 0 ? `Estágio ${metrics.currentDunningStage}` : 'Sem falhas registradas'}
             </div>
             <div className="text-xs text-zinc-500 mt-1">
-              {metrics.failedPaymentsCount > 0 ? 'Aviso amigável via WhatsApp' : 'Sem inadimplência pendente'}
+              {metrics.failedPaymentsCount > 0 ? 'Ação registrada; entrega não verificada' : 'Nenhuma falha persistida no recorte'}
             </div>
           </div>
 
           <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm">
             <div className="flex items-center justify-between text-zinc-500 text-xs font-semibold mb-2">
-              <span>Risco de Churn (IA)</span>
+              <span>Risco heurístico (não validado)</span>
               <TrendingDown className="w-4 h-4 text-purple-500" />
             </div>
             <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">
               {churn.churnRiskScore}%
             </div>
             <div className="text-xs text-zinc-500 mt-1 truncate">
-              {churn.churnRiskScore > 50 ? 'Atenção necessária' : 'Risco baixo'}
+              Estimativa baseada em registros locais
             </div>
           </div>
         </div>
@@ -273,10 +253,10 @@ export default function FinancialDashboardPage() {
             <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
               <div className="font-semibold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                Sincronização com Mercado Pago Ativa
+                Gateway configurado: {client.paymentGateway || 'não informado'}
               </div>
               <p>
-                Qualquer alteração de status ou renovação atualiza instantaneamente as permissões e cotas do sistema.
+                O gateway configurado não comprova webhook, liquidação ou sincronização em tempo real nesta tela.
               </p>
             </div>
           </div>
@@ -287,14 +267,14 @@ export default function FinancialDashboardPage() {
               <div>
                 <h3 className="text-lg font-bold flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-sky-500" />
-                  Regra Fiscal de Exportação (LatAm)
+                  Regra fiscal de exportação (rascunho)
                 </h3>
                 <p className="text-xs text-zinc-500">
-                  Lei Complementar 116/2003 — Isenção tributária para clientes internacionais
+                  Referência informativa; requer revisão profissional
                 </p>
               </div>
               <span className="px-3 py-1 text-xs font-bold rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                Isenção Ativa
+                Revisão fiscal pendente
               </span>
             </div>
 
@@ -315,7 +295,7 @@ export default function FinancialDashboardPage() {
                   Enquadramento Tributário Aplicado:
                 </div>
                 <p className="text-zinc-600 dark:text-zinc-400">
-                  Isenção total de ISS (Imposto Sobre Serviços), PIS e COFINS para serviços de software exportados para a América Latina.
+                  Regra de classificação pendente de validação profissional; este painel não constitui orientação tributária.
                 </p>
               </div>
             </div>
@@ -335,7 +315,7 @@ export default function FinancialDashboardPage() {
               </p>
             </div>
             <span className="text-xs text-zinc-400">
-              Analizado em: {new Date(churn.analyzedAt).toLocaleDateString('pt-BR')}
+                Heurística local analisada em: {new Date(churn.analyzedAt).toLocaleDateString('pt-BR')}
             </span>
           </div>
 

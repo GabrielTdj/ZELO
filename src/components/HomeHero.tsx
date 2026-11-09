@@ -1,149 +1,106 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Zap, Star, ChevronDown } from 'lucide-react';
-import NeuralBrainVisualizer from '@/components/NeuralBrainVisualizer';
-import { getDictionary, SupportedLocale } from '@/lib/i18n';
+import { ArrowRight, CheckCircle2, ChevronDown } from 'lucide-react';
+import CommercialPreview from '@/components/CommercialPreview';
+import type { SupportedLocale } from '@/lib/i18n';
 
-interface HomeHeroProps {
-  locale?: SupportedLocale;
-}
+const copy = {
+  pt: {
+    title: 'Da demanda à agenda. Com contexto.',
+    subtitle: 'Uma camada comercial para organizar Ads, copy, carrosséis, conversas e agenda — com contexto e controle humano em cada etapa.',
+    primary: 'Ver o ciclo comercial',
+    secondary: 'Entrar no ambiente',
+    items: ['Criação e distribuição de demanda', 'Contexto compartilhado entre marketing e atendimento', 'Próxima ação visível antes de qualquer efeito externo'],
+    note: 'Demonstração local · dados ilustrativos · nenhum provedor é ativado nesta página.',
+    capabilities: ['Ads', 'Copy', 'Carrosséis', 'Conversas', 'Agenda'],
+    scroll: 'Explorar o ciclo comercial',
+  },
+  en: {
+    title: 'From demand to booking. With context.',
+    subtitle: 'A commercial layer to organize ads, copy, carousels, conversations, and booking — with shared context and human control at every stage.',
+    primary: 'See the commercial cycle',
+    secondary: 'Access workspace',
+    items: ['Demand creation and distribution', 'Shared context between marketing and sales', 'The next action is visible before any external effect'],
+    note: 'Local demonstration · illustrative data · no provider is activated on this page.',
+    capabilities: ['Ads', 'Copy', 'Carousels', 'Conversations', 'Booking'],
+    scroll: 'Explore the commercial cycle',
+  },
+  es: {
+    title: 'De la demanda a la agenda. Con contexto.',
+    subtitle: 'Una capa comercial para organizar Ads, copy, carruseles, conversaciones y agenda — con contexto y control humano en cada etapa.',
+    primary: 'Ver el ciclo comercial',
+    secondary: 'Acceder al entorno',
+    items: ['Creación y distribución de demanda', 'Contexto compartido entre marketing y ventas', 'Próxima acción visible antes de cualquier efecto externo'],
+    note: 'Demostración local · datos ilustrativos · ningún proveedor se activa en esta página.',
+    capabilities: ['Ads', 'Copy', 'Carruseles', 'Conversaciones', 'Agenda'],
+    scroll: 'Explorar el ciclo comercial',
+  },
+} as const;
 
-export default function HomeHero({ locale = 'pt-BR' }: HomeHeroProps) {
-  const dict = getDictionary(locale);
-
-  const checklistItems = [
-    dict.hero.bullet1,
-    dict.hero.bullet2,
-    dict.hero.bullet3,
-    dict.hero.bullet4,
-  ];
+export default function HomeHero({ locale = 'pt-BR' }: { locale?: SupportedLocale }) {
+  const language = locale.startsWith('en') ? copy.en : locale.startsWith('es') ? copy.es : copy.pt;
 
   return (
-    <section className="relative overflow-hidden min-h-[100dvh] flex flex-col justify-between pt-20 sm:pt-22 lg:pt-20 pb-2 sm:pb-3 bg-transparent transition-colors duration-300">
-      {/* Background Subtle Gradient Glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-emerald-500/10 dark:bg-emerald-500/15 blur-[120px] rounded-full pointer-events-none -z-10 animate-pulse-glow" />
-
-      {/* Main Hero Container - Vertically Centered Across Any Viewport */}
-      <div className="container max-w-7xl relative z-10 px-4 sm:px-6 lg:px-8 mx-auto my-auto">
-        
-        {/* Asymmetric Split Layout: Left Impact Copy (7 cols) + Right Live Bot Visualizer (5 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 items-center py-2 sm:py-3">
-          
-          {/* Left Column: Epic.new Style Bold Headline & Value Pitch */}
-          <div className="lg:col-span-7 text-left space-y-3.5 sm:space-y-4 lg:space-y-4.5">
-            
-            {/* Top Monospaced Pill Tag */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-mono font-bold tracking-tight">
-              <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-500 animate-pulse" />
-              <span>{dict.hero.badge}</span>
-            </div>
-            
-            {/* Direct Impact Headline */}
-            <h1 className="text-3xl sm:text-4xl lg:text-[2.85rem] xl:text-[3.4rem] font-black font-display tracking-[-0.03em] leading-[1.1] sm:leading-[1.06] text-zinc-900 dark:text-zinc-50">
-              {dict.hero.titleLine1}{' '}
-              <span className="text-emerald-600 dark:text-emerald-400 underline decoration-emerald-500/30 underline-offset-4 sm:underline-offset-6">
-                {dict.hero.titleGradient}
+    <section className="relative flex min-h-[100dvh] items-center overflow-hidden px-0 pb-10 pt-32 sm:pb-16 sm:pt-36">
+      <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-14">
+          <div className="min-w-0 space-y-8">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-600/20 bg-emerald-500/10 px-3 py-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                Zelo.AI
               </span>
-              {dict.hero.titleLine2}
-            </h1>
+              <span className="text-zinc-500 dark:text-zinc-400">{language.note.split('·')[0].trim()}</span>
+            </div>
 
-            {/* Sub-headline */}
-            <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-xl leading-relaxed font-sans font-normal">
-              {dict.hero.subtitle}
+            <h1 className="max-w-3xl text-balance font-display text-5xl font-black leading-[0.98] tracking-[-0.045em] text-zinc-950 dark:text-zinc-50 sm:text-6xl lg:text-[4.35rem]">
+              {language.title}
+            </h1>
+            <p className="max-w-2xl text-base leading-relaxed text-zinc-600 dark:text-zinc-300 sm:text-lg">
+              {language.subtitle}
             </p>
 
-            {/* Grid de 4 Bullets Táticos em Cards Neomórficos com Texto Completo */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 max-w-xl text-left pt-1">
-              {checklistItems.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2.5 text-xs lg:text-[12.5px] font-bold text-zinc-800 dark:text-zinc-200 bg-white/90 dark:bg-[#1C1C20] py-2 px-3 rounded-xl border border-zinc-200/90 dark:border-zinc-800 shadow-xs backdrop-blur-sm">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <ul className="grid max-w-2xl gap-3" aria-label="O que a Zelo organiza">
+              {language.items.map((item) => (
+                <li key={item} className="flex items-start gap-3 text-sm font-medium text-zinc-700 dark:text-zinc-200">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <span>{item}</span>
-                </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link href="#fluxo" className="btn btn-primary min-h-[48px] px-7 py-3.5 text-sm">
+                {language.primary}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link href="/login" className="btn btn-secondary min-h-[48px] px-7 py-3.5 text-sm">
+                {language.secondary}
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-200/80 pt-5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+              <span>{language.note}</span>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1" aria-label="Áreas da operação comercial">
+              {language.capabilities.map((capability) => (
+                <span key={capability} className="rounded-full border border-zinc-200 bg-white/70 px-3 py-1.5 text-xs font-semibold text-zinc-600 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300">
+                  {capability}
+                </span>
               ))}
             </div>
-
-            {/* Soft Lux Dual Pill CTAs */}
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center pt-1.5">
-              <Link
-                href="/login?signup=true"
-                className="btn btn-primary text-xs sm:text-[13px] font-extrabold uppercase tracking-wider py-3 px-6 sm:px-7 rounded-full shadow-lg flex items-center justify-center gap-2 hover:scale-105 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <span>{dict.hero.ctaPrimary}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-white" />
-              </Link>
-
-              <Link
-                href="#precos"
-                className="btn btn-secondary text-xs sm:text-[13px] font-bold uppercase tracking-wider py-3 px-5 sm:px-6 rounded-full border border-zinc-300 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-emerald-500/50 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px]"
-              >
-                <span>{dict.hero.ctaSecondary}</span>
-              </Link>
-            </div>
-
-            {/* Social Proof Strip Inspired by epic.new */}
-            <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-wrap items-center gap-3.5 sm:gap-5">
-              <div className="flex items-center -space-x-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_1.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_2.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/avatars/avatar_3.jpg"
-                  alt="Cliente Zelo.AI"
-                  className="w-8 h-8 rounded-full object-cover border-2 border-white dark:border-zinc-950 shadow-sm ring-1 ring-emerald-500/20"
-                />
-                <div className="w-8 h-8 rounded-full bg-emerald-500 text-zinc-950 font-mono font-black text-[10px] flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-sm">
-                  +500
-                </div>
-              </div>
-              
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-1 text-amber-500">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                  <span className="text-xs sm:text-[13px] font-bold text-zinc-900 dark:text-zinc-100 ml-1">4.9/5.0</span>
-                </div>
-                <p className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400">
-                  {dict.hero.rating}
-                </p>
-              </div>
-            </div>
-
           </div>
 
-          {/* Right Column: Interactive Zelo Robot Simulator (5 cols) */}
-          <div className="lg:col-span-5 relative">
-            <div className="relative z-10">
-              <NeuralBrainVisualizer locale={locale} />
-            </div>
+          <div className="min-w-0 lg:translate-y-4">
+            <CommercialPreview locale={locale} />
           </div>
-
         </div>
 
-      </div>
-
-      {/* Scroll Down Indicator with Pulsing Scale Animation */}
-      <div className="relative z-10 flex flex-col items-center justify-center pt-1 pb-1 shrink-0">
-        <Link
-          href="#problema"
-          aria-label="Rolar para baixo"
-          className="group flex flex-col items-center gap-1 text-zinc-400 dark:text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-all duration-300 cursor-pointer"
-        >
-          <div className="w-8 h-8 min-w-[32px] min-h-[32px] rounded-full border border-zinc-200/90 dark:border-zinc-800/90 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md flex items-center justify-center shadow-xs group-hover:border-emerald-500/50 group-hover:bg-emerald-500/10 group-hover:shadow-md transition-all duration-300 animate-scroll-pulse">
-            <ChevronDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 transition-transform duration-300 group-hover:translate-y-0.5" />
-          </div>
+        <Link href="#fluxo" className="group mx-auto mt-14 flex w-fit flex-col items-center gap-2 text-xs font-semibold text-zinc-500 transition-colors hover:text-emerald-700 dark:text-zinc-400 dark:hover:text-emerald-300">
+          <span>{language.scroll}</span>
+          <ChevronDown className="h-4 w-4 text-emerald-600 transition-transform group-hover:translate-y-1 dark:text-emerald-400" aria-hidden="true" />
         </Link>
       </div>
     </section>

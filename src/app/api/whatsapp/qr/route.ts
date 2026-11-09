@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateApiSession, isSafeUrl } from '@/lib/security';
-import { supabaseAdmin } from '@/lib/supabase';
+import { authorizeTenant, validateApiSession, isSafeUrl } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 
 const evolutionUrl = process.env.EVOLUTION_API_URL || '';
 const evolutionApiKey = process.env.EVOLUTION_API_KEY || '';
@@ -19,11 +19,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Client ID é obrigatório' }, { status: 400 });
     }
 
+    const tenant = authorizeTenant(profile, clientId);
+    if (!tenant.authorized) {
+      return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
+    }
+
     // Verify client exists
     const { data: client, error: clientErr } = await supabaseAdmin
       .from('clients')
       .select('id, name, slug')
-      .eq('id', clientId)
+      .eq('id', tenant.clientId)
       .single();
 
     if (clientErr || !client) {
@@ -32,45 +37,44 @@ export async function GET(request: NextRequest) {
 
     const instanceName = client.slug || `zelo_${client.id.substring(0, 8)}`;
 
-    // If Evolution API credentials are provided, attempt to connect/fetch QR Code
-    if (evolutionUrl && evolutionApiKey) {
-      const targetUrl = `${evolutionUrl}/instance/connect/${instanceName}`;
-      const ssrfCheck = isSafeUrl(targetUrl);
-
-      if (ssrfCheck.safe) {
-        try {
-          const response = await fetch(targetUrl, {
-            headers: {
-              'apikey': evolutionApiKey,
-              'Content-Type': 'application/json'
-            },
-            signal: AbortSignal.timeout(8000)
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            // Evolution API returns base64 string or qr code object
-            return NextResponse.json({
-              connected: data.instance?.state === 'open',
-              qrcode: data.base64 || data.qrcode?.base64 || null,
-              instance: instanceName,
-              status: data.instance?.state || 'connecting'
-            });
-          }
-        } catch (err) {
-          console.warn('[Evolution QR] Connection error with Evolution API server:', err);
-        }
-      }
+    if (!evolutionUrl || !evolutionApiKey) {
+      return NextResponse.json(
+        { error: 'Integração WhatsApp não configurada para consulta.', status: 'unavailable' },
+        { status: 503 },
+      );
     }
 
-    // Fallback response for development/demo mode when Evolution API is offline or not configured
-    return NextResponse.json({
-      connected: false,
-      qrcode: null,
-      instance: instanceName,
-      status: 'ready',
-      message: 'Instância pronta para vincular credenciais da Evolution API em produção.'
-    });
+    const targetUrl = `${evolutionUrl}/instance/connect/${instanceName}`;
+    const ssrfCheck = isSafeUrl(targetUrl);
+    if (!ssrfCheck.safe) {
+      return NextResponse.json({ error: 'Endpoint do provedor bloqueado pela política de rede.' }, { status: 502 });
+    }
+
+    try {
+      const response = await fetch(targetUrl, {
+        headers: {
+          'apikey': evolutionApiKey,
+          'Content-Type': 'application/json'
+        },
+        signal: AbortSignal.timeout(8000)
+      });
+
+      if (!response.ok) {
+        return NextResponse.json({ error: 'Provedor WhatsApp indisponível para consulta.' }, { status: 502 });
+      }
+
+      const data = await response.json();
+      // Evolution API returns base64 string or qr code object.
+      return NextResponse.json({
+        connected: data.instance?.state === 'open',
+        qrcode: data.base64 || data.qrcode?.base64 || null,
+        instance: instanceName,
+        status: data.instance?.state || 'connecting'
+      });
+    } catch (err) {
+      console.warn('[Evolution QR] Connection error with Evolution API server:', err);
+      return NextResponse.json({ error: 'Provedor WhatsApp indisponível para consulta.' }, { status: 502 });
+    }
 
   } catch (error) {
     console.error('[Evolution QR] Route error:', error);

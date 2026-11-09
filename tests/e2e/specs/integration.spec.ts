@@ -3,6 +3,12 @@ import { test, expect } from '@playwright/test';
 const leadPhone = '5511999998888';
 const clientId = 'mock-client-123';
 const slug = 'zelo-demo';
+const evolutionWebhookSecrets = JSON.parse(process.env.EVOLUTION_WEBHOOK_SECRETS_JSON || '{}') as Record<string, string>;
+const evolutionWebhookSecret = evolutionWebhookSecrets[slug];
+
+if (!evolutionWebhookSecret) {
+  throw new Error('The isolated E2E environment must configure the zelo-demo Evolution webhook secret.');
+}
 
 test.describe('Cross-Feature Integration Flow', () => {
   test.describe.configure({ mode: 'serial' });
@@ -58,11 +64,11 @@ test.describe('Cross-Feature Integration Flow', () => {
     const events = dbData.data || [];
     const booking = events.find((e: any) => e.lead_phone === leadPhone || e.lead_name === 'Roberta Ramos');
     expect(booking).toBeTruthy();
-    expect(booking.status).toBe('scheduled');
+    expect(booking.status).toBe('simulated');
     expect(booking.start_time).toBeTruthy();
   });
 
-  test('Test 9.2: Closed-Loop Human Learning Loop (Escalation, Clerk Webhook response, FAQ base insertion, Bot answer re-qualification)', async ({ request }) => {
+  test('Test 9.2: Human resolution enters quarantine and is not auto-activated', async ({ request }) => {
     // 1. Reset state & Clear FAQ base
     await request.post('/api/whatsapp/simulate', {
       data: { clientId, leadPhone, action: 'reset' }
@@ -70,6 +76,7 @@ test.describe('Cross-Feature Integration Flow', () => {
     await request.post('/api/mock-db', {
       data: { table: 'faq_base', data: [] }
     });
+    await request.post('/api/mock-db', { data: { table: 'memory_review_queue', data: [] } });
 
     // 2. Set status to escalated
     await request.post('/api/whatsapp/simulate', {
@@ -88,7 +95,7 @@ test.describe('Cross-Feature Integration Flow', () => {
 
     // Send clerk webhook reply
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${leadPhone}@s.whatsapp.net`,
@@ -103,35 +110,39 @@ test.describe('Cross-Feature Integration Flow', () => {
     const webhookRes = await request.post(`/api/whatsapp/webhook?slug=${slug}`, {
       data: payload,
       headers: {
-        'x-evolution-secret': process.env.EVOLUTION_WEBHOOK_SECRET || 'zelo_evolution_secret_123'
+        'x-evolution-secret': evolutionWebhookSecret
       }
     });
     expect(webhookRes.status()).toBe(200);
 
-    // 4. Assert FAQ was extracted and saved inside faq_base
-    const dbRes = await request.get('/api/mock-db?table=faq_base');
+    // 4. Assert FAQ was extracted into review quarantine, not the active FAQ base
+    const dbRes = await request.get('/api/mock-db?table=memory_review_queue');
     const dbData = await dbRes.json();
-    const faqs = dbData.data || [];
-    expect(faqs.length).toBeGreaterThan(0);
+    const candidates = dbData.data || [];
+    expect(candidates.length).toBeGreaterThan(0);
 
-    const faq = faqs[0];
-    expect(faq.question.toLowerCase()).toContain('pix');
-    expect(faq.answer).toContain('Pix e Cartão');
+    const faq = candidates[0];
+    expect(faq.content.question.toLowerCase()).toContain('pix');
+    expect(faq.content.answer).toContain('Pix e Cartão');
+    expect(faq.status).toBe('pending');
+    const activeFaqRes = await request.get('/api/mock-db?table=faq_base');
+    expect(((await activeFaqRes.json()).data || [])).toHaveLength(0);
 
     // 5. Re-qualify session
     await request.post('/api/whatsapp/simulate', {
       data: { clientId, leadPhone, action: 'update_status', newStatus: 'qualifying' }
     });
 
-    // 6. Ask question again & verify bot utilizes newly learned FAQ
+    // 6. Ask again: pending memory must not be used as active knowledge or create a PIX effect.
     const res = await request.post('/api/whatsapp/simulate', {
       data: { clientId, leadPhone, messageText: 'Vocês aceitam Pix?' }
     });
     const body = await res.json();
-    expect(body.reply).toContain('Pix e Cartão');
+    expect(body.status).toBe('escalated');
+    expect(body.action).toBe('escalate');
   });
 
-  test('Test 9.3: Marketing Content Lifecycle (Generate, Manual Update, Rule Extraction, Slide Rendering & Caching)', async ({ request }) => {
+  test('Test 9.3: Marketing Content Lifecycle (Generate, Manual Update, No Invented Rule, Simulated Rendering Without Caching)', async ({ request }) => {
     // 1. Request new post generation
     let res = await request.post('/api/content/generate', {
       data: { clientId, postType: 'carousel' },
@@ -153,6 +164,7 @@ test.describe('Cross-Feature Integration Flow', () => {
         data: { table: 'clients', data: clients }
       });
     }
+    await request.post('/api/mock-db', { data: { table: 'memory_review_queue', data: [] } });
 
     // 2. Call update content API
     const editedDraft = {
@@ -167,12 +179,11 @@ test.describe('Cross-Feature Integration Flow', () => {
     });
     expect(res.status()).toBe(200);
 
-    // 3. Assert new stylistic rule was extracted
-    const checkRes = await request.get('/api/mock-db?table=clients');
+    // 3. No real model evidence exists in the local runner, so no rule is invented.
+    const checkRes = await request.get('/api/mock-db?table=memory_review_queue');
     const checkData = await checkRes.json();
-    const updatedClients = checkData.data || [];
-    const rules = updatedClients[0]?.feedback_rules || [];
-    expect(rules.length).toBeGreaterThan(0);
+    const candidates = checkData.data || [];
+    expect(candidates.some((candidate: any) => candidate.candidate_type === 'tone_rule')).toBe(false);
 
     // 4. Render slide and assert PNG response
     res = await request.get(`/api/content/render?postId=${generatedPost.id}&slideIndex=0`, {
@@ -181,15 +192,19 @@ test.describe('Cross-Feature Integration Flow', () => {
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('image/png');
 
-    // 5. Verify image is cached in DB
+    // 5. A simulated renderer response is explicit and must not be persisted
+    // as if a real image had been rendered.
+    expect(res.headers()['x-zelo-render-status']).toBe('simulated');
     const verifyRes = await request.get('/api/mock-db?table=instagram_posts');
     const verifyData = await verifyRes.json();
     const posts = verifyData.data || [];
     const post = posts.find((p: any) => p.id === generatedPost.id);
-    expect(post?.content_draft?.rendered_slides?.length).toBeGreaterThan(0);
+    expect(post).toBeTruthy();
+    expect(post.content_draft.rendered_slides_status).toBe('simulated');
+    expect(post.content_draft.rendered_slides).toBeUndefined();
   });
 
-  test('Test 9.4: Analytics ROI Report Compilation (Database seeding, Cron report trigger, Analytics compilation assertions)', async ({ request }) => {
+  test('Test 9.4: Observed Report Compilation (Database seeding, Cron trigger, no fabricated financials)', async ({ request }) => {
     // 1. Seed DB with specific appointments
     const currentEventsRes = await request.get('/api/mock-db?table=calendar_events');
     const currentEventsData = await currentEventsRes.json();
@@ -226,13 +241,14 @@ test.describe('Cross-Feature Integration Flow', () => {
     expect(Array.isArray(body.reports)).toBe(true);
 
     // 3. Find report for demo client
-    const report = body.reports.find((r: any) => r.clientName === 'Minha Empresa' || r.clientName === 'Zelo Demo Client');
+    const report = body.reports.find((r: any) => r.clientId === clientId);
     expect(report).toBeTruthy();
 
-    // 4. Assert metrics & financials
+    // 4. Assert observed metrics and explicit financial evidence gap.
     const { metrics, financials } = report;
     expect(metrics.newAppointments).toBeGreaterThanOrEqual(1);
-    expect(financials.estimatedRevenue).toBeGreaterThanOrEqual(100);
-    expect(financials.operationalSavings).toBeGreaterThanOrEqual(0);
+    expect(financials.status).toBe('not_calculated');
+    expect(financials).not.toHaveProperty('estimatedRevenue');
+    expect(report.delivery.status).toBe('not_requested');
   });
 });

@@ -3,32 +3,22 @@ import { NextRequest } from 'next/server';
 import { GET as healthGET } from '../../src/app/api/health/route';
 import { redactCredentials, redactObject } from '../../src/lib/security';
 import { saveWebhookToDlq, processDlqItem, DlqRecord } from '../../src/lib/dlq';
-import { supabaseAdmin } from '../../src/lib/supabase';
+import { supabaseAdmin } from '../../src/lib/supabase-admin';
 
 test.describe('Observability & DLQ System Unit Tests', () => {
-  test('GET /api/health should return status 200 OK with response time metrics and services breakdown', async () => {
+  test('GET /api/health is shallow and cannot trigger provider, database or SRE effects', async () => {
     const req = new NextRequest('http://127.0.0.1:3000/api/health');
     const res = await healthGET(req);
     expect(res.status).toBe(200);
 
-
     const json = await res.json();
-    expect(json.status).toBeDefined();
-    expect(['healthy', 'degraded', 'unhealthy']).toContain(json.status);
+    expect(json.status).toBe('ok');
+    expect(json.check).toBe('shallow');
+    expect(json.external_dependencies).toBe('not_checked');
     expect(json.timestamp).toBeDefined();
-    expect(typeof json.latency_ms).toBe('number');
-    expect(json.latency_ms).toBeGreaterThanOrEqual(0);
-
-    // Verify services response time metrics
-    expect(json.services).toBeDefined();
-    expect(json.services.database).toBeDefined();
-    expect(typeof json.services.database.latency_ms).toBe('number');
-    expect(json.services.gemini_ai).toBeDefined();
-    expect(typeof json.services.gemini_ai.latency_ms).toBe('number');
-
-    // Verify SRE inspection loop
-    expect(json.sre_inspection).toBeDefined();
-    expect(Array.isArray(json.sre_inspection.diagnostics)).toBe(true);
+    expect(json.services).toBeUndefined();
+    expect(json.sre_inspection).toBeUndefined();
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
   test('redactCredentials should sanitize sensitive API keys, Bearer tokens, and secrets from logs', () => {
@@ -60,7 +50,7 @@ test.describe('Observability & DLQ System Unit Tests', () => {
     expect(sanitized.message).toContain('[REDACTED]');
   });
 
-  test('saveWebhookToDlq and processDlqItem should handle automatic DLQ item recovery', async () => {
+  test('saveWebhookToDlq quarantines the item and high-risk replay requires manual reconciliation', async () => {
     // 1. Insert failed item into failed_webhooks_dlq
     const testPayload = {
       _clientSlug: 'zelo-demo',
@@ -81,20 +71,19 @@ test.describe('Observability & DLQ System Unit Tests', () => {
       .from('failed_webhooks_dlq')
       .select('*')
       .eq('channel', 'whatsapp')
-      .order('created_at', { ascending: false })
-      .limit(1);
+      .eq('last_error', 'Simulated webhook network timeout');
 
     expect(records).toBeDefined();
-    expect(records!.length).toBe(1);
-    const item = records![0] as DlqRecord;
+    expect(records!.length).toBeGreaterThanOrEqual(1);
+    const item = records![records!.length - 1] as DlqRecord;
 
     expect(item.status).toBe('pending');
     expect(item.last_error).toContain('Simulated webhook network timeout');
 
-    // 3. Process item retry
+    // 3. Automatic replay must remain blocked.
     const result = await processDlqItem(item);
-    expect(result).toBeDefined();
-    expect(typeof result.success).toBe('boolean');
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/manual|never replayed/i);
   });
 
   test('processDlqItem should safely return error for unknown channels without throwing', async () => {

@@ -1,50 +1,71 @@
-name: Zelo.AI Master Harness CI/CD
+name: Zelo.AI Local Evidence CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, codex/ci-sandbox-validation-20260913 ]
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   harness-audit:
-    name: SOTA Engineering Harness Pre-Flight Audit
+    name: Local checks without external effects
     runs-on: ubuntu-latest
-
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder-supabase-url.supabase.co'
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key'
-      SUPABASE_SERVICE_ROLE_KEY: 'placeholder-service-role-key'
-      GEMINI_API_KEY: 'placeholder-gemini-key'
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout Code Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js Environment
-        uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, node24
         with:
-          node-version: 20
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0, node24
+        with:
+          node-version: 24
           cache: 'npm'
 
-      - name: Install Project Dependencies
+      - name: Install locked dependencies
         run: npm ci
 
-      - name: Install Playwright Browsers
+      - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
 
-      - name: Run Master Harness Pre-Flight Audit
-        run: npm run harness:check
+      - name: Verify governance and harness negative controls
+        run: |
+          npm run test:governance-negative
+          npm run test:harness-negative
+          npm run test:harness-processes
 
-      - name: Run Playwright E2E Tests
-        run: npm run test:e2e
+      - name: Run core evidence profile
+        run: npm run harness:ci-core
 
-      - name: Upload Playwright Test Artifacts on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Run complete E2E profile once
+        run: npm run harness:e2e
+
+      - name: Verify production compilation locally
+        run: npm run build:isolated
+
+      - name: Upload redacted local evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1, node24
         with:
-          name: playwright-artifacts
+          name: zelo-local-evidence-${{ github.run_id }}
           path: |
+            artifacts/harness/
+            artifacts/harness-commands/
+            artifacts/build/
+            artifacts/e2e/
+            artifacts/oauth-local/
+            artifacts/company-local/
+            artifacts/visual-audit/
             playwright-report/
             test-results/
           retention-days: 7
+          if-no-files-found: error

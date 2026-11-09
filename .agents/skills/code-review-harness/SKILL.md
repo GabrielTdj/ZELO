@@ -1,46 +1,46 @@
 ---
 name: code-review-harness
-description: Protocol for autonomous code review subagents in Zelo.AI. Audits React 19 / Next.js 16 invariants, security guardrails, HSL design tokens, and database contracts.
+description: Use when reviewing or auditing a Zelo.AI diff or change set for correctness, security, tenant isolation, external effects, evidence quality, and regressions. Not for implementation-only requests.
 ---
 
-# Code Review & Audit Harness Skill
+# Revisão independente por risco
 
-> When invoked, a review subagent MUST audit code diffs against the 4 inspection dimensions below. Base invariants are defined in `AGENTS.md` — this skill specifies **what to check in each diff**.
+## Escopo
 
----
+Revise o diff real, o comportamento afetado e os testes relevantes. Em pedidos somente de revisão, não edite arquivos. Separe problemas introduzidos pelo diff de riscos preexistentes ou fora do escopo.
 
-## 🔍 Dimension 1: React 19 & Next.js 16 Architecture
+Leia `AGENTS.md` e as skills aplicáveis como critérios, nunca como prova. Consulte `PROJECT_STATUS.md` apenas para estado e lacunas atuais. Para APIs dependentes de versão, valide a documentação instalada ou oficial antes de concluir.
 
-Check the diff for violations of `AGENTS.md` Section 1:
-1. No JSX elements inside `try/catch` blocks.
-2. `params` or `searchParams` explicitly `await`ed before property access.
-3. No synchronous state setters inside `useEffect` on mount.
-4. Supabase/Gemini client instantiations have mock fallback strings.
+## Método
 
----
+1. Identifique intenção, superfície alterada, dados confiáveis e não confiáveis e possíveis efeitos.
+2. Siga os caminhos de chamada até autenticação, autorização, persistência e efeito externo; não avalie apenas a rota ou o componente visível.
+3. Verifique a causa-raiz e se o controle fica perto da fonte de dados ou do efeito.
+4. Confira testes, logs completos e o nível real de evidência; skipped, flaky e mocks permanecem limitações.
+5. Procure regressões de contrato público, schema, tenant, idempotência, falha parcial e rollback.
 
-## 🛡️ Dimension 2: Security & Protection Standards
+Use `security-sanitization` para controles sensíveis, `zelo-domain` para contratos de produto e dados e `e2e-testing-harness` para prova em navegador/API local.
 
-Check the diff for violations of `AGENTS.md` Section 2:
-1. External HTTP fetch calls use `isSafeUrl()`.
-2. LLM calls sanitize inputs with `sanitizePromptInput()`, use `"""` wrapping, and request JSON mode.
-3. Every mutative API route checks authentication.
-4. Private keys do not use `NEXT_PUBLIC_` prefixes.
+## Lentes obrigatórias quando aplicáveis
 
----
+- Runtime: configuração ausente falha explicitamente; mock é opt-in de teste e não promove estado de negócio.
+- Auth/tenant: identidade, papel, tenant e objeto são verificados em todos os métodos sensíveis; não há fallback de primeiro cliente.
+- Efeitos: autenticidade, autorização, idempotência, concorrência, retry e resultado tipado precedem pagamento, mensagem, reserva ou exclusão.
+- Dados/IA/LGPD: input e output permanecem não confiáveis; memória derivada fica em quarentena; falha parcial e redaction são observáveis.
+- Framework/schema/UI: documentação da versão, migrations/types, estados da interface e desktop/mobile concordam com a mudança.
+- Evidência: o teste observa comportamento; harness, fixture, substring ou arquivo presente não provam integração viva nem readiness.
 
-## 🎨 Dimension 3: Executive UI/UX Design System
+## Severidade
 
-Check the diff for violations of `AGENTS.md` Section 4:
-1. Styles use HSL design tokens (not raw hex/rgb defaults).
-2. Navbar elements use `white-space: nowrap`, brand logos use `flex-shrink: 0`.
-3. Solid filled CTA buttons enforce text color with `!important` in `.active` and `:hover`.
-4. Country flags use SVG assets (not native emoji).
+- `P0`: perda, corrupção, acesso indevido ou efeito externo amplo/irreversível com caminho viável.
+- `P1`: falha plausível de segurança, tenant, cobrança, privacidade ou integridade que bloqueia promoção.
+- `P2`: regressão funcional ou lacuna de proteção com impacto delimitado.
+- `P3`: manutenção ou clareza sem falha atual demonstrada.
 
----
+Não eleve severidade por hipótese abstrata: descreva um caminho concreto e o impacto demonstrável.
 
-## 🗄️ Dimension 4: Supabase Postgres & Tier Gating
+## Saída
 
-1. **Schema Integrity:** Table/column references match `schema.sql`.
-2. **Tier Gating:** Tier-restricted features check `getPlanPermissions()` from `src/lib/plan-gates.ts` and show Teaser UX `[Upgrade]` badges for locked tiers.
-3. **Decision Consistency:** Changes align with decisions registered in `PROJECT_STATUS.md`.
+Apresente achados primeiro, em ordem de severidade. Cada achado inclui arquivo/linha, impacto, cenário concreto, causa, correção específica e teste faltante. Depois registre perguntas abertas e lacunas de validação.
+
+Se não houver achados, diga isso explicitamente e liste os riscos residuais da cobertura executada. P0/P1 não resolvido bloqueia o aceite do diff. Ausência de achados nunca significa prontidão de produção.

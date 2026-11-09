@@ -109,7 +109,6 @@ export function LanguageSelector({
   onLocaleChange,
   className = '',
 }: LanguageSelectorProps) {
-  const [selected, setSelected] = useState<SupportedLocale>(currentLocale);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -117,28 +116,6 @@ export function LanguageSelector({
     if (onChangeLocale) onChangeLocale(locale);
     if (onLocaleChange) onLocaleChange(locale);
   };
-
-  // Microtask-delayed mount sync for React 19 safety
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const stored = localStorage.getItem('zelo_locale') as SupportedLocale | null;
-    if (stored && LANGUAGE_OPTIONS.some((l) => l.code === stored)) {
-      Promise.resolve().then(() => {
-        setSelected(stored);
-        if (stored !== currentLocale) {
-          notifyChange(stored);
-        }
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (currentLocale && currentLocale !== selected) {
-      Promise.resolve().then(() => {
-        setSelected(currentLocale);
-      });
-    }
-  }, [currentLocale, selected]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -151,7 +128,6 @@ export function LanguageSelector({
   }, []);
 
   const handleSelect = (code: SupportedLocale) => {
-    setSelected(code);
     setIsOpen(false);
     if (typeof window !== 'undefined') {
       localStorage.setItem('zelo_locale', code);
@@ -160,7 +136,7 @@ export function LanguageSelector({
   };
 
   const activeLang =
-    LANGUAGE_OPTIONS.find((l) => l.code === selected) || LANGUAGE_OPTIONS[0];
+    LANGUAGE_OPTIONS.find((l) => l.code === currentLocale) || LANGUAGE_OPTIONS[0];
   const ActiveFlag = activeLang.FlagComponent;
 
   return (
@@ -202,7 +178,7 @@ export function LanguageSelector({
           style={{ whiteSpace: 'nowrap' }}
         >
           {LANGUAGE_OPTIONS.map((lang) => {
-            const isCurrent = lang.code === selected;
+            const isCurrent = lang.code === currentLocale;
             const FlagComp = lang.FlagComponent;
             return (
               <button

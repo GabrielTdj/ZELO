@@ -1,21 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { validateCronSecret, validateApiSession, sanitizePromptInput } from '@/lib/security';
+import { validateCronSecret, sanitizePromptInput } from '@/lib/security';
 import { extractLostReason } from '@/lib/ai-agent';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { CalendarEvent } from '@/types/database.types';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
 
 export async function GET(request: NextRequest) {
   try {
-    // 0. Authorization Validation (Rule 3) - Bearer CRON_SECRET or session token
-    const isCronValid = validateCronSecret(request);
-    const sessionAuth = await validateApiSession(request);
-
-    if (!isCronValid && !sessionAuth.authorized) {
+    // 0. Global job authorization: this route processes every tenant and can
+    // dispatch outbound messages, so a regular user session is insufficient.
+    if (!validateCronSecret(request)) {
       return NextResponse.json({ error: 'Não autorizado. Cabeçalho Authorization inválido.' }, { status: 401 });
     }
 
@@ -48,6 +47,8 @@ export async function GET(request: NextRequest) {
       .select('*');
 
     const processed = [];
+    const simulated = [];
+    const skipped = [];
 
     for (const session of sessions) {
       const client = session.clients;
@@ -88,6 +89,17 @@ export async function GET(request: NextRequest) {
         winbackReason = 'stagnant_14d';
       } else {
         // Does not qualify for winback
+        continue;
+      }
+
+      const claim = await claimDeliveryEffect({
+        clientId: session.client_id,
+        effectType: `winback_${winbackReason}`,
+        objectId: session.id,
+        channel: 'whatsapp',
+      });
+      if (!claim.claimed) {
+        skipped.push({ sessionId: session.id, disposition: claim.disposition });
         continue;
       }
 
@@ -165,11 +177,21 @@ Retorne estritamente um JSON no formato:
       }
 
       // 5. Dispatch message via Evolution API with broadcast pacing delay (AGENTS.md §3)
-      console.log(`[Win-Back Cron] Sending WhatsApp message to ${session.lead_phone} (${winbackReason}): "${winbackMsg}"`);
+      console.log('[Win-Back Cron] Attempting a policy-approved WhatsApp delivery.', { reason: winbackReason });
       if (process.env.REAL_DB === 'true' && process.env.NODE_ENV !== 'test') {
         await new Promise((res) => setTimeout(res, 2500));
       }
-      await sendWhatsAppText(session.lead_phone, winbackMsg);
+      const delivery = await sendWhatsAppText(session.lead_phone, winbackMsg, client.slug);
+      if (delivery.status !== 'delivered') {
+        await finishDeliveryEffect({
+          id: claim.id,
+          clientId: session.client_id,
+          status: delivery.status,
+          error: delivery.status === 'failed' ? delivery.error : undefined,
+        });
+        if (delivery.status === 'simulated') simulated.push({ sessionId: session.id, reason: winbackReason, message: winbackMsg });
+        continue;
+      }
 
       // Extract lost reason / objection metrics for Knowledge Lock-in reporting
       let lostObjReason = session.state?.lost_reason;
@@ -208,7 +230,9 @@ Retorne estritamente um JSON no formato:
 
       if (updateErr) {
         console.error(`[Win-Back Cron] Error updating session ${session.id}:`, updateErr);
+        await finishDeliveryEffect({ id: claim.id, clientId: session.client_id, status: 'manual_review', error: 'Message delivered but winback state update failed.' });
       } else {
+        await finishDeliveryEffect({ id: claim.id, clientId: session.client_id, status: 'delivered' });
         processed.push({
           sessionId: session.id,
           phone: session.lead_phone,
@@ -222,12 +246,16 @@ Retorne estritamente um JSON no formato:
     return NextResponse.json({
       success: true,
       processedCount: processed.length,
-      processed
+      processed,
+      simulatedCount: simulated.length,
+      simulated,
+      skippedCount: skipped.length,
+      skipped,
     }, { status: 200 });
 
-  } catch (err) {
-    console.error('[Win-Back Cron] Exception:', err);
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Internal Server Error' }, { status: 500 });
+  } catch {
+    console.error('[Win-Back Cron] Exception.');
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
 

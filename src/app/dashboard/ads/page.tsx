@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { renderAdCreativeClientSide } from '@/lib/client-renderer';
 import {
   Megaphone, Sparkles, Copy, Check, ExternalLink, Download, Lock, ArrowRight,
@@ -14,6 +14,8 @@ import FunnelEfficiencyChart from '@/components/ads/FunnelEfficiencyChart';
 
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
 import { ChatSession, CalendarEvent } from '@/types/database.types';
+import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 
 interface AdVariation {
   id: string;
@@ -43,11 +45,11 @@ interface AttributionStat {
   totalLeads: number;
   confirmedBookings: number;
   conversionRate: number;
-  estimatedRevenue: number;
 }
 
 function AdsPageContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const clientId = searchParams.get('clientId');
 
   const [client, setClient] = useState<Client | null>(null);
@@ -74,17 +76,27 @@ function AdsPageContent() {
   const [totalAdsLeads, setTotalAdsLeads] = useState(0);
   const [totalAdsBookings, setTotalAdsBookings] = useState(0);
   const [overallConversion, setOverallConversion] = useState(0);
-  const [totalEstimatedRevenue, setTotalEstimatedRevenue] = useState(0);
   const [pacingHistory, setPacingHistory] = useState<PacingAdjustmentLog[]>([]);
 
   const fetchData = useCallback(async () => {
-    if (!clientId) return;
     setLoading(true);
     try {
+      const auth = await checkAuthSession(router);
+      if (!auth) return;
+      const ownedClientId = auth.profile.client_id;
+      if (!ownedClientId || (clientId && clientId !== ownedClientId)) {
+        setClient(null);
+        return;
+      }
+      if (!clientId) {
+        router.replace(`/dashboard/ads?clientId=${ownedClientId}`);
+        return;
+      }
+
       const { data: clientData } = await supabase
         .from('clients')
-        .select('*')
-        .eq('id', clientId)
+        .select(SAFE_CLIENT_SELECT)
+        .eq('id', ownedClientId)
         .single();
 
       if (clientData) {
@@ -94,25 +106,23 @@ function AdsPageContent() {
       const { data: sessions } = await supabase
         .from('chat_sessions')
         .select('*')
-        .eq('client_id', clientId);
+        .eq('client_id', ownedClientId);
 
       const { data: events } = await supabase
         .from('calendar_events')
         .select('*')
-        .eq('client_id', clientId);
+        .eq('client_id', ownedClientId);
 
       const { data: pacingData } = await supabase
         .from('ad_budget_pacing_history')
         .select('*')
-        .eq('client_id', clientId)
+        .eq('client_id', ownedClientId)
         .order('created_at', { ascending: false })
         .limit(10);
 
       if (pacingData) {
         setPacingHistory(pacingData as PacingAdjustmentLog[]);
       }
-
-      const ticketMedio = clientData?.financial_params?.ticket_medio || 200;
 
       const campaignMap: Record<string, { totalLeads: number; confirmedBookings: number; source: string; campaign: string }> = {};
 
@@ -126,7 +136,7 @@ function AdsPageContent() {
         }
         campaignMap[key].totalLeads += 1;
 
-        const isBooked = ((events || []) as CalendarEvent[]).some((ev: CalendarEvent) => ev.lead_phone === sess.lead_phone);
+        const isBooked = ((events || []) as CalendarEvent[]).some((ev: CalendarEvent) => ev.lead_phone === sess.lead_phone && ev.status === 'scheduled');
         if (isBooked) {
           campaignMap[key].confirmedBookings += 1;
         }
@@ -134,14 +144,12 @@ function AdsPageContent() {
 
       const parsedStats: AttributionStat[] = Object.values(campaignMap).map(item => {
         const conversionRate = item.totalLeads > 0 ? (item.confirmedBookings / item.totalLeads) * 100 : 0;
-        const estimatedRevenue = item.confirmedBookings * ticketMedio;
         return {
           source: item.source,
           campaign: item.campaign,
           totalLeads: item.totalLeads,
           confirmedBookings: item.confirmedBookings,
           conversionRate: Math.round(conversionRate * 10) / 10,
-          estimatedRevenue
         };
       });
 
@@ -150,20 +158,18 @@ function AdsPageContent() {
       const adsStats = parsedStats.filter(s => s.source !== 'Orgânico / Direto');
       const adsLeads = adsStats.reduce((acc, curr) => acc + curr.totalLeads, 0);
       const adsBookings = adsStats.reduce((acc, curr) => acc + curr.confirmedBookings, 0);
-      const adsRev = adsStats.reduce((acc, curr) => acc + curr.estimatedRevenue, 0);
       const rate = adsLeads > 0 ? (adsBookings / adsLeads) * 100 : 0;
 
       setTotalAdsLeads(adsLeads);
       setTotalAdsBookings(adsBookings);
       setOverallConversion(Math.round(rate * 10) / 10);
-      setTotalEstimatedRevenue(adsRev);
 
     } catch (err) {
       console.error('Error fetching ads dashboard data:', err);
     } finally {
       setLoading(false);
     }
-  }, [clientId]);
+  }, [clientId, router]);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -196,8 +202,10 @@ function AdsPageContent() {
         setGeneratedUtmUrl(url.toString());
       } else {
         const formattedText = `${customMsg} [utm_source:${utmSource || 'meta_ads'}|utm_campaign:${utmCampaign || 'campanha'}]`;
-        const url = `https://wa.me/5511999999999?text=${encodeURIComponent(formattedText)}`;
-        setGeneratedUtmUrl(url);
+        const rawPhone = String((client.brand_identity as { owner_phone?: unknown } | null)?.owner_phone || '').replace(/\D/g, '');
+        setGeneratedUtmUrl(rawPhone.length >= 10 && rawPhone.length <= 15
+          ? `https://wa.me/${rawPhone}?text=${encodeURIComponent(formattedText)}`
+          : '');
       }
     };
     generateUrl();
@@ -218,7 +226,7 @@ function AdsPageContent() {
     if (!client) return;
     setIsGenerating(true);
     try {
-      const response = await fetch('/api/ads/generate', {
+      const response = await authenticatedFetch('/api/ads/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -271,15 +279,15 @@ function AdsPageContent() {
   const permissions = getPlanPermissions(client);
 
   return (
-    <div className="p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="w-full min-w-0 overflow-hidden p-6 md:p-10 space-y-8 max-w-7xl mx-auto text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <h1 className="text-3xl font-extrabold font-outfit text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-            Dashboard de Ads & Atribuição de ROI
+          <h1 className="text-3xl font-extrabold font-outfit text-zinc-900 dark:text-zinc-100 flex flex-wrap items-center gap-2 break-words">
+            Dashboard de Ads & Atribuição Observada
             {permissions.canGenerateAds ? (
               <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                Meta & Google Ads Active
+                Rascunhos habilitados
               </span>
             ) : (
               <span className="text-xs font-mono font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
@@ -287,11 +295,11 @@ function AdsPageContent() {
               </span>
             )}
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Gerador de copies de alta conversão e rastreamento de atribuição UTM</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Rascunhos sujeitos a revisão humana e contagens locais por UTM</p>
         </div>
 
         {/* Tab Selector */}
-        <div className="flex items-center gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-slate-900 border border-zinc-200 dark:border-white/10">
+        <div className="flex max-w-full flex-wrap items-center gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-slate-900 border border-zinc-200 dark:border-white/10">
           <button
             onClick={() => setActiveTab('generator')}
             data-testid="tab-generator"
@@ -317,7 +325,7 @@ function AdsPageContent() {
               activeTab === 'roi' ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-sm' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
             }`}
           >
-            Atribuição ROI
+            Atribuição observada
           </button>
         </div>
       </div>
@@ -328,21 +336,21 @@ function AdsPageContent() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="space-y-2 text-center sm:text-left">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                <Lock className="w-3.5 h-3.5" /> RECURSO DISPONÍVEL NO INTERMEDIATE, PREMIUM OU GROWTH MEDIA
+                <Lock className="w-3.5 h-3.5" /> ACESSO NÃO HABILITADO PARA ESTE TENANT
               </div>
               <h3 className="text-xl font-extrabold font-outfit text-zinc-900 dark:text-white">
-                Crie Anúncios Patrocinados & Copies com IA para a {client.name}
+                Estúdio de rascunhos de anúncios indisponível para {client.name}
               </h3>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
-                Gere copies persuasivas para Meta e Google Ads em segundos, rastreie o ROI de cada centavo investido com UTM `fbclid` e `gclid`.
+                Gere rascunhos para revisão e organize links UTM. A aplicação não calcula ROI nem altera orçamento sem dados medidos e autorização.
               </p>
             </div>
 
             <Link
-              href="/checkout?plan=growth_media_ads"
+              href="/checkout"
               className="btn-gold px-6 py-3.5 rounded-2xl text-xs font-extrabold font-outfit uppercase tracking-wider flex items-center gap-2 shrink-0 shadow-xl cursor-pointer hover:scale-[1.02] transition-all"
             >
-              Fazer Upgrade <ArrowRight className="w-4 h-4" />
+              Ver status comercial <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
@@ -358,7 +366,6 @@ function AdsPageContent() {
       <FunnelEfficiencyChart
         totalLeads={totalAdsLeads}
         totalBookings={totalAdsBookings}
-        estimatedRevenue={totalEstimatedRevenue}
         conversionRate={overallConversion}
       />
 
@@ -490,16 +497,16 @@ function AdsPageContent() {
                           {/* Sitelinks Extensions Simulation */}
                           <div className="pt-3 border-t border-white/5 grid grid-cols-2 sm:grid-cols-3 gap-2">
                             <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px]">
-                              <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Agendamento Online</span>
-                              <span className="text-zinc-500 text-[10px] line-clamp-1">Horários disponíveis 24/7</span>
+                              <span className="text-blue-400 font-semibold block">Agendamento Online</span>
+                              <span className="text-zinc-500 text-[10px] line-clamp-1">Consulte a disponibilidade</span>
                             </div>
                             <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px]">
                               <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Atendimento WhatsApp</span>
                               <span className="text-zinc-500 text-[10px] line-clamp-1">Fale diretamente via Chat</span>
                             </div>
                             <div className="p-2 rounded-lg bg-slate-900/80 border border-white/5 text-[11px] hidden sm:block">
-                              <span className="text-blue-400 font-semibold block hover:underline cursor-pointer">Planos & Serviços</span>
-                              <span className="text-zinc-500 text-[10px] line-clamp-1">Condições especiais de início</span>
+                              <span className="text-blue-400 font-semibold block">Serviços</span>
+                              <span className="text-zinc-500 text-[10px] line-clamp-1">Informações sujeitas à revisão</span>
                             </div>
                           </div>
                         </div>
@@ -809,10 +816,11 @@ function AdsPageContent() {
           </div>
 
           <div className="p-4 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 flex items-center justify-between gap-4 font-mono text-xs text-amber-800 dark:text-amber-300 shadow-sm">
-            <span className="truncate">{generatedUtmUrl}</span>
+            <span className="truncate">{generatedUtmUrl || 'Configure um telefone do tenant antes de gerar o link.'}</span>
             <button
               onClick={() => copyToClipboard(generatedUtmUrl, 'utm')}
-              className="btn-gold px-4 py-2 rounded-xl text-xs font-bold font-outfit shrink-0 flex items-center gap-1.5 cursor-pointer"
+              disabled={!generatedUtmUrl}
+              className="btn-gold px-4 py-2 rounded-xl text-xs font-bold font-outfit shrink-0 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {copiedField === 'utm' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copiedField === 'utm' ? 'Copiado!' : 'Copiar Link'}
@@ -821,11 +829,11 @@ function AdsPageContent() {
         </div>
       )}
 
-      {/* Tab: ROI Attribution */}
+      {/* Tab: observed attribution */}
       {activeTab === 'roi' && (
         <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
           <h3 className="text-lg font-bold font-outfit text-zinc-900 dark:text-white flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-emerald-500" /> Tabela de Performance por Origem de Tráfego
+            <TrendingUp className="w-5 h-5 text-emerald-500" /> Contagens observadas por origem de tráfego
           </h3>
 
           <div className="overflow-x-auto">
@@ -837,13 +845,12 @@ function AdsPageContent() {
                   <th className="py-3 px-4 text-center">Leads</th>
                   <th className="py-3 px-4 text-center">Agendamentos</th>
                   <th className="py-3 px-4 text-center">Taxa Conversão</th>
-                  <th className="py-3 px-4 text-right">Receita Estimada</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
                 {stats.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-zinc-500 dark:text-zinc-400 font-mono">
+                    <td colSpan={5} className="py-8 text-center text-zinc-500 dark:text-zinc-400 font-mono">
                       Nenhum dado de conversão registrado ainda.
                     </td>
                   </tr>
@@ -855,9 +862,6 @@ function AdsPageContent() {
                       <td className="py-3.5 px-4 text-center font-mono text-zinc-700 dark:text-zinc-300">{s.totalLeads}</td>
                       <td className="py-3.5 px-4 text-center font-mono text-emerald-700 dark:text-emerald-400 font-bold">{s.confirmedBookings}</td>
                       <td className="py-3.5 px-4 text-center font-mono text-amber-700 dark:text-amber-400">{s.conversionRate}%</td>
-                      <td className="py-3.5 px-4 text-right font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
-                        R$ {s.estimatedRevenue.toLocaleString()}
-                      </td>
                     </tr>
                   ))
                 )}

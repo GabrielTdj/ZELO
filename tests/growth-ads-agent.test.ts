@@ -25,8 +25,9 @@ async function testGrowthAdsFunnelAgent() {
   if (!Array.isArray(result.top_performing_utms)) throw new Error('top_performing_utms is not array');
   if (result.new_ad_copies.headlines.length !== 3) throw new Error(`Expected 3 headlines, got ${result.new_ad_copies.headlines.length}`);
   if (result.new_ad_copies.descriptions.length !== 2) throw new Error(`Expected 2 descriptions, got ${result.new_ad_copies.descriptions.length}`);
-  if (!result.new_ad_copies.positioning.includes('De Clique a Cliente no Calendário')) throw new Error('Positioning mismatch');
-  if (!result.new_ad_copies.roi_comparison.zelo_cost) throw new Error('Missing zelo_cost in ROI comparison');
+  if (!result.new_ad_copies.positioning.includes('próxima ação')) throw new Error('Positioning mismatch');
+  if (result.new_ad_copies.roi_comparison.zelo_cost !== 'not_calculated') throw new Error('Unverified ROI claim was emitted');
+  if (result.new_ad_copies.evidence_status !== 'simulated') throw new Error('Draft evidence status mismatch');
 
   console.log('✅ ALL GROWTH ADS & FUNNEL AGENT ASSERTIONS PASSED SUCCESSFULLY!');
 }

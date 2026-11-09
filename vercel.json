@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "codex/ci-sandbox-validation-20260913": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/dlq-retry",

@@ -7,14 +7,8 @@ export interface ApiErrorHandlerOptions {
   channel?: 'whatsapp' | 'instagram' | 'meta_lead_ads' | 'google_lead_ads' | 'mercadopago' | 'asaas' | 'unknown' | string;
 }
 
-export type RouteContext = {
-  params?: Promise<Record<string, string | string[]>> | Record<string, string | string[]>;
-  [key: string]: unknown;
-};
-
 export type ApiRouteHandler = (
-  req: NextRequest,
-  context?: RouteContext
+  req: NextRequest
 ) => Promise<NextResponse | Response>;
 
 /**
@@ -25,9 +19,9 @@ export function withApiErrorHandler(
   handler: ApiRouteHandler,
   options: ApiErrorHandlerOptions = {}
 ): ApiRouteHandler {
-  return async (req: NextRequest, context?: RouteContext): Promise<NextResponse | Response> => {
+  return async (req: NextRequest): Promise<NextResponse | Response> => {
     try {
-      return await handler(req, context);
+      return await handler(req);
     } catch (error: unknown) {
       // 1. Determine Route & Channel
       const route = options.routeName || req.nextUrl?.pathname || 'unknown_api_route';

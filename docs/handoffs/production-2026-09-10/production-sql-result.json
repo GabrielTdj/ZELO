@@ -1,0 +1,15 @@
+{
+  "at": "2026-09-10T17:51:54.167Z",
+  "level": "production schema",
+  "sqlSha256": "42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724",
+  "committed": true,
+  "applicationTables": 22,
+  "preexistingRowsPreserved": true,
+  "verifiedCatalogSurfaces": 8,
+  "backupSha256": "cdc35e540dd85d7969154fe01447da504f4a4b829216514d1d298609c0a34bd5",
+  "limitations": [
+    "Auth/API and provider flows not proven",
+    "no history reset or repair",
+    "application code still requires hosting smoke"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "runId": "579c6a0f-010a-41b7-8bb0-b577e854af3a",
+  "createdAt": "2026-09-12T08:48:43.569Z",
+  "projectRef": "<SUPABASE_PROD_PROJECT_REF>",
+  "users": [
+    {
+      "id": "4a79b994-65e9-4ff0-8894-b42f158b809a",
+      "label": "A"
+    },
+    {
+      "id": "f5967905-e9fa-4203-a6ea-0e82fa136574",
+      "label": "B"
+    },
+    {
+      "id": "32009a31-2404-4f8f-97bf-1cacb1f41a0c",
+      "label": "C"
+    }
+  ],
+  "clients": [
+    {
+      "id": "6e6eaf58-6abe-4e96-ae08-effb430958da",
+      "slug": "envio5-579c6a0f-010a-41b7-8bb0-b577e854af3a-a",
+      "label": "A"
+    },
+    {
+      "id": "5d5f2cee-5e14-4097-9533-54ba4da0dd0f",
+      "slug": "envio5-579c6a0f-010a-41b7-8bb0-b577e854af3a-b",
+      "label": "B"
+    }
+  ]
+}

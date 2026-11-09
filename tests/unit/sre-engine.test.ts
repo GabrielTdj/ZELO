@@ -6,9 +6,9 @@ import {
   generateDiagnosticReport,
   runSreInspection,
 } from '../../src/lib/sre-engine';
-import { supabaseAdmin } from '../../src/lib/supabase';
+import { supabaseAdmin } from '../../src/lib/supabase-admin';
 
-test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () => {
+test.describe('SRE analysis-only engine unit tests (src/lib/sre-engine.ts)', () => {
   test('extractErrorLocation should extract file and line number from standard stack trace', () => {
     const trace = `Error: Connection refused\n    at checkDatabase (src/app/api/healthz/route.ts:47:12)\n    at GET (src/app/api/health/route.ts:18:5)`;
     const res = extractErrorLocation(trace);
@@ -19,8 +19,8 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
   test('extractErrorLocation should fallback gracefully when no matching pattern is found', () => {
     const trace = 'Generic system exception without stack trace';
     const res = extractErrorLocation(trace);
-    expect(res.file).toBe('src/app/api/webhooks/route.ts');
-    expect(res.line).toBe(1);
+    expect(res.file).toBe('unknown');
+    expect(res.line).toBe(0);
   });
 
   test('generateErrorSignature should generate a normalized uppercase signature', () => {
@@ -66,28 +66,37 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
     expect(report.error_signature).toBe('SIG_EVOLUTION_API_DOWN');
   });
 
-  test('runSreInspection should process pending DLQ records and persist diagnostic tags without purging records', async () => {
+  test('runSreInspection diagnoses pending records without mutating the DLQ', async () => {
+    const recordId = `analysis-only-${Date.now()}`;
+    await supabaseAdmin.from('failed_webhooks_dlq').insert({
+      id: recordId,
+      client_id: 'mock-client-123',
+      channel: 'instagram',
+      payload: { event: 'fixture' },
+      attempts: 1,
+      last_error: 'Fixture validation failure',
+      status: 'pending',
+    });
+
     const res = await runSreInspection();
-    expect(res.status).toBeDefined();
-    expect(Array.isArray(res.diagnostics)).toBe(true);
+    expect(res.mode).toBe('analysis_only');
+    expect(res.mutationsApplied).toBe(0);
+    expect(res.diagnostics.some((item) => item.error_signature?.includes('FIXTURE_VALIDATION_FAILURE'))).toBe(true);
 
-    // Verify DLQ records were tagged (Rule 1: Never delete without persisting diagnostic tag)
-    const { data: dlqData } = await supabaseAdmin
+    const { data: persisted } = await supabaseAdmin
       .from('failed_webhooks_dlq')
-      .select('*');
-
-    expect(dlqData).toBeDefined();
-    if (dlqData && dlqData.length > 0) {
-      expect((dlqData[0] as any).diagnostic_tag).toBeDefined();
-    }
+      .select('*')
+      .eq('id', recordId)
+      .single();
+    expect(persisted?.status).toBe('pending');
+    expect(persisted?.diagnostic_tag).toBeUndefined();
   });
 
-  test('runSreInspection should auto-heal recurring errors matching known signature in system_incidents', async () => {
+  test('a known signature produces a manual proposal and never an auto-heal write', async () => {
     const errorMsg = 'Timeout 504: Gateway Timeout at (src/app/api/healthz/route.ts:125)';
     const component = 'Evolution API / WhatsApp Webhook';
     const signature = generateErrorSignature(errorMsg, component);
 
-    // Seed a known incident with matching error_signature
     await supabaseAdmin.from('system_incidents').insert({
       client_id: 'mock-client-123',
       severity: 'P0',
@@ -100,7 +109,6 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
       status: 'resolved',
     } as any);
 
-    // Seed a matching DLQ record
     await supabaseAdmin.from('failed_webhooks_dlq').insert({
       client_id: 'mock-client-123',
       channel: 'whatsapp',
@@ -110,16 +118,21 @@ test.describe('SRE & Auto-Heal Engine Unit Tests (src/lib/sre-engine.ts)', () =>
       status: 'pending',
     } as any);
 
-    const res = await runSreInspection();
-    expect(res.autoHealedCount).toBeGreaterThanOrEqual(1);
-
-    // Check system_incidents for auto_healed entry
-    const { data: incidents } = await supabaseAdmin
+    const { data: before } = await supabaseAdmin
       .from('system_incidents')
       .select('*')
-      .eq('status', 'auto_healed');
+      .eq('error_signature', signature);
 
-    expect(incidents).toBeDefined();
-    expect(incidents!.length).toBeGreaterThan(0);
+    const res = await runSreInspection();
+    const proposal = res.diagnostics.find((item) => item.error_signature === signature);
+    expect(proposal?.suggested_fix).toMatch(/aprovar manualmente/i);
+    expect(res.mutationsApplied).toBe(0);
+
+    const { data: after } = await supabaseAdmin
+      .from('system_incidents')
+      .select('*')
+      .eq('error_signature', signature);
+    expect(after).toHaveLength(before?.length || 0);
+    expect((after || []).some((incident: { status?: string }) => incident.status === 'auto_healed')).toBe(false);
   });
 });

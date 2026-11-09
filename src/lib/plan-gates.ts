@@ -46,27 +46,31 @@ export interface PlanPermissions {
   defaultTrafficUrl: string;
 }
 
+const DENIED_PERMISSIONS: PlanPermissions = Object.freeze({
+  canUseWhatsAppBot: false,
+  canGenerateInstagramPosts: false,
+  canGenerateAds: false,
+  canGenerateHighResPNG: false,
+  canAccessWinback: false,
+  canAccessCrmMemory: false,
+  canAccessWeeklyReport: false,
+  canUseBrandEngine: false,
+  canUseExclusiveLp: false,
+  monthlyMessageQuota: 0,
+  defaultTrafficUrl: '',
+});
+
+const ACTIVE_TIERS = new Set<ActiveTier>(['basic', 'intermediate', 'premium', 'growth_media_ads']);
+
 /**
  * Retorna as permissões de recursos e rotas com base no plano (active_tier) e flags do cliente.
  */
 export function getPlanPermissions(client: Partial<Client> | null | undefined): PlanPermissions {
-  if (!client) {
-    return {
-      canUseWhatsAppBot: true,
-      canGenerateInstagramPosts: true,
-      canGenerateAds: true,
-      canGenerateHighResPNG: true,
-      canAccessWinback: true,
-      canAccessCrmMemory: true,
-      canAccessWeeklyReport: true,
-      canUseBrandEngine: false,
-      canUseExclusiveLp: false,
-      monthlyMessageQuota: 300,
-      defaultTrafficUrl: '',
-    };
+  if (!client?.active_tier || !ACTIVE_TIERS.has(client.active_tier as ActiveTier)) {
+    return { ...DENIED_PERMISSIONS };
   }
 
-  const activeTier = client.active_tier || 'basic';
+  const activeTier = client.active_tier as ActiveTier;
   const hasWhatsappBot = client.has_whatsapp_bot ?? true;
 
   // Bot do WhatsApp é desativado no plano growth_media_ads OU se a flag has_whatsapp_bot for false
@@ -122,4 +126,3 @@ export function getPlanPermissions(client: Partial<Client> | null | undefined): 
     defaultTrafficUrl,
   };
 }
-

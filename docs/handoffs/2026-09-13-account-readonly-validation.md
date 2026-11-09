@@ -1,0 +1,68 @@
+# Continuação dos itens 1–4 — 2026-09-13/14
+
+## Escopo e proveniência
+
+O proprietário autorizou continuar usando o PC e suas sessões para avançar os quatro gates. Esta rodada usou navegação autenticada de leitura, Git no repositório privado existente e um runner GitHub isolado. Não fez deploy, merge, PR, SQL remoto, criação de empresa/usuário na Zelo, envio de mensagem, pagamento ou probe autenticado de API de provider. Em 14/09 houve autorização específica para cadastro/portfólio/app Meta, novos termos WhatsApp e geração de token de teste, com confirmação nos respectivos passos. Portfólio, app não publicado e telefone de teste criados; token gerado sem expor valor. As publicações/aplicações de 10/09 e os testes reais de 12/09 são históricos separados, não ações desta rodada.
+
+## 1. Provedores
+
+- Mercado Pago Developers e Asaas Sandbox permanecem sem sessão autenticada ou preenchimento de credencial disponível. As abas foram mantidas para login do proprietário. Nenhuma senha ou 2FA deve ser enviada no chat.
+- Meta: em 14/09, a conta passou a mostrar acesso a Meta for Developers e a lista sem apps. O proprietário autorizou o aceite dos termos de cadastro, mas a tela já havia avançado quando retomada; não se atribui o aceite a um clique automatizado que não ocorreu. Foi preparado `Zelo AI Sandbox`, selecionando apenas WhatsApp. A primeira tentativa autorizada de criar o portfólio `Zelo AI` foi rejeitada por conta nova, com espera de uma hora (aproximadamente 02:40 Brasília). Após a janela, repetimos a mesma solicitação autorizada e a UI confirmou **“Zelo AI foi criado”**, por volta de 14:17 Brasília. Selecionado “Verificar mais tarde”; nenhuma verificação empresarial/documento/ativo real foi submetido.
+- O portfólio foi selecionado no app em preparação. A tela final informou novo aceite dos Termos da Plataforma/Políticas do Desenvolvedor; o proprietário respondeu **“aceito tudo”** à confirmação específica. A criação exigiu senha e confirmação de conta por atividade incomum. O fluxo oficial restaurou acesso; após uma espera a lista de apps estava vazia. Repetida apenas a mesma criação aprovada, o proprietário concluiu reautenticação manual. Painel confirmou **Zelo AI Sandbox**, id `938820199291383`, portfólio `988712837589338`, **não publicado**. Sem ler senha, gerar/ler token, publicar app ou enviar mensagem.
+- A visão geral WhatsApp exigiu aceite dos Termos WhatsApp Business/Hospedagem Cloud API; o proprietário confirmou **“aceito”**. Após Continuar, Etapa 1 mostrou **Reivindicar um número de teste — Concluído**. WABA/phone ID e versão v25.0 foram observados, sem configurar destinatário ou enviar mensagem. Geração de token temporário autorizada na sequência; botão passou a Gerar novo token e campo ficou preenchido. Valor não foi emitido nos logs/chat nem copiado pelo agente.
+- `.env.sandbox.local` foi criado com IDs atestados de teste, Graph v25.0 vista no painel e campo token vazio. `git check-ignore` confirmou exclusão. Arquivo apresentado para o proprietário colar o token diretamente; nenhuma senha/token deve ser enviado no chat. A ferramenta de navegador não faz uma transferência segura direta para o arquivo do workspace sem serializar o segredo. O probe já implementado consulta apenas GET WABA/phone_numbers, conforme a [coleção oficial Meta](https://www.postman.com/meta/whatsapp-business-platform/documentation/wlk6lh4/whatsapp-cloud-api); ainda não executado. Nome Sandbox/não publicado sozinho não atesta operações futuras.
+- Nenhum provider alcançou `provider-sandbox-readonly`. A evidência técnica continua `contrato-fixture`.
+- Asaas Sandbox tem conta/credenciais separadas de produção, conforme [documentação oficial](https://docs.asaas.com/docs/sandbox-2). Não houve criação de conta nem aceite de termos.
+
+## 2. GitHub Actions
+
+- A `main` remota e local estava em `01c80fb82b6ee3e0cf6cd1237b3ed419aa9ac7c6`, de agosto. O deploy de setembro veio do CLI e não era reproduzível pela `main` antiga.
+- Snapshot de 240 arquivos alterados criado com índice Git temporário: commit `5191ec93cb363e0ed9a91a211da47cea6975854a`, tree `d2d3dde0647b6af5f7cbf5d925a2b2d83ec44ea0`, branch `codex/ci-sandbox-validation-20260913`. O checkout e o índice de trabalho do proprietário foram preservados.
+- Arquivos de ambiente reais, `.vercel`, backups/evidências privadas de produção e screenshots locais novos não foram adicionados ao snapshot. Uma varredura por assinaturas de credenciais passou; isso não constitui certificação de ausência de qualquer segredo. O negativo inicial era o delimitador PEM usado pelo validador de formato, não material de chave.
+- Node 24 acompanha o runtime local; o workflow usa Ubuntu, lockfile, actions fixadas, permissão de leitura e não recebe secrets de providers. `vercel.json` desabilita autodeploy para esta branch exata, conforme [configuração oficial](https://vercel.com/docs/project-configuration/git-configuration).
+- Execução [34785645259](https://github.com/GabrielTdj/ZELO/actions/runs/34785645259): **Success**, duração total 16m51s (job 16m47s). O core concluiu em 2m47s: **15/15 checks, 300 passed, 0 failed/skipped/flaky**, incluindo PostgreSQL/RLS/concorrência, ledger CLI, unidades, fixtures e auditor visual. Relatório remoto: `artifacts/harness/runs/1789337252838-2939.json`.
+- E2E remoto: **123 passed, 0 failed/skipped/flaky**, relatório `artifacts/harness/runs/1789337962861-3970.json`. Build isolado e upload concluídos. Ambiente registrado: Linux/Node v24.20.0; é a reprodução dos testes locais em CI, não prova de integração externa ou browser de produção.
+- Artefato baixado e inspecionado: `zelo-local-evidence-34785645259.zip`, SHA-256 `ee4bc7540c957a49569e57a58ce7cc7ab08c022bb57ac8d50738e7a2c35ba5e0`, id `10326706930`. O digest local coincide com a UI; os totais acima foram lidos dos JSON, não inferidos apenas do badge verde.
+- O primeiro run trouxe um aviso de actions antigas Node 20 forçadas a Node 24. As actions foram atualizadas para checkout v7.0.1, setup-node v7.0.0 e upload-artifact v7.0.1, após conferir releases oficiais, runtime e SHAs. Ausência de artefatos agora é erro. Commit `8d521cb7233270e80b7faf4d7bbf080c67e344d8`, tree `c1a33e876770bbac30bd9fac07004fbd9ed56c57`, na mesma branch, sem mover a main.
+- [Segunda execução 34809963936](https://github.com/GabrielTdj/ZELO/actions/runs/34809963936): **Success**, 14m17s total/14m12s job, concluída em 14/09 às 02:46 Brasília, sem anotação de depreciação das actions. Core **15/15 checks, 300 passed** (`1789364118382-2878.json`); E2E **123 passed** (`1789364696584-3963.json`); ambos com **0 failed/skipped/flaky**, confirmados no ZIP. Build Next 16.3.1/webpack gerou 62/62 páginas e emitiu PASS da cópia sem `.env*`/rede externa bloqueada. O aviso informativo de ausência de build cache permanece; não é falha nem autorização para reutilizar artefatos inseguros.
+- Artefato final `zelo-local-evidence-34809963936.zip`, id `10334118794`, 3.591.266 bytes, SHA-256 `05df22f0f0bbbfab25976091cf68a010b51d7f8cfcb96ab46b36cbf254182467`: digest local conferido contra GitHub e relatórios internos inspecionados.
+- Vercel `zelo.ia` continuava mostrando como mais recente o deployment Ready de 10/09 `GZtz2K3wn111je8L7EP5xhUXAFQq`; nenhum deployment da branch de CI foi observado na lista, reconferida em 14/09 após ambos os pushes.
+- Verificação local final: `harness:quick` 9/9, incluindo lint/TypeScript/governança estática, relatório `artifacts/harness/runs/1789364638135-32672.json`; asserções de YAML/branch/autodeploy e do manifesto passaram; o gate de migrations manteve exit 2 esperado. Esses checks e a segunda execução de CI são evidências separadas.
+
+## 3. Supabase — reconciliação parcial de leitura
+
+- Projeto existente `Zelo`, região us-west-2, Free/NANO; não é um banco descartável.
+- O painel lista 22 tabelas públicas e RLS habilitado nas 22. Nomes e quantidade de colunas por tabela coincidem com `production-2026-09-10/production-catalog-after.json` (243 colunas no catálogo histórico).
+- A policy amostrada `Allow owners access to failed_webhooks_dlq` usa `client_id = private.get_user_client_id(auth.uid())` em USING e CHECK, para `authenticated`; não inclui bypass por linha global. O editor foi fechado sem salvar.
+- A tela Migrations continua sem migrations registradas. O registro histórico `production-sql-result.json` confirma aplicação de delta em 10/09, hash `42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724`, sem repair. Isso explica parte da procedência, mas não prova a aplicação individual dos 15 arquivos legados.
+- Não foram consultadas linhas de clientes nem tokens; contagens estimadas da tela não foram tratadas como quantidade real de registros.
+- Nível: `produção observacional/read-only` para os elementos vistos e `estático` para comparação com o catálogo histórico. Não houve novo teste comportamental A/B, exportação completa de catálogo, backup/restore ou reconciliação integral de grants/constraints/funções. `applicationState: unknown` e o gate da ADR 0004 permanecem.
+
+## 4. Fluxo real da conta — bloqueios reproduzidos
+
+| Fluxo | Resultado observado | Causa/limite |
+|---|---|---|
+| Login por senha | Sessão admin válida; dashboard carregou | A espera inicial não foi falha terminal. Não registrar login por senha como quebrado. |
+| Dashboard sem empresa vinculada | Tela vazia sem dados de outro tenant | `layout.tsx` retorna cedo quando o perfil não tem `client_id`. Isso não prova que não existam empresas globais. |
+| Cadastrar Nova Empresa | `/dashboard/onboarding` repete a mesma tela vazia | O layout intercepta o próprio onboarding; o CTA aponta para um caminho sem saída. |
+| Portal admin | Bloqueio explícito de CRUD | A API administrativa segura ainda não existe; não contornar com service role no browser. |
+| Login Google | Não validado | No painel Supabase, Google está **Disabled** (Azure e Apple também). |
+| Retorno OAuth/e-mail | Configuração incompatível com a URL publicada | Site URL = `http://localhost:3000`, sem Redirect URLs cadastradas. Nenhuma configuração foi salva. |
+
+Achados de implementação relacionados:
+
+- `src/app/dashboard/layout.tsx:154` — o ramo de lista vazia oculta o onboarding; `:178` afirma ausência global de empresas com base apenas no vínculo da conta; `:208` oferece criação indisponível. Corrigir provisioning server-side, vínculo da conta e estado de erro/vazio, mantendo autorização por objeto. Trocar somente o link não cria um fluxo funcional.
+- Login social sem disponibilidade explícita e callback servidor sem verifier foram corrigidos **somente no checkout** na continuação de 14/09: [ADR 0006](../adr/0006-browser-pkce-and-explicit-enrollment.md) e [resultados locais](../activity_logs/2026-09-14-oauth-local.md). A documentação do [Supabase Google Auth](https://supabase.com/docs/guides/auth/social-login/auth-google) exige configuração externa ainda não realizada. A página publicada não contém automaticamente esse diff.
+- `/auth/callback` agora é página client PKCE, sem criação de perfil/consentimento. Negativos locais de código, sessão, perfil, replay e cadastro passaram; sandbox real permanece pendente. A remoção do Route Handler antigo não implementa provisioning ou aceite auditável.
+- `src/app/admin/page.tsx:51` — mensagem de diagnóstico interno/arquitetura é exibida como interface final. Explica a restrição técnica, mas não oferece conclusão operacional ao proprietário.
+
+A skill Impeccable e as Web Interface Guidelines foram usadas para conferir os estados e próximos passos. O detector mecânico retornou `[]` nos três arquivos de UI; ele **não detectou** o ciclo de onboarding, demonstrando seu limite. Não foi atribuído score WCAG/performance/theming: esta amostra não cobre esses critérios. A captura observada foi 578×794, com fontes carregadas e sem overflow do documento nessa tela. A capability de viewport não aplicou as dimensões solicitadas; portanto esta rodada **não** reivindica prova visual 375×812/1280×900. As capturas locais exatas anteriores permanecem evidências separadas.
+
+## Próximos gates e rollback
+
+1. Meta: app não publicado e telefone de teste criados; token temporário gerado com confirmação. Falta proprietário transferir diretamente ao campo local preparado e salvar; em seguida o dry-run e único probe GET já aprovados podem prosseguir. Não regenerar token nem recriar ativos por rotina. Mercado Pago/Asaas: proprietário conclui login e identifica ativos/contas de teste; depois executar apenas os probes GET aprovados. Criação de outras credenciais, ampliação de permissões e novos termos exige o gate correspondente. Não houve probe autenticado.
+2. CI remoto concluído nas duas execuções. A branch testada não foi mesclada; documentação final desta rodada permanece local. Não fazer merge/deploy automático da branch de evidência.
+3. Planejar histórico Supabase com catálogo completo/backup autorizado. Não executar baseline, repair ou SQL por inferir que ledger vazio significa banco vazio.
+4. Callback/cadastro já têm implementação e testes locais; provisioning administrativo/primeira empresa e consentimento persistido continuam pendentes. Antes de gravar no ambiente publicado, pedir aprovação específica para configuração OAuth e criação/vínculo da empresa com dados definidos pelo proprietário.
+
+Rollback desta rodada: a `main` não foi alterada. Manter a branch de CI não promove código; excluir a branch remota ou desfazer patches locais só por operação revisada. O bloqueio de autodeploy deve acompanhar qualquer reutilização dessa branch. Nenhum rollback de banco ou hosting é necessário porque não foram modificados. O portfólio Meta é um artefato externo criado com aprovação; não foi excluído e não há autorização implícita para excluí-lo.

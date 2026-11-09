@@ -3,7 +3,7 @@ import { constructMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = constructMetadata({
   title: 'Assinatura & Checkout Seguro | Zelo.AI',
-  description: 'Escolha seu plano Zelo.AI e ative qualificação por IA 24/7 com garantia de 7 dias e integração Mercado Pago.',
+  description: 'Revise as condições do plano Zelo.AI antes de iniciar um pagamento processado pelo Mercado Pago.',
   path: '/checkout',
   noIndex: true,
 });

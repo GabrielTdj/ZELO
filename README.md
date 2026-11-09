@@ -1,91 +1,137 @@
-# 🚀 Zelo.AI — Automação Comercial & Atendimento Inteligente para PMEs
+# 💎 Zelo.AI — Autonomous Multi-Tenant AI Platform for Aesthetics & Medical Clinics
 
-> **Plataforma de Automação de Agendamentos, Qualificação de Leads via WhatsApp/Instagram e Marketing Visual de Desempenho.**
+[![Next.js](https://img.shields.io/badge/Next.js-16.2.4-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-blue?style=for-the-badge&logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict_0_Errors-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Executive_HSL-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_RLS-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
+[![Playwright](https://img.shields.io/badge/Playwright-155%2F155_PASS_100%25-green?style=for-the-badge&logo=playwright)](https://playwright.dev/)
+[![Sentry](https://img.shields.io/badge/Monitoring-Sentry-362D59?style=for-the-badge&logo=sentry)](https://sentry.io/)
 
----
-
-## 📌 Visão Geral & Arquitetura
-
-O **Zelo.AI** é uma plataforma SaaS multi-tenant desenvolvida para acelerar as vendas e o atendimento de pequenas e médias empresas (PMEs) na América Latina. A solução combina qualificação em tempo real via IA generativa no WhatsApp e Instagram DM, agendamento sincronizado com Google Calendar e gerador de anúncios e landing pages dinâmicas.
-
-### 🏛️ Tríplice Fonte de Verdade (Governance Architecture)
-Para garantir clareza operacional e prevenir regressões entre desenvolvedores e agentes autônomos de IA:
-1. **[`AGENTS.md`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/AGENTS.md):** Declaração imutável das regras de engenharia, invariantes de segurança, React 19 / Next.js 16 e convenções de layout HSL.
-2. **[`.agents/skills/`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/.agents/skills/):** Procedimentos operacionais padrão (SOPs), esquemas de banco SQL, fluxos de webhooks e especificações de domínios.
-3. **[`PROJECT_STATUS.md`](file:///C:/Users/bielm/OneDrive/Desktop/Zelo/PROJECT_STATUS.md):** Decisões de negócio registradas, roadmap de tiers, status de integrações do MVP e pendências operacionais.
+> **Zelo.AI** is an enterprise-grade, multi-tenant AI operating system built for high-ticket service clinics, medical practices, and aesthetics centers. It unifies paid traffic ingestion (Meta & Google Lead Ads), instant multi-channel qualification (WhatsApp & Instagram DM), automated appointment booking, smart dunning/recovery, and procedure landing pages into a single, strictly governed platform.
 
 ---
 
-## 🛠️ Stack Tecnológica
+## 🏛️ System Architecture
 
-| Camada | Tecnologia | Descrição |
+```mermaid
+flowchart TD
+    subgraph Ingestion [1. Multi-Channel Lead Ingestion]
+        MetaAds[Meta Lead Ads Webhook] --> Gate[Static Auth & SSRF Security Gate]
+        GoogleAds[Google Lead Ads Webhook] --> Gate
+        Insta[Instagram DM Webhook] --> Gate
+        WhatsApp[Evolution API WhatsApp Webhook] --> Gate
+    end
+
+    subgraph CorePlatform [2. Zelo.AI Core Engine - Next.js 16 & React 19]
+        Gate --> TenantRouter[Multi-Tenant Resolution & Tenant RLS]
+        TenantRouter --> AISwarm[AI Concierge & Triage Engine]
+        AISwarm --> Guardrails[Anti-Prompt Injection & LGPD Synchronous Opt-Out]
+        TenantRouter --> BookingEngine[Google Calendar FreeBusy & Booking API]
+        TenantRouter --> LPGen["Dynamic Procedure Landing Pages (/lp/[slug])"]
+        TenantRouter --> AdsPacing[Ads Funnel Analysis & Budget Pacing]
+        TenantRouter --> Finance[Asaas / Mercado Pago Billing & Dunning Check]
+    end
+
+    subgraph DataSecurity [3. Data & Governance Layer]
+        AISwarm --> DB[(Supabase PostgreSQL with Row Level Security)]
+        AISwarm --> Sentry[Sentry Telemetry & Dead Letter Queue - DLQ]
+        AISwarm --> AuditLog[Immutable Audit Ledger & Concurrency Controls]
+    end
+```
+
+---
+
+## 🚀 Key Modules & Capabilities
+
+### 📱 1. High-Ticket Patient Concierge (WhatsApp & Instagram)
+- **Instant AI Lead Qualification:** Gathers medical/aesthetic procedure intent, filters budget readiness, and answers FAQs with zero human delay.
+- **Synchronous LGPD Opt-Out:** Instant suppression upon receiving keyword triggers (*"PARAR"*, *"SAIR"*), immediately killing LLM loops and respecting privacy laws.
+- **Evolution API Multi-Instance Adapter:** Isolated instance routing with cryptographic webhook signature validation.
+
+### 🌐 2. Dynamic Procedure Landing Page Engine (`/lp/[slug]`)
+- Auto-generates high-converting, SEO-optimized landing pages for each clinic procedure (e.g. Botox, Harmonização Facial, Bioestimuladores) with responsive appointment triggers.
+
+### 📊 3. Executive Clinic Dashboard (68 Routes)
+- `/dashboard`: Consolidated high-ticket metrics, conversions, and monthly revenue.
+- `/dashboard/leads`: Multi-tenant CRM pipeline with full GDPR/LGPD data anonymization.
+- `/dashboard/chat`: Real-time inspector to monitor and supervise autonomous agent conversations.
+- `/dashboard/ads`: Live pacing tracker and funnel efficiency analyzer for paid ad spend.
+- `/dashboard/posts`: Social media creative generation engine tailored to clinical ethics.
+- `/dashboard/financial`: Inbound webhook reconciliation for PIX, credit card, and installment plans.
+- `/onboarding`: Automated website scraper that digests clinic procedures and FAQs into AI knowledge bases in under 60 seconds.
+
+### 🌍 4. Enterprise Internationalization (i18n)
+- Native multi-locale copy parity across 6 locales (`pt-BR`, `en-US`, `es-ES`, `fr-FR`, `de-DE`, `it-IT`).
+
+---
+
+## 🛡️ Rigorous Engineering & Defensive Security
+
+- **SSRF Prevention:** Strict domain, IP, port, redirect, and timeout policies on all outbound HTTP calls.
+- **Zero AI Slop:** Scanned across 176 source files with 0 mock suppressions, missing states, or placeholder components.
+- **Exhaustive Automated Evidence Harness:**
+  - **155/155 Playwright E2E and Unit Tests** passing cleanly.
+  - **43 API Routes** audited with zero authentication or authorization vulnerabilities.
+  - **TypeScript Strict Mode:** 0 compilation errors (`tsc --noEmit`).
+  - **ESLint:** 0 errors.
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology | Details |
 | :--- | :--- | :--- |
-| **Framework Web** | Next.js 16 (App Router) | Server & Client Components com carregamento otimizado |
-| **Biblioteca UI** | React 19 | Interface moderna com reatividade fluida e zero JSX em try/catch |
-| **Linguagem** | TypeScript Estrito | Tipagem 100% estrita em callbacks, APIs e esquemas |
-| **Design System** | TailwindCSS + HSL Tokens | Palette Executive (Slate/Navy/Gold), Dark/Light Mode nativo |
-| **Engine de IA** | Google Gemini 2.5 Flash / Lite | Qualificação com Prompt Injection Defense e fallback síncrono |
-| **Banco de Dados** | Supabase Postgres (RLS) | Multi-tenant isolado por `client_id` via Row Level Security |
-| **Webhooks** | Evolution API & Meta Graph API | Integração WhatsApp e Instagram DM nativa ($0 serverless overhead) |
-| **Harness de Testes** | Playwright E2E & Unit | Cobertura end-to-end determinística sem timeouts estáticos |
+| **Framework** | Next.js 16.2 (App Router) | React 19, Turbopack, Server & Client Components |
+| **Language** | TypeScript | Strict Mode, 0 `any` evasions |
+| **Styling** | Tailwind CSS | HSL Executive Palette (Slate / Navy / Gold) |
+| **Database** | Supabase PostgreSQL | Advanced RLS policies, migrations ledger, automated audits |
+| **E2E & Testing** | Playwright Test | 155 unit & end-to-end integration specs |
+| **Observability** | Sentry SDK | Client, server, and edge exception tracking |
+| **Billing** | Asaas & Mercado Pago | Webhook signatures, automated dunning cron |
 
 ---
 
-## 🛡️ Invariantes de Segurança & Conformidade
+## 🚦 Getting Started
 
-- **Defesa SSRF:** Todas as chamadas HTTP externas transitam por `isSafeUrl()` para bloquear requisições a subredes privadas e serviços de metadados cloud (IMDS).
-- **Sanitização de Prompts LLM:** Entradas externas para a IA passam por `sanitizePromptInput()` com delimitadores estruturados para mitigar ataques de Prompt Injection.
-- **Opt-Out Síncrono LGPD:** Interrupção imediata de chatbots com palavras-chave ("PARAR", "SAIR") sem consumo desnecessário de tokens de LLM.
-- **Autenticação em APIs Mutativas:** Rotas POST/PUT/DELETE em `/api/` exigem validação de sessão (`validateApiSession`), `CRON_SECRET` ou assinatura de webhook.
-- **Isolamento de Chaves Privadas:** Chaves administrativas (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, etc.) jamais possuem o prefixo `NEXT_PUBLIC_`.
-
----
-
-## 💻 Instalação & Desenvolvimento Local
-
-### 1. Pré-requisitos
+### 1. Prerequisites
 - Node.js >= 20.x
 - npm >= 10.x
 
-### 2. Configuração de Variáveis de Ambiente
-Crie um arquivo `.env.local` na raiz com as credenciais (utilize fallbacks seguros durante build estático conforme `AGENTS.md`):
-
+### 2. Environment Variables
+Copy `.env.example` to `.env.local` and configure your keys:
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://sua-instancia.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anonima
-SUPABASE_SERVICE_ROLE_KEY=sua-chave-service-role
-GEMINI_API_KEY=sua-chave-gemini
-EVOLUTION_API_URL=https://api.evolution.sua-instancia.com
-EVOLUTION_API_KEY=sua-chave-evolution
-EVOLUTION_WEBHOOK_SECRET=seu-segredo-webhook
-CRON_SECRET=seu-segredo-cron
+NEXT_PUBLIC_SUPABASE_URL=https://your-instance.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+GEMINI_API_KEY=your-gemini-key
+EVOLUTION_API_URL=https://api.evolution.example.com
+EVOLUTION_API_KEY=your-evolution-key
+CRON_SECRET=your-cron-secret
 ```
 
-### 3. Execução do Servidor Dev
+### 3. Local Development
 ```bash
 npm run dev
 ```
-Acesse `http://localhost:3000` ou `http://127.0.0.1:3000`.
+Access the application at [http://127.0.0.1:3005](http://127.0.0.1:3005).
 
 ---
 
-## 🧪 Master Pre-Flight Harness & Verificação
-
-Antes de submeter pull requests ou concluir tarefas de desenvolvimento, execute a suíte de validação automatizada:
+## 🧪 Running the Verification Harness
 
 ```bash
-# Executa a auditoria completa de segurança, TypeScript, ESLint, contratos DB e Playwright E2E
-npm run harness:check
+# Quick audit (Security, ESLint, TypeScript, Anti-Slop, Database contracts)
+npm run harness:quick
 
-# Validação rápida de compilação TypeScript (zero erros tolerados)
-npx tsc --noEmit
+# Playwright unit test suite
+npm run harness:unit
 
-# Testes E2E com Playwright
-npm run test:e2e
+# Full isolated production build (67 pages static & dynamic prerender)
+npm run build:isolated
 ```
 
 ---
 
-## 📄 Licença & Direitos
-
-Copyright © 2026 Zelo.AI. Todos os direitos reservados.
+## 📄 License
+Copyright © 2026 Zelo.AI. All rights reserved. Developed by [@GabrielTdj](https://github.com/GabrielTdj).

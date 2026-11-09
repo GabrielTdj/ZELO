@@ -1,4 +1,5 @@
 import { chromium } from '@playwright/test';
+import { isExplicitTestMode } from './runtime-mode';
 
 const VIEWPORT_WIDTH = 1080;
 const VIEWPORT_HEIGHT = 1080;
@@ -47,29 +48,56 @@ interface RenderDraft {
   accentColor?: string;
 }
 
+export type RenderSlidesResult =
+  | { status: 'rendered'; slides: string[] }
+  | { status: 'simulated'; slides: string[] }
+  | { status: 'failed'; error: string };
+
+type RendererPage = {
+  setContent(html: string, options: { waitUntil: 'domcontentloaded'; timeout: number }): Promise<void>;
+  evaluate<T>(fn: () => T | Promise<T>): Promise<T>;
+  screenshot(options: { type: 'png'; timeout: number }): Promise<Buffer>;
+};
+
+type RendererBrowser = {
+  newContext(options: { viewport: { width: number; height: number } }): Promise<{
+    newPage(): Promise<RendererPage>;
+    close(): Promise<void>;
+  }>;
+  close(): Promise<void>;
+};
+
+export type RendererDependencies = {
+  launch(options: { headless: boolean; args: string[]; timeout: number }): Promise<RendererBrowser>;
+};
+
+const MOCK_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const RENDER_TIMEOUT_MS = 15_000;
+
+export function isMinimalRendererPlaceholder(value: string | undefined): boolean {
+  return value === MOCK_PNG_BASE64;
+}
+
 /**
  * Pre-renders all slides for a post draft and returns them as Base64 encoded PNG strings.
  */
-export async function renderSlidesToPngBase64(draft: RenderDraft, clientName: string): Promise<string[]> {
+export async function renderSlidesToPngBase64(
+  draft: RenderDraft,
+  clientName: string,
+  dependencies: RendererDependencies = { launch: chromium.launch.bind(chromium) },
+): Promise<RenderSlidesResult> {
   const slides = draft.slides || [];
-  const mockPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-  if (process.env.NODE_ENV === 'test' || process.env.PLAYWRIGHT_TEST || process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('placeholder')) {
-    return slides.map(() => mockPngBase64);
+  if (isExplicitTestMode(process.env)) {
+    return { status: 'simulated', slides: slides.map(() => MOCK_PNG_BASE64) };
   }
 
-  let browser;
+  let browser: RendererBrowser | undefined;
   try {
-    browser = await chromium.launch({
+    browser = await dependencies.launch({
       headless: true,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      timeout: RENDER_TIMEOUT_MS,
     });
-  } catch (err) {
-    console.warn('Playwright launch skipped or failed, using mock Base64 PNG fallback:', err);
-    const mockPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    return slides.map(() => mockPngBase64);
-  }
-
-  try {
     const context = await browser.newContext({
       viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }
     });
@@ -213,14 +241,18 @@ export async function renderSlidesToPngBase64(draft: RenderDraft, clientName: st
 </html>
       `;
 
-      await page.setContent(htmlContent, { waitUntil: 'domcontentloaded' });
+      await page.setContent(htmlContent, { waitUntil: 'domcontentloaded', timeout: RENDER_TIMEOUT_MS });
       await page.evaluate(() => document.fonts.ready);
-      const screenshotBuffer = await page.screenshot({ type: 'png' });
+      const screenshotBuffer = await page.screenshot({ type: 'png', timeout: RENDER_TIMEOUT_MS });
       renderedSlides.push(Buffer.from(screenshotBuffer).toString('base64'));
     }
 
-    return renderedSlides;
+    return { status: 'rendered', slides: renderedSlides };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown renderer error.';
+    console.error('Slide rendering failed:', message);
+    return { status: 'failed', error: message };
   } finally {
-    await browser.close();
+    if (browser) await browser.close().catch((error) => console.error('Failed to close renderer browser:', error));
   }
 }

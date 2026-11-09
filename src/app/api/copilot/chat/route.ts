@@ -24,9 +24,9 @@ Sua missão é ajudar os usuários logados no Dashboard a entender, configurar e
 3. **Reativação de Leads (Broadcast)**:
    - Disparo de mensagens em massa para reativar leads frios com temporização configurável (2-5 segundos entre mensagens) para evitar banimento no WhatsApp.
 
-4. **Aprendizado Ativo (FAQ & Tom de Voz)**:
-   - Extração automática de perguntas frequentes para a tabela 'faq_base'.
-   - Ajuste dinâmico de tom de voz ('feedback_rules') baseado nas intervenções do cliente.
+4. **Aprendizado Revisável (FAQ & Tom de Voz)**:
+   - Conteúdo derivado entra em quarentena com proveniência e detecção de risco.
+   - FAQ e tom de voz só ficam ativos após revisão explícita do tenant e admitem rollback.
 
 5. **Configurações e Marca (Onboarding)**:
    - Raspagem inicial da marca pelo site/rede social do cliente no onboarding.

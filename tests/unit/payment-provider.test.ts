@@ -52,6 +52,11 @@ test.describe('PIX Payment Providers Unit Test Suite (Mercado Pago & Asaas)', ()
     expect(res.expiresAt).toBeDefined();
   });
 
+  test('should fail closed when provider credentials are missing', async () => {
+    await expect(new MercadoPagoProvider().createPixCharge(req, '')).rejects.toThrow('não configurada');
+    await expect(new AsaasProvider().createPixCharge(req, '')).rejects.toThrow('não configurada');
+  });
+
   test('should parse real Mercado Pago API HTTP response', async () => {
     const originalFetch = globalThis.fetch;
     try {

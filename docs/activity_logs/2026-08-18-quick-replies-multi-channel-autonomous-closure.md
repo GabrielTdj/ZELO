@@ -17,8 +17,8 @@ Para acelerar o funil de atendimento e agendamento sem atrito no mobile (onde ma
    - Criação da função `sendWhatsAppButtons` via Evolution API (`/message/sendButtons`).
    - Fallback gracioso automático para texto formatado com números/emojis (`1️⃣`, `2️⃣`, `3️⃣`) caso a API de botões retorne erro ou o canal esteja em modo simulação.
 4. **Ingestão e Despacho nos Webhooks Multi-Canal**:
-   - [`route.ts` WhatsApp Webhook](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/app/api/whatsapp/webhook/route.ts): Despacho com `sendWhatsAppButtons` e extração de cliques de botões (`buttonsResponseMessage`, `templateButtonReplyMessage`, `listResponseMessage`).
-   - [`route.ts` Instagram Webhook](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/app/api/webhooks/instagram/route.ts): Despacho de `quickReplies` para o Direct da Meta.
+   - [`route.ts` WhatsApp Webhook](<WORKSPACE_ROOT>/src/app/api/whatsapp/webhook/route.ts): Despacho com `sendWhatsAppButtons` e extração de cliques de botões (`buttonsResponseMessage`, `templateButtonReplyMessage`, `listResponseMessage`).
+   - [`route.ts` Instagram Webhook](<WORKSPACE_ROOT>/src/app/api/webhooks/instagram/route.ts): Despacho de `quickReplies` para o Direct da Meta.
 5. **Auditoria & Verificação Master Harness**:
    - Testes unitários do agente e notifiers (`tests/unit/ai-agent-eval.test.ts`) 100% aprovados (27/27).
    - Auditoria completa `npm run harness:check` 100% aprovada (12/12 etapas: segurança, ESLint, i18n, TypeScript `tsc --noEmit`, contratos de banco e Playwright visual).

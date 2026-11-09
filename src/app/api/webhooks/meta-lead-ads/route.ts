@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
-import { validateMetaSignature, sanitizePromptInput, isSafeUrl } from '@/lib/security';
+import { validateMetaSignature, sanitizePromptInput, isSafeUrl, timingSafeEqualText } from '@/lib/security';
 import { runChatAgent } from '@/lib/ai-agent';
 import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
 import { getCalendarBusySlots } from '@/lib/google-calendar';
@@ -10,6 +10,7 @@ import { notifyAdmin } from '@/lib/admin-notifier';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { Client } from '@/types/database.types';
 import { MetaLeadAdsPayload } from '@/types/webhooks';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 /**
  * GET /api/webhooks/meta-lead-ads
@@ -21,12 +22,14 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get('hub.verify_token');
   const challenge = searchParams.get('hub.challenge');
 
-  const expectedToken =
-    process.env.META_VERIFY_TOKEN ||
-    process.env.META_WEBHOOK_VERIFY_TOKEN ||
-    'zelo_meta_verify_token';
+  const expectedToken = process.env.META_VERIFY_TOKEN || process.env.META_WEBHOOK_VERIFY_TOKEN;
 
-  if (mode === 'subscribe' && token === expectedToken) {
+  if (!expectedToken) {
+    console.error('[Meta Webhook] Verification token is not configured.');
+    return NextResponse.json({ error: 'Webhook não configurado.' }, { status: 503 });
+  }
+
+  if (mode === 'subscribe' && timingSafeEqualText(token, expectedToken)) {
     console.log('[Meta Webhook] GET Handshake verified successfully.');
     return new NextResponse(challenge, { status: 200 });
   }
@@ -42,6 +45,7 @@ export async function GET(request: NextRequest) {
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
   let payload: MetaLeadAdsPayload = {};
   let client: Partial<Client> | null = null;
+  let deliveryClaimId: string | null = null;
 
   try {
     const rawBody = await request.text();
@@ -62,14 +66,19 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       return NextResponse.json({ error: 'Payload JSON malformado.' }, { status: 400 });
     }
 
-    console.log('[Meta Webhook] Received payload:', JSON.stringify(payload, null, 2));
-
     // 2. Extract Event Data
     const changeValue = (payload?.entry?.[0]?.changes?.[0]?.value || payload?.value || payload) as Record<string, unknown>;
     const adId = changeValue.ad_id ? String(changeValue.ad_id) : null;
     const formId = changeValue.form_id ? String(changeValue.form_id) : null;
     const leadgenId = changeValue.leadgen_id ? String(changeValue.leadgen_id) : null;
     const pageId = changeValue.page_id ? String(changeValue.page_id) : null;
+
+    console.log('[Meta Webhook] Authenticated event received.', {
+      object: payload.object || null,
+      entryId: payload.entry?.[0]?.id || null,
+      hasLeadgenId: Boolean(leadgenId),
+      hasPageId: Boolean(pageId),
+    });
 
     let fieldDataList: Array<{ name: string; values: string[] }> = [];
 
@@ -148,50 +157,55 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       );
     }
 
+    if (!leadgenId) {
+      return NextResponse.json({ error: 'leadgen_id é obrigatório para idempotência.' }, { status: 400 });
+    }
+
     const utmSource = sanitizePromptInput(rawUtmSource || 'meta_lead_ads');
     const utmMedium = sanitizePromptInput(rawUtmMedium || 'cpc');
     const utmCampaign = sanitizePromptInput(rawUtmCampaign || adId || formId || 'instant_form');
     const fbclid = sanitizePromptInput(adId || leadgenId || '');
 
-    // 3. Resolve Client (via query string ?slug=... or page_id matching or fallback)
+    // 3. Resolve the tenant only from the provider identity inside the signed body.
+    // The URL slug is not covered by Meta's body signature and is only an
+    // additional constraint; it must never select a tenant on its own.
     const { searchParams } = new URL(request.url);
     const slugParam = searchParams.get('slug');
 
     client = null;
 
-    if (slugParam) {
-      const { data: foundClient } = await supabaseAdmin
+    if (pageId) {
+      const { data: matchingClients } = await supabaseAdmin
         .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .eq('slug', slugParam)
-        .single();
-      client = foundClient;
-    }
+        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone')
+        .contains('brand_identity', { meta_page_id: pageId })
+        .limit(2);
 
-    if (!client && pageId) {
-      // Try searching for client with pageId in brand_identity or slug
-      const { data: allClients } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, slug, currency_symbol, timezone');
-      
-      if (allClients && allClients.length > 0) {
-        client = (allClients as Client[]).find((c: Client) => (c.brand_identity as { meta_page_id?: string } | null)?.meta_page_id === pageId) || null;
+      if (matchingClients?.length === 1) {
+        client = matchingClients[0];
       }
     }
 
-    if (!client) {
-      const { data: defaultClient } = await supabaseAdmin
-        .from('clients')
-        .select('id, name, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-        .limit(1)
-        .maybeSingle();
-      client = defaultClient;
-    }
-
-    if (!client) {
-      console.error('[Meta Webhook] Client not found for slug or fallback.');
+    if (!client?.id || (slugParam && client.slug !== slugParam)) {
+      console.error('[Meta Webhook] Client not found for explicit provider identity.');
       return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     }
+    const resolvedClientId = client.id;
+
+    const deliveryClaim = await claimDeliveryEffect({
+      clientId: resolvedClientId,
+      effectType: 'meta_lead_initial_response',
+      objectId: leadgenId,
+      channel: 'whatsapp',
+    });
+    if (!deliveryClaim.claimed) {
+      return NextResponse.json({
+        processed: true,
+        duplicate: true,
+        delivery_status: deliveryClaim.disposition,
+      }, { status: 200 });
+    }
+    deliveryClaimId = deliveryClaim.id;
 
     // 4. Create or Update Chat Session with UTM Attribution
     const { data: sessionData } = await supabaseAdmin
@@ -298,16 +312,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       { role: 'user', text: initialUserMessage },
       { role: 'model', text: agentResult.reply }
     ].slice(-20);
+    const delivery = await sendWhatsAppText(leadPhone, agentResult.reply, client.slug);
 
-    await supabaseAdmin
+    const { error: updateError } = await supabaseAdmin
       .from('chat_sessions')
       .update({
         history: updatedHistory,
         state: {
           ...chatState,
           ...agentResult.newState,
+          outbound_delivery_status: delivery.status,
         },
-        last_interaction_by: 'model',
+        last_interaction_by: delivery.status === 'delivered' ? 'model' : 'user',
         last_message_at: new Date().toISOString(),
         followup_status: 'none',
         followup_count: 0,
@@ -315,11 +331,26 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
+    if (updateError) {
+      await finishDeliveryEffect({
+        id: deliveryClaimId,
+        clientId: resolvedClientId,
+        status: delivery.status === 'delivered' ? 'manual_review' : delivery.status,
+        error: 'Initial response transport completed but session state update failed.',
+      });
+      deliveryClaimId = null;
+      throw new Error('Failed to persist Meta Lead Ads delivery state.');
+    }
 
-    // Dispatch WhatsApp message via Evolution API
-    await sendWhatsAppText(leadPhone, agentResult.reply);
+    await finishDeliveryEffect({
+      id: deliveryClaimId,
+      clientId: resolvedClientId,
+      status: delivery.status,
+      error: delivery.status === 'failed' ? delivery.error : undefined,
+    });
+    deliveryClaimId = null;
 
-    console.log(`[Meta Webhook] Dispatched initial AI response to ${leadPhone} in <10s: "${agentResult.reply}"`);
+    console.log('[Meta Webhook] Initial response transport completed.', { status: delivery.status });
 
     return NextResponse.json({
       success: true,
@@ -328,10 +359,18 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       reply: agentResult.reply,
       status: agentResult.newState.status,
       action: agentResult.action,
+      delivery_status: delivery.status,
     }, { status: 200 });
 
   } catch (error) {
     console.error('[Meta Webhook] Error processing webhook:', error);
+    if (deliveryClaimId && client?.id) {
+      try {
+        await finishDeliveryEffect({ id: deliveryClaimId, clientId: client.id, status: 'failed', error: String(error) });
+      } catch (ledgerError) {
+        console.error('[Meta Webhook] Failed to finalize delivery ledger.', ledgerError);
+      }
+    }
     if (payload) {
       await saveWebhookToDlq({
         clientId: client?.id || null,

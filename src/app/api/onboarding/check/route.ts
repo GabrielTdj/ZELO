@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
-import { validateApiSession } from '@/lib/security';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 
 export const GET = withApiErrorHandler(async function GET(request: NextRequest) {
@@ -10,11 +10,12 @@ export const GET = withApiErrorHandler(async function GET(request: NextRequest) 
   }
 
   const clientId = profile.client_id;
-  let query = supabaseAdmin.from('clients').select('id, name, slug, brand_description, brand_identity, active_tier, created_at');
-
-  if (profile.role !== 'admin' && clientId) {
-    query = query.eq('id', clientId);
-  }
+  const tenant = authorizeTenant(profile, clientId);
+  if (!tenant.authorized) return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
+  const query = supabaseAdmin
+    .from('clients')
+    .select('id, name, slug, brand_description, brand_identity, active_tier, created_at')
+    .eq('id', tenant.clientId);
 
   const { data: clients, error } = await query;
   if (error) {

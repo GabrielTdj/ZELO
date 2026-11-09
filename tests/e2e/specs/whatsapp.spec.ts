@@ -2,8 +2,15 @@ import { test, expect } from '@playwright/test';
 
 const leadPhone = '5511999991234';
 const clientId = 'mock-client-123';
+const evolutionWebhookSecrets = JSON.parse(process.env.EVOLUTION_WEBHOOK_SECRETS_JSON || '{}') as Record<string, string>;
+const evolutionWebhookSecret = evolutionWebhookSecrets['zelo-demo'];
+
+if (!evolutionWebhookSecret) {
+  throw new Error('The isolated E2E environment must configure the zelo-demo Evolution webhook secret.');
+}
+
 const webhookHeaders = {
-  'x-evolution-secret': process.env.EVOLUTION_WEBHOOK_SECRET || 'zelo_evolution_secret_123'
+  'x-evolution-secret': evolutionWebhookSecret
 };
 
 test.describe('WhatsApp Simulation & Webhook', () => {
@@ -92,7 +99,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     });
 
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${leadPhone}@s.whatsapp.net`,
@@ -121,7 +128,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     });
 
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${leadPhone}@s.whatsapp.net`,
@@ -156,7 +163,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     });
 
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${leadPhone}@s.whatsapp.net`,
@@ -179,9 +186,12 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     expect(body.message).toMatch(/Processed human clerk response|processed/i);
   });
 
-  test('Test 4.4: Verify that webhook learning loop logic extracts FAQ entries', async ({ request }) => {
+  test('Test 4.4: Verify that derived FAQ is quarantined instead of activated', async ({ request }) => {
     await request.post('/api/mock-db', {
       data: { table: 'faq_base', data: [] }
+    });
+    await request.post('/api/mock-db', {
+      data: { table: 'memory_review_queue', data: [] }
     });
 
     await request.post('/api/whatsapp/simulate', {
@@ -195,7 +205,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     });
 
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${leadPhone}@s.whatsapp.net`,
@@ -212,20 +222,23 @@ test.describe('WhatsApp Simulation & Webhook', () => {
       headers: webhookHeaders
     });
 
-    const dbRes = await request.get('/api/mock-db?table=faq_base');
+    const dbRes = await request.get('/api/mock-db?table=memory_review_queue');
     const dbData = await dbRes.json();
-    const faqs = dbData.data || [];
+    const candidates = dbData.data || [];
 
-    expect(faqs.length).toBeGreaterThan(0);
-    const extractedFaq = faqs[0];
-    expect(extractedFaq.question).toMatch(/Dúvida|Qual|horário/i);
-    expect(extractedFaq.answer).toMatch(/Resposta|Atendemos|9h/i);
+    expect(candidates.length).toBeGreaterThan(0);
+    const extractedFaq = candidates[0];
+    expect(extractedFaq.status).toBe('pending');
+    expect(extractedFaq.content.question).toMatch(/Dúvida|Qual|horário/i);
+    expect(extractedFaq.content.answer).toMatch(/Resposta|Atendemos|9h/i);
+    const activeRes = await request.get('/api/mock-db?table=faq_base');
+    expect(((await activeRes.json()).data || [])).toHaveLength(0);
 
   });
 
   test('Test 4.5: Verify webhook handles malformed payloads with a proper validation error status', async ({ request }) => {
     const payloadMalformed = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: { remoteJid: '' },
         message: { conversation: 'Olá' }
@@ -248,7 +261,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
   test('Test 4.6: Verify LGPD Opt-Out keyword detection and opted_out state in DB', async ({ request }) => {
     const optOutPhone = '5511988889999';
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${optOutPhone}@s.whatsapp.net`,
@@ -287,7 +300,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
       data: { clientId, leadPhone: handoverPhone, action: 'reset' }
     });
     const payload = {
-      instance: 'default',
+      instance: 'zelo-demo',
       data: {
         key: {
           remoteJid: `${handoverPhone}@s.whatsapp.net`,
@@ -327,7 +340,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // First trigger escalation
     await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${pausePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Preciso falar com atendente' }
@@ -339,7 +352,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Send follow up message while in human pause
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${pausePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Ainda estou aguardando a resposta' }
@@ -363,7 +376,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Escalate first
     await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${resumePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Quero falar com suporte humano' }
@@ -375,7 +388,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Send /fim command to finish human session and resume AI
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${resumePhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: '/fim Gostaria de saber os preços dos serviços' }
@@ -398,7 +411,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Test PARAR
     const resParar = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${pararPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'PARAR' }
@@ -414,7 +427,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Test SAIR
     const resSair = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${sairPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'SAIR da lista' }
@@ -434,7 +447,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
 
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: rawJid, fromMe: false },
           message: { conversation: 'Olá, teste de isolamento' }
@@ -464,7 +477,7 @@ test.describe('WhatsApp Simulation & Webhook', () => {
     // Send scheduling message
     const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
       data: {
-        instance: 'default',
+      instance: 'zelo-demo',
         data: {
           key: { remoteJid: `${bookingPhone}@s.whatsapp.net`, fromMe: false },
           message: { conversation: 'Quero agendar uma consulta para amanhã às 15h, me chamo Roberto Silva' }
@@ -485,6 +498,50 @@ test.describe('WhatsApp Simulation & Webhook', () => {
       expect(body.icsContent).toContain('END:VCALENDAR');
     }
   });
+
+  test('Test 4.13: provider instance cannot select a different URL tenant', async ({ request }) => {
+    const res = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: {
+        instance: 'other-tenant',
+        data: {
+          key: {
+            id: 'cross-tenant-event-e2e',
+            remoteJid: '5511944445555@s.whatsapp.net',
+            fromMe: false,
+          },
+          message: { conversation: 'Tentativa entre tenants' },
+        },
+      },
+      headers: { 'x-evolution-secret': evolutionWebhookSecrets['other-tenant'] },
+    });
+
+    expect(res.status()).toBe(404);
+  });
+
+  test('Test 4.14: repeated provider event is acknowledged without a second effect', async ({ request }) => {
+    const payload = {
+      instance: 'zelo-demo',
+      data: {
+        key: {
+          id: 'duplicate-event-e2e',
+          remoteJid: '5511966667777@s.whatsapp.net',
+          fromMe: false,
+        },
+        message: { conversation: 'Mensagem entregue duas vezes pelo provedor' },
+      },
+    };
+
+    const first = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: payload,
+      headers: webhookHeaders,
+    });
+    expect(first.status()).toBe(200);
+
+    const repeated = await request.post('/api/whatsapp/webhook?slug=zelo-demo', {
+      data: payload,
+      headers: webhookHeaders,
+    });
+    expect(repeated.status()).toBe(200);
+    expect(await repeated.json()).toMatchObject({ success: true, duplicate: true });
+  });
 });
-
-

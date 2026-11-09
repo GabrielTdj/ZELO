@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { validateApiSession, isSafeUrl, sanitizePromptInput } from '@/lib/security';
+import { authorizeTenant, validateApiSession, sanitizePromptInput } from '@/lib/security';
+import { safeHttpRequest } from '@/lib/safe-http';
+import { isExplicitTestMode } from '@/lib/runtime-mode';
 
-const apiKey = process.env.GEMINI_API_KEY || 'mock-gemini-api-key';
-const genAI = new GoogleGenerativeAI(apiKey);
+const apiKey = process.env.GEMINI_API_KEY || '';
+const genAI = new GoogleGenerativeAI(apiKey || 'unconfigured');
 
 function cleanHtml(html: string): string {
   let text = html
@@ -23,8 +25,8 @@ function cleanHtml(html: string): string {
 export async function POST(request: NextRequest) {
   try {
     // 0. Session Auth Check (Rule 3)
-    const { authorized } = await validateApiSession(request);
-    if (!authorized) {
+    const { authorized, profile } = await validateApiSession(request);
+    if (!authorized || !profile) {
       return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
     }
 
@@ -33,12 +35,14 @@ export async function POST(request: NextRequest) {
     if (!clientId) {
       return NextResponse.json({ error: 'Client ID is required.' }, { status: 400 });
     }
+    const tenant = authorizeTenant(profile, clientId);
+    if (!tenant.authorized) return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
 
     // Verify client exists
     const { data: client, error: clientErr } = await supabaseAdmin
       .from('clients')
       .select('id, name')
-      .eq('id', clientId)
+      .eq('id', tenant.clientId)
       .single();
 
     if (clientErr || !client) {
@@ -48,59 +52,37 @@ export async function POST(request: NextRequest) {
     let scrapedText = '';
     let urlScraped = false;
 
-    if (url && typeof url === 'string' && url.trim().length > 0) {
-      // 0.5 SSRF Validation (Rule 4)
-      const ssrfCheck = isSafeUrl(url.trim());
-      if (!ssrfCheck.safe) {
-        return NextResponse.json(
-          { error: `URL bloqueada por segurança (SSRF): ${ssrfCheck.reason}` },
-          { status: 400 }
-        );
-      }
-
+    if (url && typeof url === 'string' && url.trim().length > 0 && !isExplicitTestMode(process.env)) {
       try {
-        console.log(`[Scraper] Fetching site: ${url}`);
-        const response = await fetch(url, {
+        const response = await safeHttpRequest({
+          url: url.trim(),
+          method: 'GET',
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
           },
-          next: { revalidate: 0 },
-          signal: AbortSignal.timeout(10000) // 10s timeout
+          timeoutMs: 10_000,
+          maxResponseBytes: 256_000,
+          maxRedirects: 3,
+          allowHttp: true,
         });
-        if (response.ok) {
-          const html = await response.text();
+        const contentType = String(response.headers['content-type'] || '').toLowerCase();
+        if (response.status >= 200 && response.status < 300 && (contentType.includes('text/html') || contentType.includes('text/plain'))) {
+          const html = response.body.toString('utf8');
           scrapedText = cleanHtml(html);
           urlScraped = true;
-          console.log(`[Scraper] Successfully scraped ${scrapedText.length} chars via fetch`);
+          console.log(`[Scraper] Safely read ${scrapedText.length} public text characters.`);
         }
       } catch (fetchErr) {
-        console.warn('[Scraper] Direct fetch failed, trying Playwright:', fetchErr);
-        
-        try {
-          const { chromium } = await import('@playwright/test');
-          const browser = await chromium.launch({
-            headless: true,
-            args: ['--no-sandbox', '--disable-setuid-sandbox']
-          });
-          const context = await browser.newContext({
-            userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-          });
-          const page = await context.newPage();
-          await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 12000 });
-          const html = await page.content();
-          await browser.close();
-          scrapedText = cleanHtml(html);
-          urlScraped = true;
-          console.log(`[Scraper] Successfully scraped ${scrapedText.length} chars via Playwright`);
-        } catch (pwErr) {
-          console.error('[Scraper] Playwright fallback also failed:', pwErr);
-        }
+        const reason = fetchErr instanceof Error ? fetchErr.message : 'Public fetch failed.';
+        console.warn('[Scraper] Public fetch blocked or failed:', reason);
       }
     }
 
-    if (!apiKey || apiKey === 'mock-gemini-api-key') {
-      console.warn('[Scraper] Gemini API key is missing. Returning mock onboarding data.');
-      return NextResponse.json(getMockOnboardingData(client.name, nicho));
+    if (!apiKey || apiKey.includes('placeholder') || process.env.REAL_AI !== 'true') {
+      if (!isExplicitTestMode(process.env)) {
+        return NextResponse.json({ error: 'Onboarding AI is not configured.' }, { status: 503 });
+      }
+      return NextResponse.json({ ...getMockOnboardingData(client.name, nicho), simulated: true });
     }
 
     const model = genAI.getGenerativeModel({

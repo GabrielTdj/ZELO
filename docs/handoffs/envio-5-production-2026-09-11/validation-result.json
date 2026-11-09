@@ -1,0 +1,182 @@
+{
+  "runId": "579c6a0f-010a-41b7-8bb0-b577e854af3a",
+  "phase": "passed",
+  "checks": [
+    {
+      "label": "Supabase Auth recognizes actor A",
+      "passed": true
+    },
+    {
+      "label": "Supabase Auth recognizes actor B",
+      "passed": true
+    },
+    {
+      "label": "Supabase Auth recognizes actor C",
+      "passed": true
+    },
+    {
+      "label": "A API derives tenant and dataset from real session",
+      "passed": true,
+      "http": 200
+    },
+    {
+      "label": "A explicit own tenant succeeds",
+      "passed": true
+    },
+    {
+      "label": "A cross-tenant API denied",
+      "passed": true,
+      "http": 404
+    },
+    {
+      "label": "A nonexistent tenant does not reveal existence",
+      "passed": true
+    },
+    {
+      "label": "A ordinary user cannot call admin API",
+      "passed": true,
+      "http": 403
+    },
+    {
+      "label": "A real PostgREST RLS only returns own tenant",
+      "passed": true
+    },
+    {
+      "label": "A profile lookup uses its own identity",
+      "passed": true
+    },
+    {
+      "label": "A provider secret column denied by database",
+      "passed": true
+    },
+    {
+      "label": "B API derives tenant and dataset from real session",
+      "passed": true,
+      "http": 200
+    },
+    {
+      "label": "B explicit own tenant succeeds",
+      "passed": true
+    },
+    {
+      "label": "B cross-tenant API denied",
+      "passed": true,
+      "http": 404
+    },
+    {
+      "label": "B nonexistent tenant does not reveal existence",
+      "passed": true
+    },
+    {
+      "label": "B ordinary user cannot call admin API",
+      "passed": true,
+      "http": 403
+    },
+    {
+      "label": "B real PostgREST RLS only returns own tenant",
+      "passed": true
+    },
+    {
+      "label": "B profile lookup uses its own identity",
+      "passed": true
+    },
+    {
+      "label": "B provider secret column denied by database",
+      "passed": true
+    },
+    {
+      "label": "anonymous denied by deployed API",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "invalid token denied by deployed API",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "malformed Bearer denied by deployed API",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "synthetic test header denied by deployed API",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "cookie without Bearer denied by deployed API",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "12 concurrent A/B API calls preserve identity and separate counts",
+      "passed": true,
+      "requests": 12
+    },
+    {
+      "label": "self role escalation has no effect",
+      "passed": true
+    },
+    {
+      "label": "cross-tenant write has no effect",
+      "passed": true
+    },
+    {
+      "label": "authenticated profile without tenant is denied",
+      "passed": true,
+      "http": 404
+    },
+    {
+      "label": "valid Auth identity without profile is denied",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "admin role does not bypass tenant binding in API",
+      "passed": true
+    },
+    {
+      "label": "admin role does not bypass browser RLS",
+      "passed": true
+    },
+    {
+      "label": "Supabase Auth rejects naturally expired signed token",
+      "passed": true,
+      "http": 403
+    },
+    {
+      "label": "deployed API rejects same naturally expired token",
+      "passed": true,
+      "http": 401
+    },
+    {
+      "label": "new real login recovers access after expiration",
+      "passed": true
+    }
+  ],
+  "cleanup": {
+    "complete": true,
+    "users": 3,
+    "clients": 2,
+    "errors": []
+  },
+  "level": "production Auth/API; controlled synthetic records",
+  "expiry": {
+    "tokenExpiresAt": "2026-09-12T09:49:08.000Z",
+    "checkAfter": "2026-09-12T09:50:38.000Z",
+    "method": "same provider-signed token before and after natural expiry; no refresh or TTL change"
+  },
+  "finishedAt": "2026-09-12T09:50:48.155Z",
+  "scope": [
+    "Supabase Auth real",
+    "PostgREST real RLS",
+    "deployed API Bearer and tenant binding",
+    "controlled synthetic records"
+  ],
+  "limitations": [
+    "not complete product go-live validation",
+    "OAuth/callback browser end-to-end is a separate scope",
+    "owner account was observed as admin without tenant"
+  ]
+}

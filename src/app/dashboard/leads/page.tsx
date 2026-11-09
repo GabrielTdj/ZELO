@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import Link from 'next/link';
 import {
   Users,
@@ -15,9 +16,7 @@ import {
   TrendingUp,
   AlertCircle,
   Clock,
-  ArrowUpRight,
   Filter,
-  CheckCircle2,
   DollarSign,
   Tag,
 } from 'lucide-react';
@@ -179,26 +178,12 @@ function LeadsKanbanContent() {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
-      }
-
-      const { data: allClients, error: clientsErr } = await query;
+      if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
-      const clientsList = (allClients || []) as Client[];
-
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find((c: Client) => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadLeadsData(active.id);
-      }
+      if (!active) return;
+      setClient(active as Client);
+      await loadLeadsData(profile.client_id);
     } catch (err) {
       console.error('Erro ao inicializar clientes no CRM:', err);
     } finally {
@@ -212,11 +197,9 @@ function LeadsKanbanContent() {
       const auth = await checkAuthSession(router);
       if (!auth) return;
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
+      if (auth.profile.client_id && !clientId) {
           router.replace(`/dashboard/leads?clientId=${auth.profile.client_id}`);
           return;
-        }
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -228,7 +211,7 @@ function LeadsKanbanContent() {
   // Handle Drag & Drop move mutation
   const handleMoveLead = async (sessionId: string, newStatus: LeadStatus) => {
     const sessionToMove = sessions.find((s) => s.id === sessionId);
-    if (!sessionToMove) return;
+    if (!sessionToMove || !client) return;
 
     const oldStatus = (sessionToMove.state?.status || 'new') as LeadStatus;
     if (oldStatus === newStatus) return;
@@ -250,7 +233,8 @@ function LeadsKanbanContent() {
           state: updatedState,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', sessionId);
+        .eq('id', sessionId)
+        .eq('client_id', client.id);
 
       if (error) throw error;
       setErrorMessage(null);
@@ -278,15 +262,16 @@ function LeadsKanbanContent() {
     return matchesQuery && matchesChannel;
   });
 
-  // Calculate Metrics
-  const ticketMedio = client?.financial_params?.ticket_medio || 250;
+  // Calculate only values explicitly present in persisted session state.
   const currencySymbol = client?.currency_symbol || 'R$';
+  const observedValue = (session: ChatSession): number | null => {
+    const candidate = session.state?.estimatedValue ?? session.state?.estimated_value;
+    return typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 0 ? candidate : null;
+  };
 
   const totalLeads = filteredSessions.length;
-  const totalPipelineValue = filteredSessions.reduce((acc, s) => {
-    const val = s.state?.estimatedValue || s.state?.estimated_value || ticketMedio;
-    return acc + val;
-  }, 0);
+  const sessionsWithValue = filteredSessions.filter((session) => observedValue(session) !== null).length;
+  const totalPipelineValue = filteredSessions.reduce((acc, session) => acc + (observedValue(session) ?? 0), 0);
 
   const scheduledCount = filteredSessions.filter(
     (s) => (s.state?.status || 'new') === 'scheduled'
@@ -309,7 +294,7 @@ function LeadsKanbanContent() {
   if (!client) return null;
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="w-full min-w-0 overflow-x-hidden p-4 md:p-8 max-w-7xl mx-auto space-y-6 text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Toast Error Alert */}
       {errorMessage && (
         <div className="p-4 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-700 dark:text-rose-200 text-xs font-mono flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
@@ -323,14 +308,14 @@ function LeadsKanbanContent() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-emerald-500" /> CRM Inteligente & Drag-and-Drop
+              <Sparkles className="w-3 h-3 text-emerald-500" /> CRM por estágio & Drag-and-Drop
             </span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold font-syne tracking-tight text-zinc-900 dark:text-white flex items-center gap-3">
             Funil de Vendas CRM Kanban
           </h1>
           <p className="text-xs md:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Gerencie o pipeline de conversão e transbordo humano em tempo real.
+            Gerencie os registros carregados e o transbordo para atendimento humano.
           </p>
         </div>
 
@@ -363,10 +348,11 @@ function LeadsKanbanContent() {
         <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase block tracking-wider font-bold">
-              Valor Est. do Funil
+              Valores registrados, não conciliados
             </span>
             <span className="text-2xl font-extrabold font-syne text-emerald-700 dark:text-emerald-400 mt-1 block">
               {currencySymbol} {totalPipelineValue.toLocaleString('pt-BR')}
+              <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400"> ({sessionsWithValue}/{totalLeads} sessões)</span>
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-500">
@@ -452,15 +438,17 @@ function LeadsKanbanContent() {
       </div>
 
       {/* Main Kanban Board (Desktop 5-Column Grid + Mobile Single-Column View) */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[550px] items-start">
+      <div className="w-full min-w-0 max-w-full overflow-x-auto pb-2">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[550px] items-start min-w-0">
         {KANBAN_COLUMNS.map((col) => {
           const columnSessions = filteredSessions.filter(
             (s) => (s.state?.status || 'new') === col.id
           );
 
           const columnValue = columnSessions.reduce((acc, s) => {
-            return acc + (s.state?.estimatedValue || s.state?.estimated_value || ticketMedio);
+            return acc + (observedValue(s) ?? 0);
           }, 0);
+          const columnValuesObserved = columnSessions.filter((session) => observedValue(session) !== null).length;
 
           const isMobileVisible = mobileTab === col.id;
           const isOver = dragOverColumn === col.id;
@@ -481,7 +469,7 @@ function LeadsKanbanContent() {
                   setDraggedSessionId(null);
                 }
               }}
-              className={`p-3.5 rounded-2xl bg-zinc-50/60 dark:bg-zinc-950/80 border transition-all duration-200 flex flex-col h-full min-h-[500px] shadow-sm ${
+              className={`min-w-0 p-3.5 rounded-2xl bg-zinc-50/60 dark:bg-zinc-950/80 border transition-all duration-200 flex flex-col h-full min-h-[500px] shadow-sm ${
                 isOver
                   ? 'border-emerald-500 bg-emerald-500/5 shadow-lg shadow-emerald-500/10'
                   : col.borderColor
@@ -504,7 +492,7 @@ function LeadsKanbanContent() {
 
               {/* Column Total Subheader */}
               <div className="flex items-center justify-between mb-3 text-[10px] font-mono text-zinc-500 px-1">
-                <span>Total estimado:</span>
+                <span>Valores informados ({columnValuesObserved}/{columnSessions.length}):</span>
                 <span className="font-bold text-zinc-700 dark:text-zinc-300">
                   {currencySymbol} {columnValue.toLocaleString('pt-BR')}
                 </span>
@@ -530,10 +518,7 @@ function LeadsKanbanContent() {
                       .join('')
                       .toUpperCase();
 
-                    const val =
-                      session.state?.estimatedValue ||
-                      session.state?.estimated_value ||
-                      ticketMedio;
+                    const val = observedValue(session);
 
                     const isBeingDragged = draggedSessionId === session.id;
 
@@ -596,7 +581,7 @@ function LeadsKanbanContent() {
                         {/* Value & Relative Time */}
                         <div className="flex items-center justify-between text-[11px] font-mono pt-2 border-t border-zinc-100 dark:border-white/5 mb-3">
                           <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                            {currencySymbol} {val.toLocaleString('pt-BR')}
+                            {val === null ? 'Valor não informado' : `${currencySymbol} ${val.toLocaleString('pt-BR')}`}
                           </span>
                           <span className="text-[10px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1">
                             <Clock className="w-3 h-3 text-zinc-400 dark:text-zinc-500" />
@@ -608,7 +593,7 @@ function LeadsKanbanContent() {
                         <div className="flex items-center gap-2 pt-1">
                           <Link
                             href={`/dashboard/chat?clientId=${client.id}`}
-                            className="flex-1 py-1.5 px-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-white/10 text-[10px] font-bold font-syne text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 transition-all"
+                            className="flex-1 min-h-[44px] py-1.5 px-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-white/10 text-[10px] font-bold font-syne text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-1 transition-all"
                             title="Abrir no Inbox"
                           >
                             <MessageSquare className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Inbox
@@ -618,7 +603,8 @@ function LeadsKanbanContent() {
                             href={`https://wa.me/${session.lead_phone.replace(/\D/g, '')}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 transition-all"
+                            className="min-h-[44px] min-w-[44px] p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 transition-all inline-flex items-center justify-center"
+                            aria-label="Chamar lead no WhatsApp"
                             title="Chamar no WhatsApp"
                           >
                             <PhoneCall className="w-3.5 h-3.5" />
@@ -632,6 +618,7 @@ function LeadsKanbanContent() {
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

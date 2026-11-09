@@ -1,0 +1,27 @@
+{
+  "at": "2026-09-09T21:37:23.791Z",
+  "level": "integracao-local sobre backup real",
+  "sqlSha256": "bd259f291fc8ea9ef3f7c9e09737016514381c9923514138afabf859186458a9",
+  "backupSha256": "768bf2fe42ebfe45bb3def0429317c513a375c1b2f389a27da51424f52645df9",
+  "restoreScope": [
+    "public",
+    "private",
+    "auth"
+  ],
+  "checks": [
+    "archive checksum verified",
+    "selected application and Auth schemas restored without errors",
+    "candidate applies to actual backup copy",
+    "candidate repeat unchanged",
+    "existing rows preserved by in-database digests",
+    "8 application catalog surfaces equal desired schema"
+  ],
+  "limitations": [
+    "local PostgreSQL 18, source 17.6",
+    "local roles are NOLOGIN; database ownership mapped to local postgres",
+    "managed Supabase schemas outside public/private/auth and Storage objects were not restored",
+    "not a full Supabase service restore, Auth/API smoke or production validation",
+    "remote roles exported as metadata without password hashes; pg_dumpall crashed"
+  ],
+  "remoteWrites": false
+}

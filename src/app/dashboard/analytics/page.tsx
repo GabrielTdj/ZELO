@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
 import { ChatSession, ChatSessionState } from '@/types/database.types';
 import {
@@ -14,13 +14,8 @@ import {
   UserX,
   Filter,
   RefreshCw,
-  Sparkles,
   Zap,
   BarChart3,
-  PieChart,
-  ArrowRight,
-  ShieldCheck,
-  Layers,
 } from 'lucide-react';
 
 function InstagramIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -40,7 +35,7 @@ interface ChannelMetrics {
   scheduled: number;
   escalated: number;
   opted_out: number;
-  autonomousRate: number; // percentage
+  scheduledRate: number;
   avgQualTimeMinutes: number;
 }
 
@@ -74,71 +69,20 @@ function AnalyticsContent() {
       qualifying: number;
       escalated: number;
       opted_out: number;
-      autonomousRate: number;
+      scheduledRate: number;
       avgQualTimeMinutes: number;
     };
   }>({
-    whatsapp: { channel: 'whatsapp', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, autonomousRate: 0, avgQualTimeMinutes: 0 },
-    instagram: { channel: 'instagram', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, autonomousRate: 0, avgQualTimeMinutes: 0 },
-    combined: { total: 0, scheduled: 0, qualifying: 0, escalated: 0, opted_out: 0, autonomousRate: 0, avgQualTimeMinutes: 0 },
+    whatsapp: { channel: 'whatsapp', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
+    instagram: { channel: 'instagram', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
+    combined: { total: 0, scheduled: 0, qualifying: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
   });
 
-  const generateResilientMockData = useCallback((periodVal: '7d' | '30d' | '90d') => {
-    const multiplier = periodVal === '7d' ? 1 : periodVal === '30d' ? 3.8 : 10.5;
-
-    const waTotal = Math.round(148 * multiplier);
-    const waScheduled = Math.round(62 * multiplier);
-    const waQualifying = Math.round(54 * multiplier);
-    const waEscalated = Math.round(22 * multiplier);
-    const waOptedOut = Math.round(10 * multiplier);
-
-    const igTotal = Math.round(96 * multiplier);
-    const igScheduled = Math.round(34 * multiplier);
-    const igQualifying = Math.round(41 * multiplier);
-    const igEscalated = Math.round(14 * multiplier);
-    const igOptedOut = Math.round(7 * multiplier);
-
-    const waRate = waTotal > 0 ? Number(((waScheduled / waTotal) * 100).toFixed(1)) : 0;
-    const igRate = igTotal > 0 ? Number(((igScheduled / igTotal) * 100).toFixed(1)) : 0;
-
-    const totalCombined = waTotal + igTotal;
-    const totalScheduled = waScheduled + igScheduled;
-    const totalQualifying = waQualifying + igQualifying;
-    const totalEscalated = waEscalated + igEscalated;
-    const totalOptedOut = waOptedOut + igOptedOut;
-
-    const combRate = totalCombined > 0 ? Number(((totalScheduled / totalCombined) * 100).toFixed(1)) : 0;
-
+  const showUnavailableData = useCallback(() => {
     setMetrics({
-      whatsapp: {
-        channel: 'whatsapp',
-        total: waTotal,
-        qualifying: waQualifying,
-        scheduled: waScheduled,
-        escalated: waEscalated,
-        opted_out: waOptedOut,
-        autonomousRate: waRate,
-        avgQualTimeMinutes: 3.4,
-      },
-      instagram: {
-        channel: 'instagram',
-        total: igTotal,
-        qualifying: igQualifying,
-        scheduled: igScheduled,
-        escalated: igEscalated,
-        opted_out: igOptedOut,
-        autonomousRate: igRate,
-        avgQualTimeMinutes: 4.8,
-      },
-      combined: {
-        total: totalCombined,
-        scheduled: totalScheduled,
-        qualifying: totalQualifying,
-        escalated: totalEscalated,
-        opted_out: totalOptedOut,
-        autonomousRate: combRate,
-        avgQualTimeMinutes: 3.9,
-      },
+      whatsapp: { channel: 'whatsapp', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
+      instagram: { channel: 'instagram', total: 0, qualifying: 0, scheduled: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
+      combined: { total: 0, scheduled: 0, qualifying: 0, escalated: 0, opted_out: 0, scheduledRate: 0, avgQualTimeMinutes: 0 },
     });
     setIsUsingMock(true);
   }, []);
@@ -149,10 +93,14 @@ function AnalyticsContent() {
     const auth = await checkAuthSession(router);
     if (!auth) return;
 
-    const activeClientId = clientId || auth.profile.client_id;
-    if (!activeClientId) {
-      generateResilientMockData(period);
+    const activeClientId = auth.profile.client_id;
+    if (!activeClientId || (clientId && clientId !== activeClientId)) {
+      showUnavailableData();
       setLoading(false);
+      return;
+    }
+    if (!clientId) {
+      router.replace(`/dashboard/analytics?clientId=${activeClientId}`);
       return;
     }
 
@@ -173,12 +121,6 @@ function AnalyticsContent() {
       const { data: sessions, error } = await query;
 
       if (error) throw error;
-
-      if (!sessions || sessions.length < 5) {
-        generateResilientMockData(period);
-        setLoading(false);
-        return;
-      }
 
       setIsUsingMock(false);
 
@@ -227,8 +169,8 @@ function AnalyticsContent() {
       const waRate = waTotal > 0 ? Number(((waScheduled / waTotal) * 100).toFixed(1)) : 0;
       const igRate = igTotal > 0 ? Number(((igScheduled / igTotal) * 100).toFixed(1)) : 0;
 
-      const waAvgTime = waQualCount > 0 ? Number((waQualDurationSum / waQualCount).toFixed(1)) : 3.5;
-      const igAvgTime = igQualCount > 0 ? Number((igQualDurationSum / igQualCount).toFixed(1)) : 4.5;
+      const waAvgTime = waQualCount > 0 ? Number((waQualDurationSum / waQualCount).toFixed(1)) : 0;
+      const igAvgTime = igQualCount > 0 ? Number((igQualDurationSum / igQualCount).toFixed(1)) : 0;
 
       const totalCombined = waTotal + igTotal;
       const totalScheduled = waScheduled + igScheduled;
@@ -239,7 +181,7 @@ function AnalyticsContent() {
       const combRate = totalCombined > 0 ? Number(((totalScheduled / totalCombined) * 100).toFixed(1)) : 0;
       const combAvgTime = (waQualCount + igQualCount) > 0
         ? Number(((waQualDurationSum + igQualDurationSum) / (waQualCount + igQualCount)).toFixed(1))
-        : 3.9;
+        : 0;
 
       setMetrics({
         whatsapp: {
@@ -249,7 +191,7 @@ function AnalyticsContent() {
           scheduled: waScheduled,
           escalated: waEscalated,
           opted_out: waOptedOut,
-          autonomousRate: waRate,
+          scheduledRate: waRate,
           avgQualTimeMinutes: waAvgTime,
         },
         instagram: {
@@ -259,7 +201,7 @@ function AnalyticsContent() {
           scheduled: igScheduled,
           escalated: igEscalated,
           opted_out: igOptedOut,
-          autonomousRate: igRate,
+          scheduledRate: igRate,
           avgQualTimeMinutes: igAvgTime,
         },
         combined: {
@@ -268,17 +210,17 @@ function AnalyticsContent() {
           qualifying: totalQualifying,
           escalated: totalEscalated,
           opted_out: totalOptedOut,
-          autonomousRate: combRate,
+          scheduledRate: combRate,
           avgQualTimeMinutes: combAvgTime,
         },
       });
     } catch (err) {
       console.error('Erro ao carregar dados de analytics:', err);
-      generateResilientMockData(period);
+      showUnavailableData();
     } finally {
       setLoading(false);
     }
-  }, [clientId, period, router, generateResilientMockData]);
+  }, [clientId, period, router, showUnavailableData]);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -287,30 +229,30 @@ function AnalyticsContent() {
   }, [loadAnalyticsData]);
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="p-4 md:p-8 w-full max-w-full xl:max-w-7xl mx-auto space-y-8 text-zinc-900 dark:text-zinc-100 font-sans min-w-0 overflow-x-clip">
       {/* Header & Period Filter Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-white/10 pb-6">
-        <div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 dark:border-white/10 pb-6 min-w-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
               Métricas & Performance
             </span>
             {isUsingMock && (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                Dados Benchmark (Modo Resiliente)
+                Dados indisponíveis — sem fallback
               </span>
             )}
           </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold font-syne tracking-tight text-zinc-900 dark:text-white flex items-center gap-3">
+          <h1 className="text-2xl md:text-3xl font-extrabold font-syne tracking-tight text-zinc-900 dark:text-white break-words">
             Funil Comparativo de Canais
           </h1>
           <p className="text-xs md:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Análise detalhada do desempenho de qualificação e agendamentos autônomos entre WhatsApp e Instagram.
+            Contagens derivadas das sessões do tenant no período selecionado; nenhum benchmark é inventado quando a consulta falha.
           </p>
         </div>
 
         {/* Period Selector Tabs */}
-        <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-900/80 p-1.5 rounded-2xl border border-zinc-200 dark:border-white/10 self-start md:self-auto shadow-sm">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 bg-zinc-100 dark:bg-zinc-900/80 p-1.5 rounded-2xl border border-zinc-200 dark:border-white/10 self-start md:self-auto shadow-sm w-full md:w-auto min-w-0">
           <Filter className="w-4 h-4 text-zinc-400 ml-2 mr-1 hidden sm:inline-block" />
           {PERIODS.map((p: PeriodOption) => {
             const isActive = period === p.value;
@@ -318,7 +260,7 @@ function AnalyticsContent() {
               <button
                 key={p.value}
                 onClick={() => setPeriod(p.value)}
-                className={`px-3.5 py-2 min-h-[36px] rounded-xl text-xs font-bold font-syne cursor-pointer transition-all duration-200 ${
+                className={`px-2 sm:px-3.5 py-2 min-h-[36px] min-w-0 rounded-xl text-xs font-bold font-syne cursor-pointer transition-all duration-200 ${
                   isActive
                     ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/20'
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-white/5'
@@ -341,23 +283,23 @@ function AnalyticsContent() {
       </div>
 
       {/* KPI Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Taxa de Agendamento Autônomo */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 min-w-0">
+        {/* KPI 1: observed scheduled status rate */}
         <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm relative overflow-hidden group hover:border-emerald-500/40 transition-all duration-300">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Agendamento Autônomo</span>
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Sessões agendadas</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400">
               <CalendarCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">{metrics.combined.autonomousRate}%</span>
+            <span className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">{metrics.combined.scheduledRate}%</span>
             <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-0.5">
-              <TrendingUp className="w-3.5 h-3.5" /> IA Direta
+              <TrendingUp className="w-3.5 h-3.5" /> Status observado
             </span>
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
-            {metrics.combined.scheduled} de {metrics.combined.total} leads convertidos sem humano
+            {metrics.combined.scheduled} de {metrics.combined.total} sessões com status agendado; autoria não inferida.
           </p>
         </div>
 
@@ -372,11 +314,11 @@ function AnalyticsContent() {
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">{metrics.combined.avgQualTimeMinutes} min</span>
             <span className="text-xs font-mono font-bold text-cyan-700 dark:text-cyan-400 flex items-center gap-0.5">
-              <Zap className="w-3.5 h-3.5" /> SLAs de 5s
+              <Zap className="w-3.5 h-3.5" /> Dado observado
             </span>
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
-            Resposta imediata via Gemini 2.5 Flash
+            Diferença entre criação e última atualização da sessão; não representa SLA de provedor.
           </p>
         </div>
 
@@ -397,7 +339,7 @@ function AnalyticsContent() {
             </span>
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-2">
-            Intervenção humana (exceção 5-10%)
+            Contagem e proporção observadas no período selecionado.
           </p>
         </div>
 
@@ -424,22 +366,22 @@ function AnalyticsContent() {
       </div>
 
       {/* Comparative Channel Breakdown Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 min-w-0">
         {/* WhatsApp Channel Funnel Card */}
-        <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-emerald-500/20 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-zinc-200 dark:border-white/10">
+        <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-emerald-500/20 shadow-sm relative overflow-hidden min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-zinc-200 dark:border-white/10 min-w-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-lg shadow-emerald-500/10">
                 <MessageCircle className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-lg font-bold font-syne text-zinc-900 dark:text-white">WhatsApp Funnel</h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Evolution API Engine</span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Sessões no canal WhatsApp</span>
               </div>
             </div>
             <div className="text-right">
-              <span className="text-2xl font-extrabold font-syne text-emerald-700 dark:text-emerald-400">{metrics.whatsapp.autonomousRate}%</span>
-              <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block uppercase">Conv. Autônoma</span>
+              <span className="text-2xl font-extrabold font-syne text-emerald-700 dark:text-emerald-400">{metrics.whatsapp.scheduledRate}%</span>
+              <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block uppercase">Status agendado</span>
             </div>
           </div>
 
@@ -454,7 +396,7 @@ function AnalyticsContent() {
                 <span className="font-mono text-zinc-700 dark:text-zinc-300">{metrics.whatsapp.total} leads</span>
               </div>
               <div className="w-full h-2.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: '100%' }} />
+                <div className="h-full bg-emerald-500 rounded-full" style={{ width: metrics.whatsapp.total > 0 ? '100%' : '0%' }} />
               </div>
             </div>
 
@@ -523,20 +465,20 @@ function AnalyticsContent() {
         </div>
 
         {/* Instagram Channel Funnel Card */}
-        <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-violet-500/20 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-6 pb-4 border-b border-zinc-200 dark:border-white/10">
+        <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/50 border border-zinc-200 dark:border-violet-500/20 shadow-sm relative overflow-hidden min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-zinc-200 dark:border-white/10 min-w-0">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-600 dark:text-violet-400 shadow-lg shadow-violet-500/10">
                 <InstagramIcon className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-lg font-bold font-syne text-zinc-900 dark:text-white">Instagram Funnel</h2>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Instagram Graph API</span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">Sessões no canal Instagram</span>
               </div>
             </div>
             <div className="text-right">
-              <span className="text-2xl font-extrabold font-syne text-violet-700 dark:text-violet-400">{metrics.instagram.autonomousRate}%</span>
-              <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block uppercase">Conv. Autônoma</span>
+              <span className="text-2xl font-extrabold font-syne text-violet-700 dark:text-violet-400">{metrics.instagram.scheduledRate}%</span>
+              <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 block uppercase">Status agendado</span>
             </div>
           </div>
 
@@ -551,7 +493,7 @@ function AnalyticsContent() {
                 <span className="font-mono text-zinc-700 dark:text-zinc-300">{metrics.instagram.total} leads</span>
               </div>
               <div className="w-full h-2.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                <div className="h-full bg-violet-500 rounded-full" style={{ width: '100%' }} />
+                <div className="h-full bg-violet-500 rounded-full" style={{ width: metrics.instagram.total > 0 ? '100%' : '0%' }} />
               </div>
             </div>
 
@@ -621,7 +563,7 @@ function AnalyticsContent() {
       </div>
 
       {/* Visual Volume Comparison Chart Block */}
-      <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm">
+      <div className="p-6 md:p-8 rounded-3xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm min-w-0 overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h3 className="text-xl font-bold font-syne text-zinc-900 dark:text-white flex items-center gap-2">
@@ -629,7 +571,7 @@ function AnalyticsContent() {
               Comparativo de Volume de Leads por Canal
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
-              Proporção de distribuição de tráfego e conversões entre canais
+              Proporção observada de sessões por canal no período selecionado
             </p>
           </div>
 
@@ -650,21 +592,21 @@ function AnalyticsContent() {
           <div className="w-full h-6 rounded-2xl bg-zinc-100 dark:bg-zinc-950 p-1 border border-zinc-200 dark:border-white/10 flex overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-l-xl transition-all duration-700 flex items-center justify-center text-[10px] font-mono font-bold text-white"
-              style={{ width: `${metrics.combined.total > 0 ? (metrics.whatsapp.total / metrics.combined.total) * 100 : 50}%` }}
+              style={{ width: `${metrics.combined.total > 0 ? (metrics.whatsapp.total / metrics.combined.total) * 100 : 0}%` }}
             >
-              WhatsApp ({metrics.whatsapp.total})
+              {metrics.combined.total > 0 ? `WhatsApp (${metrics.whatsapp.total})` : null}
             </div>
             <div
               className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-r-xl transition-all duration-700 flex items-center justify-center text-[10px] font-mono font-bold text-white"
-              style={{ width: `${metrics.combined.total > 0 ? (metrics.instagram.total / metrics.combined.total) * 100 : 50}%` }}
+              style={{ width: `${metrics.combined.total > 0 ? (metrics.instagram.total / metrics.combined.total) * 100 : 0}%` }}
             >
-              Instagram ({metrics.instagram.total})
+              {metrics.combined.total > 0 ? `Instagram (${metrics.instagram.total})` : null}
             </div>
           </div>
 
           {/* Detailed Metric Table Comparison */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-sans border-collapse">
+          <div className="overflow-x-auto max-w-full">
+            <table className="w-full min-w-[640px] text-left text-xs font-sans border-collapse">
               <thead>
                 <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 font-mono text-[10px] uppercase">
                   <th className="py-3 px-4">Métrica</th>
@@ -676,11 +618,11 @@ function AnalyticsContent() {
               <tbody className="divide-y divide-zinc-200 dark:divide-white/5 font-syne">
                 {[
                   { name: 'Leads Totais Recebidos', wa: metrics.whatsapp.total, ig: metrics.instagram.total, comb: metrics.combined.total },
-                  { name: 'Agendamentos Autônomos', wa: metrics.whatsapp.scheduled, ig: metrics.instagram.scheduled, comb: metrics.combined.scheduled },
+                  { name: 'Sessões com status agendado', wa: metrics.whatsapp.scheduled, ig: metrics.instagram.scheduled, comb: metrics.combined.scheduled },
                   { name: 'Em Qualificação Ativa', wa: metrics.whatsapp.qualifying, ig: metrics.instagram.qualifying, comb: metrics.combined.qualifying },
                   { name: 'Transbordos para Atendente', wa: metrics.whatsapp.escalated, ig: metrics.instagram.escalated, comb: metrics.combined.escalated },
                   { name: 'Opt-outs Solicitados', wa: metrics.whatsapp.opted_out, ig: metrics.instagram.opted_out, comb: metrics.combined.opted_out },
-                  { name: 'Taxa de Conversão Autônoma', wa: `${metrics.whatsapp.autonomousRate}%`, ig: `${metrics.instagram.autonomousRate}%`, comb: `${metrics.combined.autonomousRate}%` },
+                  { name: 'Taxa de status agendado', wa: `${metrics.whatsapp.scheduledRate}%`, ig: `${metrics.instagram.scheduledRate}%`, comb: `${metrics.combined.scheduledRate}%` },
                   { name: 'Tempo Médio de Qualificação', wa: `${metrics.whatsapp.avgQualTimeMinutes} min`, ig: `${metrics.instagram.avgQualTimeMinutes} min`, comb: `${metrics.combined.avgQualTimeMinutes} min` },
                 ].map((row: { name: string; wa: string | number; ig: string | number; comb: string | number }, idx: number) => (
                   <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">

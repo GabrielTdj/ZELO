@@ -20,12 +20,14 @@ export class LoginPage {
   }
 
   async goto() {
-    await this.page.goto('/login', { waitUntil: 'load' });
-    // Wait for fonts to be fully loaded (AGENTS.md §5 — Font Readiness)
+    await this.page.goto('/login', { waitUntil: 'domcontentloaded' });
+    // Readiness is the form's observable state, not background network silence.
+    // Next development traffic may remain active after the form is usable.
     await this.page.evaluate(() => document.fonts.ready);
-    // Wait for the email input to be visible — React hydration guard (no static timeout)
+    // Visibility alone does not prove hydration: SSR can already be visible.
     await expect(this.emailInput).toBeVisible({ timeout: 15000 });
-    // Ensure the submit button is enabled before any interaction
+    // The application keeps inputs/actions disabled until React is ready.
+    await expect(this.emailInput).toBeEnabled();
     await expect(this.submitButton).toBeEnabled({ timeout: 10000 });
   }
 
@@ -44,10 +46,15 @@ export class LoginPage {
   }
 
   async bypassHtmlValidationAndSubmit() {
-    await this.page.evaluate(() => {
-      document.querySelectorAll('input').forEach(input => input.removeAttribute('required'));
+    await this.submitButton.evaluate((button: HTMLButtonElement) => {
+      const form = button.form;
+      if (!form) throw new Error('Login submit button is not attached to a form.');
+      form.dispatchEvent(new SubmitEvent('submit', {
+        bubbles: true,
+        cancelable: true,
+        submitter: button,
+      }));
     });
-    await this.submitButton.click();
   }
 
   async loginAsDemo() {

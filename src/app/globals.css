@@ -85,6 +85,18 @@ html.dark, [data-theme="dark"] {
   --shadow-card-hover: 0 20px 45px -10px rgba(0, 0, 0, 0.7), 0 0 30px 0 rgba(75, 168, 125, 0.15);
 }
 
+/* Keep native controls and UA surfaces aligned with the selected theme. */
+html:not(.dark):not([data-theme="dark"]),
+html.light,
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+html.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 /* Base resets & smooth rendering */
 * {
   box-sizing: border-box;
@@ -279,4 +291,3 @@ input[type=range]::-moz-range-thumb {
 .animate-scroll-pulse {
   animation: scrollPulse 2s infinite ease-in-out;
 }
-

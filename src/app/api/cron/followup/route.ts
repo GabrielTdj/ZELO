@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { validateCronSecret, sanitizePromptInput } from '@/lib/security';
 import { extractLostReason } from '@/lib/ai-agent';
+import { sendWhatsAppText } from '@/lib/whatsapp-notifier';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 const apiKey = process.env.GEMINI_API_KEY || '';
 const genAI = new GoogleGenerativeAI(apiKey || 'placeholder-gemini-key');
@@ -14,33 +16,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Não autorizado. Cabeçalho Authorization inválido.' }, { status: 401 });
     }
 
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
-    // 1. Auto-resume human escalated sessions idle for >15 minutes
-    const { data: escalatedSessions } = await supabaseAdmin
-      .from('chat_sessions')
-      .select('*, clients(*)')
-      .lt('last_message_at', fifteenMinutesAgo);
-
+    // Human escalations are never auto-resumed by elapsed time alone.
     const autoResumed: Array<{ sessionId: string; phone: string }> = [];
-    if (escalatedSessions && escalatedSessions.length > 0) {
-      for (const sess of escalatedSessions) {
-        if (sess.state?.status === 'escalated') {
-          console.log(`[Follow-up Cron] 15m threshold reached for escalated session ${sess.id}. Auto-resuming bot.`);
-          const updatedState = { ...sess.state, status: 'qualifying' };
-          await supabaseAdmin
-            .from('chat_sessions')
-            .update({
-              state: updatedState,
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', sess.id);
-
-          autoResumed.push({ sessionId: sess.id, phone: sess.lead_phone });
-        }
-      }
-    }
 
     // 2. Fetch sessions where the last message was from the user, inactive for over 2 hours, and no follow-up sent yet
     const { data: sessions, error } = await supabaseAdmin
@@ -48,6 +27,7 @@ export async function GET(request: NextRequest) {
       .select('*, clients(*)')
       .eq('last_interaction_by', 'user')
       .eq('followup_status', 'none')
+      .eq('opted_out', false)
       .lt('last_message_at', twoHoursAgo);
 
     if (error) {
@@ -67,10 +47,24 @@ export async function GET(request: NextRequest) {
     }
 
     const processed = [];
+    const simulated = [];
+    const skipped = [];
 
     for (const session of sessions) {
       const client = session.clients;
       if (!client) continue;
+      if (session.opted_out || session.state?.status === 'escalated') continue;
+
+      const claim = await claimDeliveryEffect({
+        clientId: session.client_id,
+        effectType: 'followup_2h',
+        objectId: session.id,
+        channel: 'whatsapp',
+      });
+      if (!claim.claimed) {
+        skipped.push({ sessionId: session.id, disposition: claim.disposition });
+        continue;
+      }
 
       const history = session.history || [];
       const rawHistoryStr = history.map((h: { role: string; text: string }) => `${h.role === 'user' ? 'Lead' : 'Assistente'}: ${h.text}`).join('\n');
@@ -108,8 +102,23 @@ Retorne estritamente um JSON no formato:
         }
       }
 
-      // Simulate WhatsApp Evolution API dispatch
-      console.log(`[Follow-up Cron] Dispatching WhatsApp message to ${session.lead_phone} for client ${client.name}: "${followUpMsg}"`);
+      followUpMsg = typeof followUpMsg === 'string' ? followUpMsg.trim().slice(0, 1_000) : '';
+      if (!followUpMsg) {
+        await finishDeliveryEffect({ id: claim.id, clientId: session.client_id, status: 'failed', error: 'Generated follow-up was empty.' });
+        continue;
+      }
+
+      const delivery = await sendWhatsAppText(session.lead_phone, followUpMsg, client.slug);
+      if (delivery.status !== 'delivered') {
+        await finishDeliveryEffect({
+          id: claim.id,
+          clientId: session.client_id,
+          status: delivery.status,
+          error: delivery.status === 'failed' ? delivery.error : undefined,
+        });
+        if (delivery.status === 'simulated') simulated.push({ sessionId: session.id, message: followUpMsg });
+        continue;
+      }
 
       // Extract lost reason / objection metrics for Knowledge Lock-in reporting
       let updatedState = session.state || {};
@@ -143,7 +152,9 @@ Retorne estritamente um JSON no formato:
 
       if (updateErr) {
         console.error(`[Follow-up Cron] Error updating session ${session.id}:`, updateErr);
+        await finishDeliveryEffect({ id: claim.id, clientId: session.client_id, status: 'manual_review', error: 'Message delivered but session update failed.' });
       } else {
+        await finishDeliveryEffect({ id: claim.id, clientId: session.client_id, status: 'delivered' });
         processed.push({
           sessionId: session.id,
           phone: session.lead_phone,
@@ -157,7 +168,11 @@ Retorne estritamente um JSON no formato:
       autoResumedCount: autoResumed.length,
       autoResumed,
       processedCount: processed.length,
-      processed
+      processed,
+      simulatedCount: simulated.length,
+      simulated,
+      skippedCount: skipped.length,
+      skipped,
     }, { status: 200 });
 
   } catch (err) {

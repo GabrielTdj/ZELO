@@ -1,0 +1,7 @@
+{
+  "at": "2026-09-10T17:51:42.234Z",
+  "path": "<LOCAL_APPDATA>\\ZeloBackups\\before-production-20260909-182722\\database-before-apply-1789062639811.dump",
+  "sha256": "cdc35e540dd85d7969154fe01447da504f4a4b829216514d1d298609c0a34bd5",
+  "tls": "verify-full",
+  "scope": "full pg_dump; Storage objects excluded"
+}

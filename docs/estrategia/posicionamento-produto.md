@@ -7,13 +7,15 @@ tags:
   - icp
   - zelo-way
 date: 2026-08-03
-status: active
+status: historical-hypothesis
 category: estrategia
 ---
 
 # 🎯 Posicionamento de Produto & Proposta de Valor
 
-O **Zelo.AI** não é um mero chatbot de WhatsApp. É um **Motor de Growth Automatizado por IA** projetado para PMEs e prestadores de serviços na América Latina. O Zelo.AI fecha o ciclo entre o anúncio pago e a agenda lotada, garantindo **atribuição de ROI 1:1** e qualificação em tempo real sem vazamento de leads.
+> Status em 2026-08-20: documento de hipótese, não aprovado para publicação. SLA, ROI, autonomia, pricing e resultado comercial permanecem sem evidência externa suficiente.
+
+O **Zelo.AI** é uma hipótese de produto para organizar conversas, qualificação e solicitações de agenda com fronteiras explícitas entre proposta de IA, policy gate e confirmação do provedor. Resultado comercial e atribuição causal ainda não foram validados.
 
 ---
 
@@ -21,10 +23,10 @@ O **Zelo.AI** não é um mero chatbot de WhatsApp. É um **Motor de Growth Autom
 
 > **"De Clique a Cliente no Calendário"**
 
-- **Velocidade Extrema:** Resposta e qualificação em menos de 10 segundos após a conversão no anúncio (Meta Lead Ads / Google Lead Ads / Instagram DM / WhatsApp).
-- **Atendimento Humanizado Autônomo (90-95%+):** Conduz a conversa com fluidez usando Gemini 2.5 Flash, contorna dúvidas frequentes via `faq_base` e agenda a reunião ou consulta sem depender de atendentes humanos.
-- **Rastreamento e ROI Transparente:** Consolida `utm_source`, `utm_campaign`, `fbclid` e `gclid` desde o primeiro clique até o agendamento no Google Calendar.
-- **Zero Cold-Start:** O onboarding automatizado via Sabatina Auto-Grill-Me extrai o tom da marca, dores do cliente e ofertas em menos de 5 minutos, impedindo bots sem contexto.
+- **Conversação condicionada:** respostas dependem de configuração válida, dados do tenant e limites determinísticos.
+- **Agenda sob confirmação:** o modelo propõe; o runtime valida data, conflito, confirmação e idempotência antes de solicitar um efeito.
+- **Atribuição observada:** UTMs e identificadores podem ser armazenados, mas não provam ROI ou causalidade.
+- **Onboarding revisável:** identidade e tom derivados permanecem em quarentena até aprovação humana.
 
 ---
 
@@ -40,7 +42,7 @@ PMEs tradicionalmente gastam milhares de reais montando fluxos complexos em ferr
 | **Tempo de Resposta** | 5s a 2min (dependendo do webhook) | 15min a várias horas (após horário comercial, o lead esfria) | **< 10 segundos** (SLA 24/7 síncrono no WhatsApp/Instagram) |
 | **Atribuição de ROI** | Cega ou fragmentada em relatórios do Google Analytics | Subjetiva e baseada em planilhas preenchidas manualmente | **Atribuição 1:1 Automática** (Link direto anúncio → UTM → Agendamento) |
 | **Custo de Servidor / Infra** | Custo escalável por requisição e servidores ativos | Instalações físicas ou licenças por usuário | **$0 Overhead** (Client-Side Canvas Rendering + Native Next.js) |
-| **Aprendizado Continuo** | Manual. Exige alterar o fluxo no-code a cada nova FAQ | Exige novos treinamentos e reuniões com a equipe | **Automático** (Objeções humanas alimentam o `faq_base` e `feedback_rules`) |
+| **Aprendizado contínuo** | Manual | Revisão humana | **Proposta em quarentena**; ativação exige revisão, proveniência e rollback |
 
 ---
 

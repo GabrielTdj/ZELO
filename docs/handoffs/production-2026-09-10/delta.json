@@ -1,0 +1,277 @@
+{
+  "additions": [
+    {
+      "table": "ad_performance_learnings",
+      "kind": "table"
+    },
+    {
+      "table": "agent_action_effects",
+      "kind": "table"
+    },
+    {
+      "table": "calendar_events",
+      "column": "reminder_sent_24h",
+      "kind": "column"
+    },
+    {
+      "table": "calendar_events",
+      "column": "reminder_sent_2h",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "channel",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "score_label",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "lead_profile_summary",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "utm_source",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "utm_medium",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "utm_campaign",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "fbclid",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "gclid",
+      "kind": "column"
+    },
+    {
+      "table": "chat_sessions",
+      "column": "opted_out",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "has_traffic_addon",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "external_lp_url",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "has_whatsapp_bot",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "locale",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "timezone",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "currency_symbol",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "currency_code",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "payment_gateway",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "gateway_api_key",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "pix_expiration_minutes",
+      "kind": "column"
+    },
+    {
+      "table": "clients",
+      "column": "last_pacing_adjustment_at",
+      "kind": "column"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "column": "diagnostic_tag",
+      "kind": "column"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "column": "stack_trace",
+      "kind": "column"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "column": "error_signature",
+      "kind": "column"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "column": "severity",
+      "kind": "column"
+    },
+    {
+      "table": "faq_base",
+      "column": "source_candidate_id",
+      "kind": "column"
+    },
+    {
+      "table": "financial_audits",
+      "kind": "table"
+    },
+    {
+      "table": "inbound_webhook_events",
+      "kind": "table"
+    },
+    {
+      "table": "landing_pages",
+      "column": "claim_review_status",
+      "kind": "column"
+    },
+    {
+      "table": "landing_pages",
+      "column": "claim_evidence",
+      "kind": "column"
+    },
+    {
+      "table": "landing_pages",
+      "column": "claim_reviewed_by",
+      "kind": "column"
+    },
+    {
+      "table": "landing_pages",
+      "column": "claim_reviewed_at",
+      "kind": "column"
+    },
+    {
+      "table": "memory_review_queue",
+      "kind": "table"
+    },
+    {
+      "table": "outbound_delivery_effects",
+      "kind": "table"
+    },
+    {
+      "table": "payment_checkout_intents",
+      "kind": "table"
+    },
+    {
+      "table": "payment_webhook_events",
+      "kind": "table"
+    },
+    {
+      "table": "privacy_requests",
+      "kind": "table"
+    },
+    {
+      "table": "user_profiles",
+      "column": "accepted_terms_at",
+      "kind": "column"
+    },
+    {
+      "table": "user_profiles",
+      "column": "accepted_terms_version",
+      "kind": "column"
+    },
+    {
+      "table": "user_profiles",
+      "column": "accepted_ip",
+      "kind": "column"
+    }
+  ],
+  "changedColumns": [],
+  "replacedConstraints": [
+    {
+      "before": {
+        "name": "broadcast_campaigns_status_check",
+        "table": "broadcast_campaigns",
+        "definition": "CHECK ((status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'processing'::text, 'completed'::text, 'failed'::text, 'paused'::text])))"
+      },
+      "after": {
+        "table": "broadcast_campaigns",
+        "name": "broadcast_campaigns_status_check",
+        "type": "c",
+        "definition": "CHECK ((status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'processing'::text, 'simulated'::text, 'completed'::text, 'failed'::text, 'paused'::text])))"
+      }
+    },
+    {
+      "before": {
+        "name": "broadcast_items_status_check",
+        "table": "broadcast_items",
+        "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'sent'::text, 'failed'::text])))"
+      },
+      "after": {
+        "table": "broadcast_items",
+        "name": "broadcast_items_status_check",
+        "type": "c",
+        "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'simulated'::text, 'sent'::text, 'failed'::text])))"
+      }
+    },
+    {
+      "before": {
+        "name": "failed_webhooks_dlq_channel_check",
+        "table": "failed_webhooks_dlq",
+        "definition": "CHECK ((channel = ANY (ARRAY['whatsapp'::text, 'instagram'::text, 'meta_lead_ads'::text])))"
+      },
+      "after": {
+        "table": "failed_webhooks_dlq",
+        "name": "failed_webhooks_dlq_channel_check",
+        "type": "c",
+        "definition": "CHECK ((channel = ANY (ARRAY['whatsapp'::text, 'instagram'::text, 'meta_lead_ads'::text, 'google_lead_ads'::text, 'mercadopago'::text, 'cron_growth_ads_pacing'::text, 'system'::text])))"
+      }
+    },
+    {
+      "before": {
+        "name": "failed_webhooks_dlq_status_check",
+        "table": "failed_webhooks_dlq",
+        "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'retried'::text, 'abandoned'::text])))"
+      },
+      "after": {
+        "table": "failed_webhooks_dlq",
+        "name": "failed_webhooks_dlq_status_check",
+        "type": "c",
+        "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'retried'::text, 'abandoned'::text, 'failed_permanent'::text])))"
+      }
+    }
+  ],
+  "extraLegacyConstraints": [
+    {
+      "name": "chat_sessions_client_id_lead_phone_key",
+      "table": "chat_sessions",
+      "definition": "UNIQUE (client_id, lead_phone)"
+    }
+  ],
+  "missingTables": 9,
+  "missingColumns": 34,
+  "remoteTables": 13,
+  "desiredTables": 22,
+  "sqlSha256": "42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724"
+}

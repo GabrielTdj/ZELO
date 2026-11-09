@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import { checkAuthSession } from '@/lib/auth';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
+import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
 import { 
   Sparkles, Globe, ArrowRight, ArrowLeft, Bot, RotateCw, Edit, Trash2, Plus, CheckCircle2,
   Building2, QrCode, Calendar, MessageSquare, ShieldCheck, Target, HeartHandshake, Zap, Copy
@@ -50,14 +50,15 @@ function OnboardingContent() {
   // Etapa 2: Campos 4 e 5 (Top 3 FAQs + Objetivo de Conversão)
   const [objetivoConversao, setObjetivoConversao] = useState('Agendamento de Consulta de Avaliação');
   const [faqs, setFaqs] = useState<FaqItem[]>([
-    { id: '1', question: 'Como faço para agendar uma consulta?', answer: 'Você pode agendar diretamente aqui no WhatsApp ou escolhendo o melhor dia em nossa agenda digital!' },
-    { id: '2', question: 'Quais as formas de pagamento aceitas?', answer: 'Aceitamos PIX, cartões de crédito/débito e parcelamento.' },
-    { id: '3', question: 'Onde fica localizado o atendimento?', answer: 'Atendemos presencialmente na nossa matriz e também oferecemos avaliação online.' }
+    { id: '1', question: '', answer: '' },
+    { id: '2', question: '', answer: '' },
+    { id: '3', question: '', answer: '' }
   ]);
 
   // Etapa 3: WhatsApp QR Code (Evolution API)
   const [qrCodeData, setQrCodeData] = useState<string | null>(null);
   const [qrStatus, setQrStatus] = useState<string>('disconnected');
+  const [qrError, setQrError] = useState<string | null>(null);
   const [loadingQr, setLoadingQr] = useState(false);
 
   // Etapa 4: Google Calendar
@@ -77,36 +78,25 @@ function OnboardingContent() {
         router.replace('/dashboard');
         return;
       }
+      if (!auth.profile.client_id || clientId !== auth.profile.client_id) {
+        setClient(null);
+        setLoading(false);
+        return;
+      }
 
       const { data, error } = await supabase
         .from('clients')
-        .select('*')
-        .eq('id', clientId)
+        .select('id, name, slug, brand_description, google_calendar_id, brand_identity')
+        .eq('id', auth.profile.client_id)
         .single();
 
-      let clientData = data;
       if (error || !data) {
-        if (process.env.REAL_DB !== 'true' || process.env.NODE_ENV !== 'production') {
-          clientData = {
-            id: clientId,
-            name: 'Minha Empresa',
-            slug: 'minha-empresa',
-            brand_description: 'Clínica de estética e bem-estar.',
-            google_calendar_id: 'primary',
-            brand_identity: {
-              nicho: 'estetica',
-              oferta_carro_chefe: 'Harmonização Facial',
-              dor_cliente: 'Rugas de expressão',
-              tone: 'Profissional',
-              objetivo_conversao: 'Agendamento de Consulta de Avaliação'
-            }
-          } as any;
-        } else {
-          router.replace('/dashboard');
-          return;
-        }
+        setClient(null);
+        setLoading(false);
+        return;
       }
 
+      const clientData = data;
       setClient(clientData);
       setCompanyName(clientData.name || '');
       setBrandDesc(clientData.brand_description || '');
@@ -134,7 +124,7 @@ function OnboardingContent() {
     setScrapeSuccess(false);
 
     try {
-      const response = await fetch('/api/onboarding/scrape', {
+      const response = await authenticatedFetch('/api/onboarding/scrape', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, nicho, clientId })
@@ -177,8 +167,9 @@ function OnboardingContent() {
   const handleFetchQrCode = async () => {
     if (!clientId) return;
     setLoadingQr(true);
+    setQrError(null);
     try {
-      const res = await fetch(`/api/whatsapp/qr?clientId=${clientId}`);
+      const res = await authenticatedFetch(`/api/whatsapp/qr?clientId=${clientId}`);
       const data = await res.json();
       if (res.ok) {
         if (data.connected) {
@@ -187,11 +178,17 @@ function OnboardingContent() {
           setQrCodeData(data.qrcode);
           setQrStatus('qrcode_ready');
         } else {
-          setQrStatus('ready');
+          setQrStatus('unavailable');
+          setQrError('O provedor não confirmou conexão nem disponibilizou um QR Code.');
         }
+      } else {
+        setQrStatus('unavailable');
+        setQrError(data.error || 'Integração WhatsApp indisponível para consulta.');
       }
     } catch (err) {
       console.error('QR fetch error:', err);
+      setQrStatus('unavailable');
+      setQrError('Não foi possível consultar o provedor WhatsApp.');
     } finally {
       setLoadingQr(false);
     }
@@ -208,7 +205,7 @@ function OnboardingContent() {
     setSaving(true);
 
     try {
-      const response = await fetch('/api/onboarding/complete', {
+      const response = await authenticatedFetch('/api/onboarding/complete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -228,7 +225,7 @@ function OnboardingContent() {
       });
 
       const result = await response.json();
-      if (!response.ok) {
+      if (!response.ok || result.status !== 'configuration_saved') {
         throw new Error(result.error || 'Erro ao concluir onboarding.');
       }
 
@@ -251,8 +248,12 @@ function OnboardingContent() {
     );
   }
 
+  if (!client) {
+    return <div className="p-8 text-center text-zinc-500 font-mono text-xs">Cliente não encontrado.</div>;
+  }
+
   return (
-    <div className="p-4 md:p-10 max-w-4xl mx-auto space-y-8 text-zinc-900 dark:text-zinc-100 font-sans">
+    <div className="w-full min-w-0 overflow-x-hidden p-4 md:p-10 max-w-4xl mx-auto space-y-8 text-zinc-900 dark:text-zinc-100 font-sans">
       {/* Header Wizard Indicator */}
       <div className="p-6 border border-zinc-200 dark:border-white/10 rounded-2xl bg-white dark:bg-zinc-950/80 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
@@ -309,16 +310,16 @@ function OnboardingContent() {
           <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-xs font-bold font-syne">
-                <Sparkles className="w-4 h-4" /> Extração de Tom de Voz Automática (Gemini 1.5 Flash)
+                <Sparkles className="w-4 h-4" /> Proposta de tom de voz por IA
               </div>
               {scrapeSuccess && (
                 <span className="text-[10px] font-mono bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                  Extraído com Sucesso!
+                  Proposta gerada para revisão
                 </span>
               )}
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Cole o link do seu Instagram ou Website abaixo. Nossa IA analisará em segundo plano para extrair o tom de voz e preencher sugestões de oferta e FAQs.
+              Cole um link público. A IA pode propor tom de voz, oferta e FAQs; nenhuma proposta entra na base ativa sem revisão.
             </p>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -406,10 +407,9 @@ function OnboardingContent() {
           <div className="flex justify-end pt-4 border-t border-zinc-200 dark:border-white/10">
             <button
               data-testid="onboarding-step1-next-btn"
+              disabled={!companyName.trim()}
               onClick={() => {
-                if (!companyName.trim()) {
-                  setCompanyName('Minha Empresa');
-                }
+                if (!companyName.trim()) return;
                 setStep(2);
               }}
               className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 cursor-pointer"
@@ -487,7 +487,7 @@ function OnboardingContent() {
                 Campo 4: Top 3 Perguntas Frequentes (Base de Conhecimento FAQ) *
               </label>
               <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-bold">
-                Salvo na sua base de conhecimento
+                Enviado para revisão antes de uso
               </span>
             </div>
 
@@ -560,24 +560,26 @@ function OnboardingContent() {
             ) : (
               <div className="space-y-3 py-4">
                 <QrCode className="w-16 h-16 text-zinc-400 dark:text-zinc-600 mx-auto" />
-                <h3 className="text-sm font-bold font-syne text-zinc-900 dark:text-white">Pronto para Escanear QR Code</h3>
+                <h3 className="text-sm font-bold font-syne text-zinc-900 dark:text-white">WhatsApp ainda não verificado</h3>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Clique no botão abaixo para gerar ou verificar o status do QR Code do seu WhatsApp.
+                  Consulte a integração para verificar conexão ou receber um QR Code do seu WhatsApp.
                 </p>
                 <button
+                  type="button"
                   data-testid="onboarding-qr-btn"
                   onClick={handleFetchQrCode}
                   disabled={loadingQr}
                   className="btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 mx-auto cursor-pointer"
                 >
                   {loadingQr ? <RotateCw className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
-                  {loadingQr ? 'Gerando QR...' : 'Gerar QR Code WhatsApp'}
+                  {loadingQr ? 'Consultando integração...' : 'Consultar integração WhatsApp'}
                 </button>
+                {qrError && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{qrError}</p>}
               </div>
             )}
 
             <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono pt-2">
-              Modo nativo $0 overhead sem n8n. Você pode pular esta etapa e conectar a qualquer momento em Configurações.
+              Você pode pular esta etapa. A conexão depende de plano, configuração e confirmação do provedor.
             </p>
           </div>
 
@@ -729,7 +731,7 @@ function OnboardingContent() {
                   <div><strong className="text-zinc-900 dark:text-white">Objetivo:</strong> <span className="text-zinc-700 dark:text-zinc-300">{objetivoConversao}</span></div>
                   <div><strong className="text-zinc-900 dark:text-white">Base FAQ:</strong> <span className="text-emerald-700 dark:text-emerald-400 font-bold">{faqs.length} perguntas cadastradas</span></div>
                   <div><strong className="text-zinc-900 dark:text-white">Google Calendar:</strong> <span className="text-zinc-700 dark:text-zinc-300 font-mono">{googleCalendarId || 'Pendente'}</span></div>
-                  <div><strong className="text-zinc-900 dark:text-white">WhatsApp Status:</strong> <span className="text-zinc-700 dark:text-zinc-300">{qrStatus === 'connected' ? 'Conectado' : 'Configurado'}</span></div>
+                  <div><strong className="text-zinc-900 dark:text-white">WhatsApp Status:</strong> <span className="text-zinc-700 dark:text-zinc-300">{qrStatus === 'connected' ? 'Conectado (verificado)' : qrStatus === 'qrcode_ready' ? 'QR disponível para revisão' : 'Não verificado'}</span></div>
                 </div>
               </div>
 
@@ -747,16 +749,16 @@ function OnboardingContent() {
                   className="btn-primary px-8 py-3 rounded-xl text-xs font-bold font-syne uppercase flex items-center gap-2 cursor-pointer"
                 >
                   {saving ? <RotateCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  {saving ? 'Ativando Bot...' : 'Finalizar Onboarding 🚀'}
+                  {saving ? 'Salvando configuração...' : 'Salvar configuração'}
                 </button>
               </div>
             </>
           ) : (
             <div data-testid="onboarding-success-card" className="text-center py-8 space-y-4">
               <CheckCircle2 className="w-16 h-16 text-emerald-600 dark:text-emerald-400 mx-auto animate-bounce" />
-              <h2 className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">Ativação Concluída!</h2>
+              <h2 className="text-3xl font-extrabold font-syne text-zinc-900 dark:text-white">Configuração salva</h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-sm mx-auto">
-                A IA do Zelo foi treinada e configurada com sucesso para a <strong>{companyName}</strong>. Sua base de conhecimento e tom de voz já estão operacionais.
+                Os dados de <strong>{companyName}</strong> foram salvos. Perguntas enviadas ficam sujeitas à revisão antes de uso pela IA. Nenhum canal, plano ou envio foi ativado por esta etapa.
               </p>
               <button
                 data-testid="onboarding-dashboard-btn"

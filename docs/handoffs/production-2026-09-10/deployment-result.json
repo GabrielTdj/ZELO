@@ -1,0 +1,37 @@
+{
+  "id": "<VERCEL_DEPLOYMENT_ID>",
+  "name": "zelo.ia",
+  "projectId": "<VERCEL_PROJECT_ID>",
+  "readyState": "READY",
+  "target": "production",
+  "alias": [
+    "<VERCEL_DEPLOYMENT_HOST>"
+  ],
+  "createdAt": 1789061950307,
+  "ready": 1789062062646,
+  "buildError": null,
+  "cron": [
+    {
+      "path": "/api/cron/dlq-retry",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/followup",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/winback",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/report",
+      "schedule": "0 9 * * 1"
+    }
+  ],
+  "verifiedProductionAlias": {
+    "alias": "zeloai.vercel.app",
+    "source": "<VERCEL_PREVIEW_HOST>",
+    "evidence": "vercel alias ls; project targets.production.id matches deployment",
+    "verified_at": "2026-09-10T17:59:15.105007+00:00"
+  }
+}

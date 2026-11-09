@@ -1,0 +1,4246 @@
+{
+  "tables": [
+    {
+      "name": "ad_budget_pacing_history",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "previous_share",
+          "type": "numeric",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "new_share",
+          "type": "numeric",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "efficiency_score",
+          "type": "numeric",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "bayesian_factor",
+          "type": "numeric",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "pacing_applied",
+          "type": "boolean",
+          "default": "true",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "broadcast_campaigns",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'draft'::text",
+          "not_null": true
+        },
+        {
+          "name": "template_text",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "scheduled_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "total_contacts",
+          "type": "integer",
+          "default": "0",
+          "not_null": true
+        },
+        {
+          "name": "sent_count",
+          "type": "integer",
+          "default": "0",
+          "not_null": true
+        },
+        {
+          "name": "failed_count",
+          "type": "integer",
+          "default": "0",
+          "not_null": true
+        },
+        {
+          "name": "delay_seconds",
+          "type": "integer",
+          "default": "3",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "broadcast_items",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "campaign_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "phone_number",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "variables_json",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'pending'::text",
+          "not_null": true
+        },
+        {
+          "name": "error_message",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "calendar_events",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "lead_name",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "lead_phone",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "start_time",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "end_time",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "google_event_id",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'scheduled'::text",
+          "not_null": true
+        },
+        {
+          "name": "is_recovered",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "chat_sessions",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "lead_phone",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "history",
+          "type": "jsonb",
+          "default": "'[]'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "state",
+          "type": "jsonb",
+          "default": "'{\"status\": \"qualifying\"}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "last_interaction_by",
+          "type": "text",
+          "default": "'user'::text",
+          "not_null": true
+        },
+        {
+          "name": "last_message_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "name": "followup_count",
+          "type": "integer",
+          "default": "0",
+          "not_null": true
+        },
+        {
+          "name": "followup_status",
+          "type": "text",
+          "default": "'none'::text",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "clients",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "logo_url",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "brand_identity",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "brand_description",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "feedback_rules",
+          "type": "text[]",
+          "default": "'{}'::text[]",
+          "not_null": true
+        },
+        {
+          "name": "active_tier",
+          "type": "text",
+          "default": "'basic'::text",
+          "not_null": true
+        },
+        {
+          "name": "has_lp_addon",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "google_calendar_id",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "financial_params",
+          "type": "jsonb",
+          "default": "'{\"ticket_medio\": 200, \"custo_hora_humana\": 15, \"custo_criacao_post\": 50, \"conversao_agendamento\": 20}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "weekly_report_enabled",
+          "type": "boolean",
+          "default": "true",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "failed_webhooks_dlq",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "channel",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "attempts",
+          "type": "integer",
+          "default": "1",
+          "not_null": true
+        },
+        {
+          "name": "last_error",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'pending'::text",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "faq_base",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "question",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "answer",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "instagram_posts",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "post_type",
+          "type": "text",
+          "default": "'carousel'::text",
+          "not_null": true
+        },
+        {
+          "name": "content_draft",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "review_score",
+          "type": "integer",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "review_feedback",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'draft'::text",
+          "not_null": true
+        },
+        {
+          "name": "scheduled_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "landing_pages",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "headline",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "subheadline",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "sections",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "not_null": true
+        },
+        {
+          "name": "cta_destination",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "is_published",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "pix_transactions",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "lead_phone",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "payment_id",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "gateway",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "amount",
+          "type": "numeric",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'pending'::text",
+          "not_null": true
+        },
+        {
+          "name": "pix_copia_e_cola",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "qr_code_base64",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    },
+    {
+      "name": "system_incidents",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "severity",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "component",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "error_signature",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "stack_trace",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "root_cause",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "suggested_fix",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "auto_healed",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'open'::text",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        }
+      ]
+    },
+    {
+      "name": "user_profiles",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "client_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "default": "'user'::text",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "timezone('utc'::text, now())",
+          "not_null": true
+        }
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "table": "ad_budget_pacing_history",
+      "name": "ad_budget_pacing_history_channel_check",
+      "definition": "CHECK ((channel = ANY (ARRAY['meta_ads'::text, 'google_ads'::text, 'whatsapp'::text, 'instagram'::text])))"
+    },
+    {
+      "table": "ad_budget_pacing_history",
+      "name": "ad_budget_pacing_history_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "ad_budget_pacing_history",
+      "name": "ad_budget_pacing_history_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "broadcast_campaigns",
+      "name": "broadcast_campaigns_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "broadcast_campaigns",
+      "name": "broadcast_campaigns_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "broadcast_campaigns",
+      "name": "broadcast_campaigns_status_check",
+      "definition": "CHECK ((status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'processing'::text, 'completed'::text, 'failed'::text, 'paused'::text])))"
+    },
+    {
+      "table": "broadcast_items",
+      "name": "broadcast_items_campaign_id_fkey",
+      "definition": "FOREIGN KEY (campaign_id) REFERENCES broadcast_campaigns(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "broadcast_items",
+      "name": "broadcast_items_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "broadcast_items",
+      "name": "broadcast_items_status_check",
+      "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'sent'::text, 'failed'::text])))"
+    },
+    {
+      "table": "calendar_events",
+      "name": "calendar_events_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "calendar_events",
+      "name": "calendar_events_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "chat_sessions",
+      "name": "chat_sessions_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "chat_sessions",
+      "name": "chat_sessions_client_id_lead_phone_key",
+      "definition": "UNIQUE (client_id, lead_phone)"
+    },
+    {
+      "table": "chat_sessions",
+      "name": "chat_sessions_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "clients",
+      "name": "clients_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "clients",
+      "name": "clients_slug_key",
+      "definition": "UNIQUE (slug)"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "name": "failed_webhooks_dlq_channel_check",
+      "definition": "CHECK ((channel = ANY (ARRAY['whatsapp'::text, 'instagram'::text, 'meta_lead_ads'::text])))"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "name": "failed_webhooks_dlq_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "name": "failed_webhooks_dlq_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "failed_webhooks_dlq",
+      "name": "failed_webhooks_dlq_status_check",
+      "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'retried'::text, 'abandoned'::text])))"
+    },
+    {
+      "table": "faq_base",
+      "name": "faq_base_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "faq_base",
+      "name": "faq_base_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "instagram_posts",
+      "name": "instagram_posts_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "instagram_posts",
+      "name": "instagram_posts_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "landing_pages",
+      "name": "landing_pages_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "landing_pages",
+      "name": "landing_pages_client_id_key",
+      "definition": "UNIQUE (client_id)"
+    },
+    {
+      "table": "landing_pages",
+      "name": "landing_pages_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "pix_transactions",
+      "name": "pix_transactions_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "pix_transactions",
+      "name": "pix_transactions_payment_id_key",
+      "definition": "UNIQUE (payment_id)"
+    },
+    {
+      "table": "pix_transactions",
+      "name": "pix_transactions_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "pix_transactions",
+      "name": "pix_transactions_status_check",
+      "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'expired'::text, 'cancelled'::text])))"
+    },
+    {
+      "table": "system_incidents",
+      "name": "system_incidents_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "system_incidents",
+      "name": "system_incidents_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "table": "system_incidents",
+      "name": "system_incidents_severity_check",
+      "definition": "CHECK ((severity = ANY (ARRAY['P0'::text, 'P1'::text, 'P2'::text])))"
+    },
+    {
+      "table": "system_incidents",
+      "name": "system_incidents_status_check",
+      "definition": "CHECK ((status = ANY (ARRAY['open'::text, 'investigating'::text, 'resolved'::text, 'auto_healed'::text])))"
+    },
+    {
+      "table": "user_profiles",
+      "name": "user_profiles_client_id_fkey",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "user_profiles",
+      "name": "user_profiles_id_fkey",
+      "definition": "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "user_profiles",
+      "name": "user_profiles_pkey",
+      "definition": "PRIMARY KEY (id)"
+    }
+  ],
+  "indexes": [
+    {
+      "schemaname": "public",
+      "tablename": "ad_budget_pacing_history",
+      "indexname": "ad_budget_pacing_history_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX ad_budget_pacing_history_pkey ON public.ad_budget_pacing_history USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_campaigns",
+      "indexname": "broadcast_campaigns_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX broadcast_campaigns_pkey ON public.broadcast_campaigns USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_items",
+      "indexname": "broadcast_items_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX broadcast_items_pkey ON public.broadcast_items USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "calendar_events",
+      "indexname": "calendar_events_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX calendar_events_pkey ON public.calendar_events USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "chat_sessions",
+      "indexname": "chat_sessions_client_id_lead_phone_key",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX chat_sessions_client_id_lead_phone_key ON public.chat_sessions USING btree (client_id, lead_phone)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "chat_sessions",
+      "indexname": "chat_sessions_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX chat_sessions_pkey ON public.chat_sessions USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "clients",
+      "indexname": "clients_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX clients_pkey ON public.clients USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "clients",
+      "indexname": "clients_slug_key",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX clients_slug_key ON public.clients USING btree (slug)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "failed_webhooks_dlq",
+      "indexname": "failed_webhooks_dlq_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX failed_webhooks_dlq_pkey ON public.failed_webhooks_dlq USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "faq_base",
+      "indexname": "faq_base_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX faq_base_pkey ON public.faq_base USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "instagram_posts",
+      "indexname": "instagram_posts_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX instagram_posts_pkey ON public.instagram_posts USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "landing_pages",
+      "indexname": "landing_pages_client_id_key",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX landing_pages_client_id_key ON public.landing_pages USING btree (client_id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "landing_pages",
+      "indexname": "landing_pages_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX landing_pages_pkey ON public.landing_pages USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "pix_transactions",
+      "indexname": "pix_transactions_payment_id_key",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX pix_transactions_payment_id_key ON public.pix_transactions USING btree (payment_id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "pix_transactions",
+      "indexname": "pix_transactions_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX pix_transactions_pkey ON public.pix_transactions USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "system_incidents",
+      "indexname": "system_incidents_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX system_incidents_pkey ON public.system_incidents USING btree (id)"
+    },
+    {
+      "schemaname": "public",
+      "tablename": "user_profiles",
+      "indexname": "user_profiles_pkey",
+      "tablespace": null,
+      "indexdef": "CREATE UNIQUE INDEX user_profiles_pkey ON public.user_profiles USING btree (id)"
+    }
+  ],
+  "policies": [
+    {
+      "schemaname": "public",
+      "tablename": "ad_budget_pacing_history",
+      "policyname": "Allow clients access to their ad_budget_pacing_history",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "((client_id = private.get_user_client_id(auth.uid())) OR private.is_admin(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_campaigns",
+      "policyname": "Allow admins all access to broadcast_campaigns",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_campaigns",
+      "policyname": "Allow owners all access to broadcast_campaigns",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_items",
+      "policyname": "Allow admins all access to broadcast_items",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "broadcast_items",
+      "policyname": "Allow owners all access to broadcast_items",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(EXISTS ( SELECT 1\n   FROM broadcast_campaigns c\n  WHERE ((c.id = broadcast_items.campaign_id) AND (c.client_id = private.get_user_client_id(auth.uid())))))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "calendar_events",
+      "policyname": "Allow admins all access to calendar_events",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "calendar_events",
+      "policyname": "Allow owners all access to calendar_events",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "chat_sessions",
+      "policyname": "Allow admins all access to chat_sessions",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "chat_sessions",
+      "policyname": "Allow owners all access to chat_sessions",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "clients",
+      "policyname": "Allow admins all access to clients",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "clients",
+      "policyname": "Allow owners to read their client",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "SELECT",
+      "qual": "(id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "clients",
+      "policyname": "Allow owners to update their client",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "UPDATE",
+      "qual": "(id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "failed_webhooks_dlq",
+      "policyname": "Allow admins all access to failed_webhooks_dlq",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "failed_webhooks_dlq",
+      "policyname": "Allow owners access to failed_webhooks_dlq",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(((client_id IS NOT NULL) AND (client_id = private.get_user_client_id(auth.uid()))) OR private.is_admin(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "faq_base",
+      "policyname": "Allow admins all access to faq_base",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "faq_base",
+      "policyname": "Allow owners all access to faq_base",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "instagram_posts",
+      "policyname": "Allow admins all access to instagram_posts",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "instagram_posts",
+      "policyname": "Allow owners all access to instagram_posts",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "landing_pages",
+      "policyname": "Allow admins all access to landing_pages",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "landing_pages",
+      "policyname": "Allow owners all access to landing_pages",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "pix_transactions",
+      "policyname": "Allow admins all access to pix_transactions",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "pix_transactions",
+      "policyname": "Allow owners all access to pix_transactions",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(client_id = private.get_user_client_id(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "system_incidents",
+      "policyname": "Allow owners access to system_incidents",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "(((client_id IS NOT NULL) AND (client_id = private.get_user_client_id(auth.uid()))) OR private.is_admin(auth.uid()))",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "user_profiles",
+      "policyname": "Allow admins all access to user_profiles",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "ALL",
+      "qual": "private.is_admin(auth.uid())",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "user_profiles",
+      "policyname": "Allow users to read their own profile",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "SELECT",
+      "qual": "(auth.uid() = id)",
+      "with_check": null
+    },
+    {
+      "schemaname": "public",
+      "tablename": "user_profiles",
+      "policyname": "Allow users to update their own profile",
+      "permissive": "PERMISSIVE",
+      "roles": [
+        "public"
+      ],
+      "cmd": "UPDATE",
+      "qual": "(auth.uid() = id)",
+      "with_check": null
+    }
+  ],
+  "table_privileges": [
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "ad_budget_pacing_history",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_campaigns",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "broadcast_items",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "calendar_events",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "chat_sessions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "clients",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "failed_webhooks_dlq",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "faq_base",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "instagram_posts",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "landing_pages",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "pix_transactions",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "system_incidents",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "anon",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "authenticated",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "DELETE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "INSERT",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "REFERENCES",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "SELECT",
+      "is_grantable": "NO",
+      "with_hierarchy": "YES"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRIGGER",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "TRUNCATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    },
+    {
+      "grantor": "postgres",
+      "grantee": "service_role",
+      "table_catalog": "postgres",
+      "table_schema": "public",
+      "table_name": "user_profiles",
+      "privilege_type": "UPDATE",
+      "is_grantable": "NO",
+      "with_hierarchy": "NO"
+    }
+  ],
+  "triggers": [
+    {
+      "schema": "auth",
+      "table": "users",
+      "name": "on_auth_user_created",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.handle_new_user()"
+    },
+    {
+      "schema": "public",
+      "table": "clients",
+      "name": "trg_restrict_client_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER trg_restrict_client_update BEFORE UPDATE ON public.clients FOR EACH ROW EXECUTE FUNCTION private.restrict_client_update()"
+    }
+  ],
+  "functions": [
+    {
+      "schema": "private",
+      "name": "get_user_client_id",
+      "args": "user_id uuid",
+      "result": "uuid",
+      "security_definer": true,
+      "config": [
+        "search_path=public"
+      ],
+      "acl": null,
+      "definition_md5": "38e288fa76b45451a8cd883960a40199"
+    },
+    {
+      "schema": "private",
+      "name": "handle_new_user",
+      "args": "",
+      "result": "trigger",
+      "security_definer": true,
+      "config": [
+        "search_path=public"
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition_md5": "591a6d618f980592d7b3ec06135efdb0"
+    },
+    {
+      "schema": "private",
+      "name": "is_admin",
+      "args": "user_id uuid",
+      "result": "boolean",
+      "security_definer": true,
+      "config": [
+        "search_path=public"
+      ],
+      "acl": null,
+      "definition_md5": "9566c9a4d571e80f9424cde36250975c"
+    },
+    {
+      "schema": "private",
+      "name": "restrict_client_update",
+      "args": "",
+      "result": "trigger",
+      "security_definer": true,
+      "config": [
+        "search_path=public"
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition_md5": "f1bf414cf203d91b89395868a5ff5d59"
+    }
+  ]
+}

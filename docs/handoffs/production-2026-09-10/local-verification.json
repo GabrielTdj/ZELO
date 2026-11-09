@@ -1,0 +1,24 @@
+{
+  "sqlSha256": "42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724",
+  "at": "2026-09-10T17:45:39.443Z",
+  "level": "integracao-local + seguranca-local",
+  "database": "disposable PostgreSQL catalog fixture, not Supabase Auth/API",
+  "checks": [
+    "candidate applied to reconstructed 13-table catalog",
+    "second apply catalog unchanged",
+    "fixture tenant rows preserved",
+    "complete application catalog equals desired schema on 9 surfaces",
+    "tenant A reads A; cannot read B",
+    "self role escalation changes 0 rows",
+    "anonymous profile read returns 0 rows",
+    "provider secret column permission denied",
+    "same lead supports WhatsApp and Instagram",
+    "incompatible existing publication rolls back entire candidate"
+  ],
+  "limitations": [
+    "remote function bodies not collected; local desired bodies used in fixture",
+    "remote business rows not read; constraint data validation pending",
+    "existing defaults/nullability/extra constraints reported separately",
+    "no remote SQL mutation, backup or deploy"
+  ]
+}

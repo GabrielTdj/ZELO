@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
+import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import { 
   Search, Plus, Edit, Trash2, RotateCw, ChevronDown,
   BookOpen, Sparkles
@@ -60,28 +61,12 @@ function FaqContent() {
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
-      let query = supabase.from('clients').select('*');
-      
-      if (profile.role === 'user' && profile.client_id) {
-        query = query.eq('id', profile.client_id);
-      } else {
-        query = query.order('name');
-      }
-
-      const { data: allClients, error: clientsErr } = await query;
-      
+      if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
-      const clientsList = (allClients || []) as Client[];
-
-      if (clientsList.length > 0) {
-        let active = clientsList[0];
-        if (clientId) {
-          const found = clientsList.find(c => c.id === clientId);
-          if (found) active = found;
-        }
-        setClient(active);
-        await loadFaqs(active.id);
-      }
+      if (!active) return;
+      setClient(active as Client);
+      await loadFaqs(profile.client_id);
     } catch (err) {
       console.error('Error loading clients in FAQ:', err);
     } finally {
@@ -95,11 +80,9 @@ function FaqContent() {
       const auth = await checkAuthSession(router);
       if (!auth) return;
 
-      if (auth.profile.role === 'user' && auth.profile.client_id) {
-        if (clientId !== auth.profile.client_id) {
+      if (auth.profile.client_id && !clientId) {
           router.replace(`/dashboard/faq?clientId=${auth.profile.client_id}`);
           return;
-        }
       }
 
       await loadClientsAndSelectActive(auth.profile);
@@ -160,7 +143,8 @@ function FaqContent() {
           question: editQuestion.trim(),
           answer: editAnswer.trim()
         })
-        .eq('id', editingFaq.id);
+        .eq('id', editingFaq.id)
+        .eq('client_id', client.id);
 
       if (error) throw error;
       success = true;
@@ -187,7 +171,8 @@ function FaqContent() {
       const { error } = await supabase
         .from('faq_base')
         .delete()
-        .eq('id', faqId);
+        .eq('id', faqId)
+        .eq('client_id', client.id);
 
       if (error) throw error;
       alert('Dúvida excluída!');

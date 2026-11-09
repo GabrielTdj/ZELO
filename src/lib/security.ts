@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 import { supabase, isMockMode } from './supabase';
+import { createRequestSupabaseClient } from './supabase-request';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/database.types';
 
 /**
  * Validates external URLs for SSRF protection (Rule 4).
@@ -84,35 +87,67 @@ export interface UserProfile {
   client_id?: string | null;
 }
 
+export type TenantAuthorization =
+  | { authorized: true; clientId: string }
+  | { authorized: false; reason: 'missing_profile_tenant' | 'tenant_mismatch' };
+
+/**
+ * Object-level authorization for tenant-scoped API resources.
+ * A role never grants an implicit cross-tenant bypass.
+ */
+export function authorizeTenant(profile: UserProfile | null | undefined, requestedClientId?: string | null): TenantAuthorization {
+  const ownedClientId = profile?.client_id;
+  if (!ownedClientId) return { authorized: false, reason: 'missing_profile_tenant' };
+  if (requestedClientId && requestedClientId !== ownedClientId) {
+    return { authorized: false, reason: 'tenant_mismatch' };
+  }
+  return { authorized: true, clientId: ownedClientId };
+}
+
+export function timingSafeEqualText(actual: string | null, expected: string): boolean {
+  if (!actual) return false;
+  const actualBuffer = Buffer.from(actual, 'utf8');
+  const expectedBuffer = Buffer.from(expected, 'utf8');
+  return actualBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(actualBuffer, expectedBuffer);
+}
+
 /**
  * Validates user session in API routes (Rule 3).
- * Checks Supabase authentication token or allows fallback in mock mode.
+ * Validates a bearer identity and its user_profiles record. Test identity is opt-in and explicit.
  */
-export async function validateApiSession(request: NextRequest): Promise<{ authorized: boolean; userId?: string; profile?: UserProfile | null }> {
-  // If in mock mode or REAL_DB is not explicitly enabled, allow request with default mock user
-  if (isMockMode || process.env.REAL_DB !== 'true') {
-    return {
-      authorized: true,
-      userId: 'mock-user-123',
-      profile: { id: 'mock-user-123', role: 'admin', client_id: 'mock-client-123' }
-    };
-  }
+type ApiSessionClient = Pick<SupabaseClient<Database>, 'auth' | 'from'>;
 
+export interface ApiSessionValidationDependencies {
+  useRealSessionTransport?: true;
+  createRequestClient?: (accessToken: string) => ApiSessionClient;
+}
+
+export function getBearerAccessToken(request: NextRequest): string | null {
+  const authorization = request.headers.get('authorization');
+  const match = authorization?.match(/^Bearer ([^\s,]+)$/);
+  return match?.[1] ?? null;
+}
+
+export async function validateApiSession(
+  request: NextRequest,
+  dependencies: ApiSessionValidationDependencies = {},
+): Promise<{ authorized: boolean; userId?: string; profile?: UserProfile | null }> {
   try {
     let userId: string | undefined;
-    const authHeader = request.headers.get('authorization');
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const { data: { user }, error } = await supabase.auth.getUser(token);
+    const useTestTransport = isMockMode && !dependencies.useRealSessionTransport;
+    let sessionClient: ApiSessionClient;
+
+    if (useTestTransport) {
+      userId = request.headers.get('x-zelo-test-user-id') || undefined;
+      if (!userId) return { authorized: false };
+      sessionClient = supabase;
+    } else {
+      const token = getBearerAccessToken(request);
+      if (!token) return { authorized: false };
+      sessionClient = (dependencies.createRequestClient ?? createRequestSupabaseClient)(token);
+      const { data: { user }, error } = await sessionClient.auth.getUser(token);
       if (!error && user) {
         userId = user.id;
-      }
-    }
-
-    if (!userId) {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session && session.user) {
-        userId = session.user.id;
       }
     }
 
@@ -120,17 +155,18 @@ export async function validateApiSession(request: NextRequest): Promise<{ author
       return { authorized: false };
     }
 
-    // Fetch profile
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('*')
+    const { data: profile, error: profileError } = await sessionClient
+      .from('user_profiles')
+      .select('id, role, client_id')
       .eq('id', userId)
       .single();
+
+    if (profileError || !profile) return { authorized: false };
 
     return {
       authorized: true,
       userId,
-      profile: profile || { id: userId, role: 'client', client_id: userId }
+      profile: profile as UserProfile
     };
   } catch (err) {
     console.error('API session validation error:', err);
@@ -145,40 +181,36 @@ export async function validateApiSession(request: NextRequest): Promise<{ author
 export function validateCronSecret(request: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
-    if (process.env.NODE_ENV === 'production') {
-      console.error('[CRITICAL] CRON_SECRET not set in production. Blocking request.');
-      return false;
-    }
-    console.warn('[Security Warning] CRON_SECRET is not configured in environment variables. Allowing in dev.');
-    return true;
+    console.error('[Security] CRON_SECRET is not configured. Blocking request.');
+    return false;
   }
 
   const authHeader = request.headers.get('authorization');
-  if (!authHeader) return false;
-
   const expectedHeader = `Bearer ${cronSecret}`;
-  return authHeader === expectedHeader;
+  return timingSafeEqualText(authHeader, expectedHeader);
 }
 
-/**
- * Validates secret header for webhooks (Rule 3).
- * Checks x-evolution-secret header against EVOLUTION_WEBHOOK_SECRET environment variable.
- */
-export function validateWebhookSecret(request: NextRequest, customSecret?: string): boolean {
-  const headerSecret = request.headers.get('x-evolution-secret') || request.headers.get('apikey') || request.headers.get('x-mp-secret') || request.headers.get('x-signature');
-
-  const webhookSecret = customSecret ?? (process.env.EVOLUTION_WEBHOOK_SECRET || process.env.EVOLUTION_API_KEY);
-
-  if (!webhookSecret) {
-    if (process.env.NODE_ENV === 'production') {
-      console.error('[CRITICAL] Webhook secret not set in production. Blocking request.');
-      return false;
-    }
-    console.warn('[Security Warning] Webhook secret is not configured in environment variables. Allowing in dev.');
-    return true;
+/** Validate an Evolution secret already resolved for the signed provider instance. */
+export function validateWebhookSecret(request: NextRequest, expectedSecret: string): boolean {
+  const headerSecret = request.headers.get('x-evolution-secret') || request.headers.get('apikey');
+  if (!expectedSecret) {
+    console.error('[Security] Evolution webhook secret is not configured. Blocking request.');
+    return false;
   }
+  return timingSafeEqualText(headerSecret, expectedSecret);
+}
 
-  return headerSecret === webhookSecret;
+/** Resolve the per-instance Evolution webhook secret without accepting a shared fallback. */
+export function getEvolutionWebhookSecret(instance: string): string | null {
+  const raw = process.env.EVOLUTION_WEBHOOK_SECRETS_JSON;
+  if (!raw || !instance) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const secret = parsed[instance];
+    return typeof secret === 'string' && secret.length >= 16 ? secret : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -198,12 +230,8 @@ export function sanitizePromptInput(input: string | null | undefined): string {
 export function validateMetaSignature(rawBody: string, signatureHeader: string | null): boolean {
   const secret = process.env.META_APP_SECRET;
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      console.error('[CRITICAL] META_APP_SECRET not set in production. Blocking request.');
-      return false;
-    }
-    console.warn('[Security Warning] META_APP_SECRET is not configured in environment variables. Allowing in dev.');
-    return true;
+    console.error('[Security] META_APP_SECRET is not configured. Blocking request.');
+    return false;
   }
 
   if (!signatureHeader || !signatureHeader.toLowerCase().startsWith('sha256=')) {
@@ -314,12 +342,20 @@ export function redactCredentials(input: string | null | undefined): string {
   // 1. Redact known environment secrets if present in the string
   const knownSecrets = [
     process.env.GEMINI_API_KEY,
+    process.env.SUPABASE_SECRET_KEY,
     process.env.SUPABASE_SERVICE_ROLE_KEY,
     process.env.EVOLUTION_API_KEY,
     process.env.CRON_SECRET,
     process.env.META_APP_SECRET,
     process.env.MERCADOPAGO_WEBHOOK_SECRET,
-    process.env.EVOLUTION_WEBHOOK_SECRET,
+    ...(() => {
+      try {
+        const parsed = JSON.parse(process.env.EVOLUTION_WEBHOOK_SECRETS_JSON || '{}') as Record<string, unknown>;
+        return Object.values(parsed).filter((value): value is string => typeof value === 'string');
+      } catch {
+        return [];
+      }
+    })(),
   ];
 
   for (const secret of knownSecrets) {
@@ -371,5 +407,3 @@ export function redactObject<T>(obj: T): T {
   }
   return obj;
 }
-
-

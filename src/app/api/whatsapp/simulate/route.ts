@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '../../../../lib/supabase';
-import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
+import { supabaseAdmin } from '../../../../lib/supabase-admin';
+import { getCalendarBusySlots } from '@/lib/google-calendar';
 import { runChatAgent, ChatMessage } from '@/lib/ai-agent';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
-import { validateApiSession } from '@/lib/security';
+import { authorizeTenant, validateApiSession } from '@/lib/security';
+import { buildAgentActionKey, evaluateAgentActionPolicy } from '@/lib/agent-action-policy';
+import { claimAgentActionEffect, finishAgentActionEffect } from '@/lib/agent-action-ledger';
+import { queueMemoryCandidate } from '@/lib/memory-quarantine';
 
 interface SessionState {
   status: string;
@@ -15,8 +18,8 @@ interface SessionState {
 export async function POST(request: NextRequest) {
   try {
     // 0. Session Auth Check (Rule 3)
-    const { authorized } = await validateApiSession(request);
-    if (!authorized) {
+    const { authorized, profile } = await validateApiSession(request);
+    if (!authorized || !profile) {
       return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
     }
 
@@ -26,6 +29,8 @@ export async function POST(request: NextRequest) {
     if (!clientId || !rawLeadPhone) {
       return NextResponse.json({ error: 'clientId and leadPhone are required.' }, { status: 400 });
     }
+    const tenant = authorizeTenant(profile, clientId);
+    if (!tenant.authorized) return NextResponse.json({ error: 'Client not found.' }, { status: 404 });
 
     const leadPhone = normalizePhoneNumber(rawLeadPhone);
 
@@ -33,7 +38,7 @@ export async function POST(request: NextRequest) {
     const { data: client, error: clientErr } = await supabaseAdmin
       .from('clients')
       .select('id, name, slug, brand_description, brand_identity, google_calendar_id, locale, currency_symbol, timezone')
-      .eq('id', clientId)
+      .eq('id', tenant.clientId)
       .single();
 
     if (clientErr || !client) {
@@ -150,12 +155,13 @@ export async function POST(request: NextRequest) {
               const { extractFAQFromConversation } = await import('@/lib/ai-agent');
               const faq = await extractFAQFromConversation(lastUserMsg.text, clerkReply, client.name);
               if (faq) {
-                await supabaseAdmin.from('faq_base').insert({
-                  client_id: client.id,
-                  question: faq.question,
-                  answer: faq.answer,
+                await queueMemoryCandidate({
+                  clientId: client.id,
+                  type: 'faq',
+                  source: 'simulation_human_resolution',
+                  content: { question: faq.question, answer: faq.answer },
                 });
-                console.log(`[Simulate FAQ Loop] Saved FAQ pair: ${faq.question}`);
+                console.log('[Simulate FAQ Loop] Candidate queued for review.');
               }
             } catch (faqErr) {
               console.error('[Simulate FAQ Loop] FAQ extraction failed:', faqErr);
@@ -286,31 +292,47 @@ export async function POST(request: NextRequest) {
       faqList
     );
 
+    const actionDecision = evaluateAgentActionPolicy({
+      result: agentResult,
+      authenticatedClientId: tenant.clientId,
+      resolvedClientId: client.id,
+      leadPhone,
+      currentState: chatState,
+      messageText,
+      busySlots,
+    });
+    if (!actionDecision.allowed) {
+      agentResult.action = 'escalate';
+      agentResult.booking = undefined;
+      agentResult.newState.status = 'escalated';
+      agentResult.reply = actionDecision.reason.startsWith('payment_')
+        ? 'Para sua segurança, um atendente precisa confirmar o item e o valor antes de gerar a cobrança.'
+        : 'A ação simulada foi bloqueada pela política e encaminhada para revisão humana.';
+    }
+
     // 6. Handle agent actions (escalation or booking creation)
     let googleEventId: string | null = null;
 
     if (agentResult.action === 'create_booking' && agentResult.booking) {
       const start = new Date(agentResult.booking.start);
       const end = new Date(agentResult.booking.end);
-
-      // Try booking Google Calendar if configured
-      if (client.google_calendar_id && !client.google_calendar_id.includes('placeholder')) {
-        try {
-          const googleEvent = await createCalendarEvent(client.google_calendar_id, {
-            summary: `Simulado - ${agentResult.newState.leadName || 'Lead Simulado'}`,
-            description: `Agendamento simulado do WhatsApp.\nMotivo: ${agentResult.newState.reason || 'Não informado'}\nTelefone: ${leadPhone}`,
-            startTime: start,
-            endTime: end,
-            attendeeEmail: agentResult.newState.attendeeEmail,
-          });
-          googleEventId = googleEvent.id;
-        } catch (calError) {
-          console.error('Error creating Google Calendar booking:', calError);
+      const actionKey = buildAgentActionKey({ clientId: client.id, leadPhone, action: 'create_booking', start: start.toISOString(), end: end.toISOString() });
+      const claim = await claimAgentActionEffect({ clientId: client.id, actionKey, actionType: 'create_booking' });
+      if (!claim.claimed) {
+        if (claim.disposition === 'manual_review') {
+          agentResult.action = 'escalate';
+          agentResult.newState.status = 'escalated';
+        } else {
+          agentResult.action = undefined;
         }
+        agentResult.booking = undefined;
       }
 
+      // This endpoint is a simulator and must never call a real calendar provider.
+      googleEventId = null;
+
       // Always save to local calendar_events table
-      await supabaseAdmin
+      if (claim.claimed) await supabaseAdmin
         .from('calendar_events')
         .insert({
           client_id: client.id,
@@ -319,9 +341,10 @@ export async function POST(request: NextRequest) {
           start_time: start.toISOString(),
           end_time: end.toISOString(),
           google_event_id: googleEventId,
-          status: 'scheduled',
+          status: 'simulated',
           is_recovered: wasFollowedUp,
         });
+      if (claim.claimed) await finishAgentActionEffect({ clientId: client.id, id: claim.id, status: 'simulated' });
     }
 
     // Update history

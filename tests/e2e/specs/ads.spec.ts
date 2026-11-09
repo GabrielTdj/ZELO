@@ -24,7 +24,7 @@ test.describe('Paid Ads & Lead Attribution Module', () => {
     expect(data.variations.length).toBeGreaterThanOrEqual(1);
   });
 
-  test('Test 7.3: Verify switching tabs (UTM Links and ROI Panel)', async ({ page }) => {
+  test('Test 7.3: Verify switching tabs (UTM Links and observed attribution)', async ({ page }) => {
     const adsPage = new AdsPage(page);
     await adsPage.loginAndGoToAds('mock-client-123');
 
@@ -33,7 +33,7 @@ test.describe('Paid Ads & Lead Attribution Module', () => {
     await expect(page.locator('body')).toContainText('UTM');
 
     // Click ROI Panel tab
-    await adsPage.switchTab('Atribuição ROI');
-    await expect(page.locator('body')).toContainText('Atribuição');
+    await adsPage.switchTab('roi');
+    await expect(page.locator('body')).toContainText('Contagens observadas');
   });
 });

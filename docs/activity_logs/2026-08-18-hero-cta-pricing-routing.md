@@ -18,17 +18,17 @@ Decidiu-se:
 
 ## 🛠️ Alterações Realizadas
 
-### 1. Dicionários de Tradução ([`src/lib/i18n.ts`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/lib/i18n.ts))
+### 1. Dicionários de Tradução ([`src/lib/i18n.ts`](<WORKSPACE_ROOT>/src/lib/i18n.ts))
 Atualização da chave `dict.hero.ctaSecondary` em todos os 6 idiomas:
 - `pt-BR`: `'Ver Planos & Preços'`
 - `en-US`: `'View Plans & Pricing'`
 - `es-ES`, `es-MX`, `es-CO`, `es-AR`: `'Ver Planes y Precios'`
 
-### 2. Componente da Hero ([`src/components/HomeHero.tsx`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/components/HomeHero.tsx))
+### 2. Componente da Hero ([`src/components/HomeHero.tsx`](<WORKSPACE_ROOT>/src/components/HomeHero.tsx))
 - Substituição do link de destino do botão secundário para `href="#precos"`.
 - Limpeza de imports e ícones desnecessários, mantendo a estética luxury minimalist.
 
-### 3. Barra de Navegação ([`src/components/navbar.tsx`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/components/navbar.tsx))
+### 3. Barra de Navegação ([`src/components/navbar.tsx`](<WORKSPACE_ROOT>/src/components/navbar.tsx))
 - Remoção do link `/experiencia` da navegação desktop e do menu lateral mobile.
 - Ajuste de espaçamentos e imports.
 

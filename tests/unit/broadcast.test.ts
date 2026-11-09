@@ -6,6 +6,7 @@ import {
   processCampaignDispatch,
 } from '../../src/lib/broadcast';
 import { normalizePhoneNumber } from '../../src/lib/phone-normalizer';
+import { supabaseAdmin } from '../../src/lib/supabase-admin';
 
 test.describe('WhatsApp Broadcast & Mass Dispatch Unit Tests (src/lib/broadcast.ts)', () => {
 
@@ -61,8 +62,27 @@ test.describe('WhatsApp Broadcast & Mass Dispatch Unit Tests (src/lib/broadcast.
   });
 
   test('processCampaignDispatch should handle campaign dispatch execution in mock mode', async () => {
+    const campaignId = `mock-campaign-simulation-${Date.now()}`;
+    const itemId = `mock-item-simulation-${Date.now()}`;
+    await supabaseAdmin.from('broadcast_campaigns').insert({
+      id: campaignId,
+      client_id: 'mock-client-123',
+      name: 'Simulation boundary',
+      status: 'draft',
+      template_text: 'Olá {{name}}',
+      sent_count: 0,
+      failed_count: 0,
+      delay_seconds: 0,
+    });
+    await supabaseAdmin.from('broadcast_items').insert({
+      id: itemId,
+      campaign_id: campaignId,
+      phone_number: '5511999998888',
+      variables_json: { name: 'Ana' },
+      status: 'pending',
+    });
     const result = await processCampaignDispatch({
-      campaignId: 'mock-campaign-1',
+      campaignId,
       clientId: 'mock-client-123',
       maxBatch: 5,
     });
@@ -70,6 +90,11 @@ test.describe('WhatsApp Broadcast & Mass Dispatch Unit Tests (src/lib/broadcast.
     expect(result).toBeDefined();
     expect(typeof result.processedCount).toBe('number');
     expect(typeof result.sentCount).toBe('number');
+    expect(result.sentCount).toBe(0);
+    expect(result.simulatedCount).toBe(1);
     expect(typeof result.failedCount).toBe('number');
+    const { data: item } = await supabaseAdmin.from('broadcast_items').select('*').eq('id', itemId).maybeSingle();
+    expect(item.status).toBe('simulated');
+    expect(item.sent_at).toBeNull();
   });
 });

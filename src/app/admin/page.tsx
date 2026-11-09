@@ -1,581 +1,104 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import { checkAuthSession } from '@/lib/auth';
-import ZeloThemeBackground from '@/components/ZeloThemeBackground';
-import ThemeToggle from '@/components/ThemeToggle';
-import RevealOnScroll from '@/components/RevealOnScroll';
-import AnimatedCounter from '@/components/AnimatedCounter';
-import ZeloLogo from '@/components/ZeloLogo';
-import { 
-  Plus, 
-  Users, 
-  Database, 
-  ExternalLink, 
-  Crown, 
-  ArrowLeft, 
-  ShieldCheck, 
-  Zap, 
-  Layers, 
-  Bot, 
-  CheckCircle2, 
-  FlaskConical,
-  X
-} from 'lucide-react';
-
-interface Client {
-  id: string;
-  name: string;
-  slug: string;
-  active_tier: string;
-  has_lp_addon: boolean;
-  has_traffic_addon?: boolean;
-  has_whatsapp_bot?: boolean;
-  external_lp_url?: string;
-  google_calendar_id: string;
-  brand_description: string;
-  created_at: string;
-}
+import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
+import { isMockMode } from '@/lib/supabase-browser';
+import { COMPANY_PRIVACY_VERSION, COMPANY_TERMS_VERSION } from '@/lib/company-provisioning-policy';
 
 export default function AdminPage() {
   const router = useRouter();
-  const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
+  const [authorized, setAuthorized] = useState(false);
+  const [clientId, setClientId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [calendarId, setCalendarId] = useState('');
-  const [tier, setTier] = useState('basic');
-  const [description, setDescription] = useState('');
-  const [hasLpAddon, setHasLpAddon] = useState(false);
-  const [externalLpUrl, setExternalLpUrl] = useState('');
-  const [hasWhatsappBot, setHasWhatsappBot] = useState(true);
-
-  const getClients = async () => {
-    const { data, error } = await supabase
-      .from('clients')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    return (data || []) as Client[];
-  };
-
-  const fetchClients = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await getClients();
-      setClients(data);
-    } catch (err) {
-      console.error(err);
-      setError(err instanceof Error ? err.message : 'Erro ao carregar clientes do Supabase.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [accepted, setAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+  const submission = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
-    const init = async () => {
-      const auth = await checkAuthSession(router);
-      if (!auth) return;
-      if (auth.profile.role !== 'admin') {
-        router.replace('/dashboard');
-        return;
-      }
-      await fetchClients();
-    };
-    init();
+    let active = true;
+    void checkAuthSession(router).then(auth => {
+      if (!auth || !active) return;
+      if (auth.profile.role !== 'admin') { router.replace('/dashboard'); return; }
+      setClientId(auth.profile.client_id);
+      setAuthorized(true);
+      setLoading(false);
+    });
+    return () => { active = false; };
   }, [router]);
 
-  const handleAddClient = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || !slug) {
-      alert('Nome e slug são obrigatórios');
-      return;
-    }
+  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
 
+  async function createCompany(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
+    setError('');
+    const fields = { name: name.trim(), slug: slug.trim(), acceptTerms: accepted, termsVersion: COMPANY_TERMS_VERSION, privacyVersion: COMPANY_PRIVACY_VERSION };
+    const signature = JSON.stringify(fields);
+    if (submission.current?.signature !== signature) submission.current = { signature, key: crypto.randomUUID() };
     try {
-      const { error } = await supabase
-        .from('clients')
-        .insert({
-          name,
-          slug,
-          google_calendar_id: calendarId || 'primary',
-          active_tier: tier,
-          brand_description: description,
-          has_lp_addon: hasLpAddon,
-          external_lp_url: externalLpUrl || null,
-          has_whatsapp_bot: hasWhatsappBot,
-          brand_identity: {
-            colors: {
-              primary: '#10b981',
-              text: '#f8fafc',
-              background: '#09090b'
-            },
-            font: 'Inter',
-            toneOfVoice: 'Profissional e acolhedor.'
-          }
-        });
-
-      if (error) throw error;
-
-      setName('');
-      setSlug('');
-      setCalendarId('');
-      setDescription('');
-      setHasLpAddon(false);
-      setExternalLpUrl('');
-      setHasWhatsappBot(true);
-      setShowAddForm(false);
-      
-      await fetchClients();
-    } catch (err) {
-      console.error(err);
-      alert(err instanceof Error ? err.message : 'Erro ao criar cliente');
-    } finally {
+      const response = await authenticatedFetch('/api/admin/companies', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fields, requestId: submission.current.key }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Não foi possível confirmar o cadastro. Tente novamente.');
+      if (typeof result.clientId !== 'string' || !/^[0-9a-f-]{36}$/i.test(result.clientId) || !['persisted', 'simulated'].includes(result.mode)) throw new Error('Resposta inesperada. Tente novamente com os mesmos dados.');
+      // Entering the dashboard from /admin mounts its authenticated tenant context.
+      router.replace('/dashboard/onboarding?clientId=' + encodeURIComponent(result.clientId));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Conexão interrompida. Tente novamente com os mesmos dados.');
       setSubmitting(false);
     }
-  };
-
-  const seedSandboxClient = async () => {
-    try {
-      setSubmitting(true);
-      const mockSlug = 'sandbox-viva-' + Math.floor(Math.random() * 1000);
-      const { data, error } = await supabase
-        .from('clients')
-        .insert({
-          name: 'Clínica Viva Bem [Sandbox]',
-          slug: mockSlug,
-          google_calendar_id: 'primary',
-          active_tier: 'intermediate',
-          brand_description: 'Ambiente Sandbox: Clínica de estética e bem-estar para validação operacional e IA.',
-          brand_identity: {
-            colors: {
-              primary: '#10b981',
-              text: '#f8fafc',
-              background: '#09090b'
-            },
-            font: 'Inter',
-            toneOfVoice: 'Empático, acolhedor e sofisticado.'
-          }
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      if (data) {
-        await supabase
-          .from('landing_pages')
-          .insert({
-            client_id: data.id,
-            headline: 'Rejuvenesça sua pele de forma natural',
-            subheadline: 'Agende uma avaliação facial com nossas especialistas.',
-            cta_destination: 'calendar',
-            is_published: true,
-            sections: {
-              benefits: [
-                { title: 'Tecnologia Avançada', description: 'Tratamentos de ponta para rejuvenescimento.' }
-              ]
-            }
-          });
-      }
-
-      await fetchClients();
-    } catch (err) {
-      console.error(err);
-      alert(err instanceof Error ? err.message : 'Erro ao gerar ambiente sandbox');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[var(--bg-primary)] flex flex-col items-center justify-center text-[var(--fg-secondary)] gap-4 transition-colors">
-        <div className="w-10 h-10 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 animate-spin" />
-        <span className="text-xs uppercase tracking-wider font-mono font-bold">Iniciando Zelo Admin Control Center...</span>
-      </div>
-    );
   }
 
+  if (loading) return <main className="min-h-screen flex items-center justify-center gap-3 text-zinc-600 dark:text-zinc-300" aria-busy="true"><RefreshCw aria-hidden className="w-4 h-4 animate-spin" /> Validando acesso administrativo...</main>;
+  if (!authorized) return null;
+
+  const fieldClass = 'w-full rounded-lg border border-zinc-400 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-3 py-3 text-base text-zinc-900 dark:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60';
   return (
-    <div className="min-h-screen relative bg-[var(--bg-primary)] text-[var(--fg-primary)] font-sans transition-colors duration-300 pb-20">
-      <ZeloThemeBackground />
-
-      <header className="sticky top-4 left-1/2 z-50 w-[94%] max-w-7xl mx-auto mb-8">
-        <div className="floating-dock-pill py-3 px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 shrink-0">
-            <Link href="/" className="flex items-center gap-2 text-xs font-bold font-display hover:text-emerald-500 transition-colors whitespace-nowrap">
-              <ArrowLeft className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>Voltar para o Início</span>
-            </Link>
-            <span className="text-zinc-600 dark:text-zinc-700">|</span>
-            <Link href="/dashboard" className="flex items-center gap-2 text-xs font-bold font-display hover:text-emerald-500 transition-colors whitespace-nowrap">
-              <Zap className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>Cockpit Comercial</span>
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <ZeloLogo />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 md:px-8 space-y-8 relative z-10">
-        <RevealOnScroll className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-[var(--card-border)]">
-          <div className="space-y-2">
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center gap-1.5 whitespace-nowrap">
-                <Crown className="w-3.5 h-3.5 text-emerald-500" />
-                Root Multi-Tenant Control
-              </span>
-              <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center gap-1.5 whitespace-nowrap">
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                RLS Guard Active
-              </span>
-            </div>
-
-            <h1 className="text-3xl md:text-4xl font-extrabold font-display tracking-tight text-[var(--fg-primary)]">
-              Superadmin <span className="bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500 bg-clip-text text-transparent">Platform Center</span>
-            </h1>
-            <p className="text-xs text-[var(--fg-secondary)] max-w-2xl font-sans">
-              Painel central de governança multi-empresa, atribuição de recursos, gestão de licenças e observabilidade do ecossistema Zelo.AI.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              onClick={seedSandboxClient}
-              disabled={submitting}
-              className="px-4 py-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-mono font-bold transition-all border border-white/10 flex items-center gap-2 whitespace-nowrap shadow-sm cursor-pointer disabled:opacity-50"
-              title="Cria instantaneamente um ambiente isolado para testes e validação"
-            >
-              <FlaskConical className="w-4 h-4 text-emerald-400" />
-              <span>+ Criar Empresa Sandbox</span>
-            </button>
-
-            <button
-              onClick={() => setShowAddForm(true)}
-              className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap shadow-lg shadow-emerald-500/20 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Criar Nova Empresa</span>
-            </button>
-          </div>
-        </RevealOnScroll>
-
-        <RevealOnScroll className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bento-card space-y-2">
-            <div className="flex items-center justify-between text-[var(--fg-secondary)]">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider">Empresas Totais</span>
-              <Users className="w-4 h-4 text-emerald-500" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold font-display text-[var(--fg-primary)]">
-                <AnimatedCounter target={clients.length} />
-              </span>
-              <span className="text-[11px] font-mono text-emerald-500 font-bold bg-emerald-500/10 px-2 py-0.5 rounded">
-                Ativos
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--fg-secondary)]">Clientes cadastrados na base</p>
-          </div>
-
-          <div className="bento-card space-y-2">
-            <div className="flex items-center justify-between text-[var(--fg-secondary)]">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider">Infra & Database</span>
-              <Database className="w-4 h-4 text-cyan-400" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-extrabold font-display text-emerald-400 flex items-center gap-1.5">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                Operacional
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--fg-secondary)]">PostgreSQL & RLS Ativo</p>
-          </div>
-
-          <div className="bento-card space-y-2">
-            <div className="flex items-center justify-between text-[var(--fg-secondary)]">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider">Motor de IA</span>
-              <Bot className="w-4 h-4 text-purple-400" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-extrabold font-display text-[var(--fg-primary)]">
-                Gemini 2.5
-              </span>
-              <span className="text-[11px] font-mono text-purple-400 font-bold bg-purple-500/10 px-2 py-0.5 rounded">
-                Flash
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--fg-secondary)]">Qualificação & copies ativas</p>
-          </div>
-
-          <div className="bento-card space-y-2">
-            <div className="flex items-center justify-between text-[var(--fg-secondary)]">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider">Modo de Acesso</span>
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-extrabold font-display text-amber-400">
-                Superadmin
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--fg-secondary)]">Privilégios root autorizados</p>
-          </div>
-        </RevealOnScroll>
-
-        {showAddForm && (
-          <RevealOnScroll className="bento-card p-6 md:p-8 border-2 border-emerald-500/30 bg-zinc-900/95 backdrop-blur-xl relative z-20 space-y-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500">
-                  <Plus className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold font-display text-white">Cadastrar Nova Empresa Zelo.AI</h3>
-                  <p className="text-xs text-zinc-400">Adicione uma nova empresa cliente com permissões e planos isolados</p>
-                </div>
+    <main className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 px-5 py-8 md:py-12">
+      <div className="max-w-xl mx-auto">
+        <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm text-emerald-800 dark:text-emerald-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+          <ArrowLeft aria-hidden className="w-4 h-4" /> Voltar ao painel
+        </Link>
+        <h1 className="mt-7 text-3xl font-display font-bold tracking-tight">{clientId ? 'Sua empresa já está vinculada' : 'Cadastre sua primeira empresa'}</h1>
+        {clientId ? (
+          <>
+            <p className="mt-4 text-zinc-700 dark:text-zinc-300">Esta conta já tem uma empresa. Continue a configuração pelo painel. A gestão de outras empresas não está disponível aqui.</p>
+            <Link href={'/dashboard/onboarding?clientId=' + encodeURIComponent(clientId)} className="btn btn-primary mt-6 min-h-11 inline-flex items-center px-5 py-3 rounded-lg">Continuar configuração</Link>
+          </>
+        ) : (
+          <>
+            <p className="mt-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Crie o espaço da sua empresa e vincule-o a esta conta. Isso não contrata um plano, ativa canais ou publica conteúdo.</p>
+            {isMockMode && <p className="mt-3 text-sm text-amber-900 dark:text-amber-200" role="status">Ambiente de teste local: cadastro simulado, sem persistência em um banco real.</p>}
+            <form onSubmit={createCompany} className="mt-8 space-y-6" aria-busy={submitting}>
+              {error && <div ref={errorRef} role="alert" tabIndex={-1} className="rounded-lg border border-red-600 bg-red-50 dark:bg-red-950 p-4 text-red-900 dark:text-red-100 focus-visible:outline-2 focus-visible:outline-offset-2">{error}</div>}
+              <div className="space-y-2">
+                <label htmlFor="company-name" className="block text-sm font-semibold">Nome da empresa</label>
+                <input id="company-name" name="organization" autoComplete="organization" required minLength={2} maxLength={120} value={name} onChange={event => setName(event.target.value)} disabled={submitting} className={fieldClass} />
               </div>
-
-              <button 
-                onClick={() => setShowAddForm(false)}
-                className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddClient} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-mono text-zinc-400 font-bold">Nome Comercial da Empresa</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Odonto Premier"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'));
-                    }}
-                    className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none transition-colors"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-mono text-zinc-400 font-bold">Slug de Subdomínio (Identificador Único)</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: odonto-premier"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none transition-colors"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-mono text-zinc-400 font-bold">Plano de Assinatura (Tier)</label>
-                  <select
-                    value={tier}
-                    onChange={(e) => setTier(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none transition-colors"
-                  >
-                    <option value="basic">Basic (R$ 199/mês - Chatbot & Agenda)</option>
-                    <option value="intermediate">Intermediate (R$ 399/mês - Anúncios & Vendas)</option>
-                    <option value="premium">Premium (R$ 899/mês - Brand Engine & LP Exclusiva)</option>
-                    <option value="growth_media_ads">Growth Media & Ads (R$ 299/mês - Tráfego sem Bot)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-mono text-zinc-400 font-bold">Google Calendar ID</label>
-                  <input
-                    type="text"
-                    placeholder="primary ou e-mail da agenda"
-                    value={calendarId}
-                    onChange={(e) => setCalendarId(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-white text-xs font-mono focus:border-emerald-500 focus:outline-none transition-colors"
-                  />
-                </div>
+              <div className="space-y-2">
+                <label htmlFor="company-slug" className="block text-sm font-semibold">Identificador da empresa</label>
+                <input id="company-slug" name="slug" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={event => setSlug(event.target.value)} disabled={submitting} aria-describedby="slug-help" className={fieldClass} />
+                <p id="slug-help" className="text-sm text-zinc-700 dark:text-zinc-300">Use letras minúsculas sem acentos, números e hífens. Exemplo: minha-empresa. Não publica uma página automaticamente.</p>
               </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-mono text-zinc-400 font-bold">Descrição da Empresa / Nicho de Atuação</label>
-                <textarea
-                  rows={2}
-                  placeholder="Ex: Clínica odontológica focada em implantes e estética dental em São Paulo."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-zinc-950 border border-white/10 text-white text-xs focus:border-emerald-500 focus:outline-none transition-colors resize-none"
-                />
+              <div className="flex items-start gap-3">
+                <input id="company-consent" type="checkbox" required checked={accepted} onChange={event => setAccepted(event.target.checked)} disabled={submitting} className="mt-1 h-5 w-5 shrink-0 accent-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2" />
+                <label htmlFor="company-consent" className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">Aceito os <Link href="/termos" target="_blank" rel="noopener noreferrer" className="text-emerald-800 dark:text-emerald-300 underline underline-offset-4">Termos de Uso</Link> e declaro ciência da <Link href="/privacidade" target="_blank" rel="noopener noreferrer" className="text-emerald-800 dark:text-emerald-300 underline underline-offset-4">Política de Privacidade</Link>, atualizados em 26/07/2026. Os documentos abrem em outra aba. O aceite será registrado com esta conta e a data do cadastro.</label>
               </div>
-
-              <div className="flex flex-wrap items-center gap-6 pt-2">
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={hasLpAddon}
-                    onChange={(e) => setHasLpAddon(e.target.checked)}
-                    className="rounded border-white/10 bg-zinc-950 text-emerald-500 focus:ring-emerald-500"
-                  />
-                  <span>Ativar Addon de Landing Page (R$ 99/mês)</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={hasWhatsappBot}
-                    onChange={(e) => setHasWhatsappBot(e.target.checked)}
-                    className="rounded border-white/10 bg-zinc-950 text-emerald-500 focus:ring-emerald-500"
-                  />
-                  <span>Ativar Motor de Bot WhatsApp</span>
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(false)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-mono text-zinc-400 hover:text-white hover:bg-white/5 transition-colors whitespace-nowrap"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 whitespace-nowrap"
-                >
-                  {submitting ? 'Salvando...' : 'Salvar e Cadastrar Empresa'}
-                </button>
-              </div>
+              <button type="submit" disabled={submitting} className="btn btn-primary w-full min-h-12 rounded-lg px-5 py-3 font-semibold disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">{submitting ? 'Criando empresa…' : 'Criar empresa e continuar'}</button>
             </form>
-          </RevealOnScroll>
+          </>
         )}
-
-        <RevealOnScroll className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold font-display text-[var(--fg-primary)] flex items-center gap-2">
-              Empresas Registradas 
-              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                {clients.length}
-              </span>
-            </h2>
-          </div>
-
-          {clients.length === 0 ? (
-            <div className="bento-card p-12 text-center flex flex-col items-center justify-center gap-4 my-8">
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500">
-                <Layers className="w-8 h-8" />
-              </div>
-              <h3 className="text-lg font-bold font-display text-[var(--fg-primary)]">Nenhuma empresa cadastrada</h3>
-              <p className="text-xs text-[var(--fg-secondary)] max-w-md font-sans">
-                Cadastre sua primeira empresa real ou gere um ambiente Sandbox isolado para validação rápida de fluxos.
-              </p>
-
-              <div className="flex items-center gap-3 pt-2 flex-wrap justify-center">
-                <button
-                  onClick={seedSandboxClient}
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <FlaskConical className="w-4 h-4 text-emerald-400" />
-                  + Criar Empresa Sandbox
-                </button>
-
-                <button
-                  onClick={() => setShowAddForm(true)}
-                  className="btn btn-primary px-6 py-2.5 rounded-xl text-xs font-bold font-display flex items-center gap-2 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  Criar Primeira Empresa
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {clients.map((c) => (
-                <div 
-                  key={c.id} 
-                  className="bento-card space-y-4 hover:border-emerald-500/40 transition-all duration-300 group flex flex-col justify-between"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-base font-bold font-display text-[var(--fg-primary)] group-hover:text-emerald-400 transition-colors">
-                            {c.name}
-                          </h3>
-                          {c.name.includes('[Sandbox]') && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20 font-bold">
-                              SANDBOX
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-mono text-[var(--fg-secondary)] flex items-center gap-1 mt-0.5">
-                          <span>slug:</span>
-                          <span className="text-emerald-500 font-bold">{c.slug}</span>
-                        </p>
-                      </div>
-
-                      <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
-                        {c.active_tier.toUpperCase()}
-                      </span>
-                    </div>
-
-                    {c.brand_description && (
-                      <p className="text-xs text-[var(--fg-secondary)] line-clamp-2 font-sans">
-                        {c.brand_description}
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {c.has_lp_addon && (
-                        <span className="text-[10px] font-mono bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">
-                          + LP Addon
-                        </span>
-                      )}
-                      {c.has_whatsapp_bot !== false && (
-                        <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">
-                          Bot WhatsApp
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-[var(--card-border)] flex items-center justify-between gap-2 mt-auto">
-                    <Link
-                      href={`/dashboard?clientId=${c.id}`}
-                      className="text-xs font-bold font-display text-emerald-400 hover:text-emerald-300 flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <span>Cockpit Dashboard</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Link>
-
-                    <Link
-                      href={`/dashboard/onboarding?clientId=${c.id}`}
-                      className="text-xs font-mono text-[var(--fg-secondary)] hover:text-white transition-colors whitespace-nowrap"
-                    >
-                      Wizard Onboarding ⚙️
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </RevealOnScroll>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { extractBrandRuleFromDiff } from '@/lib/ai-agent';
 import { renderSlidesToPngBase64 } from '@/lib/renderer';
-import { validateApiSession, isSafeUrl } from '@/lib/security';
+import { authorizeTenant, validateApiSession, isSafeUrl } from '@/lib/security';
+import { queueMemoryCandidate } from '@/lib/memory-quarantine';
 
 // Helper to upload Base64 slides to Supabase Storage bucket 'content-slides'
 async function processAndUploadSlides(slides: string[], id: string): Promise<string[]> {
@@ -53,8 +54,8 @@ async function processAndUploadSlides(slides: string[], id: string): Promise<str
 export async function POST(request: NextRequest) {
   try {
     // 0. Session Auth Check (Rule 3)
-    const { authorized } = await validateApiSession(request);
-    if (!authorized) {
+    const { authorized, profile } = await validateApiSession(request);
+    if (!authorized || !profile) {
       return NextResponse.json({ error: 'Não autorizado. Faça login para continuar.' }, { status: 401 });
     }
 
@@ -77,6 +78,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Post not found.' }, { status: 404 });
     }
 
+    const tenant = authorizeTenant(profile, post.client_id);
+    if (!tenant.authorized) return NextResponse.json({ error: 'Post not found.' }, { status: 404 });
+
     const client = post.clients;
     if (!client) {
       return NextResponse.json({ error: 'Associated client not found.' }, { status: 404 });
@@ -89,40 +93,43 @@ export async function POST(request: NextRequest) {
 
     if (newRule) {
       console.log(`[Content Loop] Extracted new writing rule: "${newRule}"`);
-      // Keep last 10 rules to prevent context bloat
-      const currentRules = client.feedback_rules || [];
-      const updatedRules = [...currentRules, `Regra de Estilo: ${newRule}`].slice(-10);
-
-      await supabaseAdmin
-        .from('clients')
-        .update({ feedback_rules: updatedRules })
-        .eq('id', client.id);
+      await queueMemoryCandidate({
+        clientId: client.id,
+        type: 'tone_rule',
+        source: 'operator_content_diff',
+        content: { rule: `Regra de Estilo: ${newRule}` },
+      });
     }
 
     // 2.5 Pre-render slides & upload to Supabase Storage 'content-slides'
     let rawSlidesToUpload: string[] = [];
+    let renderStatus: 'rendered' | 'simulated' = 'rendered';
     if (clientRenderedSlides && Array.isArray(clientRenderedSlides) && clientRenderedSlides.length > 0) {
       console.log(`[Content Update] Using client-rendered slides for post ${postId}`);
       rawSlidesToUpload = clientRenderedSlides;
     } else {
-      try {
-        console.log(`Pre-rendering slides during update for client "${client.name}"...`);
-        rawSlidesToUpload = await renderSlidesToPngBase64(editedDraft, client.name);
-      } catch (renderErr) {
-        console.error('Error pre-rendering slides during update:', renderErr);
+      console.log(`Pre-rendering slides during update for client "${client.name}"...`);
+      const renderResult = await renderSlidesToPngBase64(editedDraft, client.name);
+      if (renderResult.status === 'failed') {
+        return NextResponse.json({ error: 'Failed to render updated post.', render: renderResult }, { status: 503 });
       }
+      rawSlidesToUpload = renderResult.slides;
+      renderStatus = renderResult.status;
     }
 
-    if (rawSlidesToUpload.length > 0) {
+    if (renderStatus === 'rendered' && rawSlidesToUpload.length > 0) {
       const publicUrls = await processAndUploadSlides(rawSlidesToUpload, postId);
       editedDraft.rendered_slides = publicUrls;
     }
+    editedDraft.rendered_slides_status = renderStatus;
 
     // 3. Update the post draft and mark as approved or scheduled
     const updatePayload: Record<string, unknown> = {
       content_draft: editedDraft,
     };
-    if (scheduledAt) {
+    if (renderStatus === 'simulated') {
+      updatePayload.status = 'manual_review';
+    } else if (scheduledAt) {
       updatePayload.scheduled_at = scheduledAt;
       updatePayload.status = 'scheduled';
     } else {

@@ -1,0 +1,2038 @@
+{
+  "framework": {
+    "name": "Next.js",
+    "slug": "nextjs"
+  },
+  "basePath": "<LOCAL_APPDATA>\\ZeloReleases\\release-20260909",
+  "fileCount": 308,
+  "totalSize": 14327663,
+  "ignoredCount": 2,
+  "ignored": [
+    ".gitignore",
+    "supabase\\.gitignore"
+  ],
+  "directories": [
+    {
+      "path": "public",
+      "fileCount": 38,
+      "size": 11830903
+    },
+    {
+      "path": "src",
+      "fileCount": 156,
+      "size": 1529702
+    },
+    {
+      "path": "package-lock.json",
+      "fileCount": 1,
+      "size": 397625
+    },
+    {
+      "path": "tests",
+      "fileCount": 62,
+      "size": 366611
+    },
+    {
+      "path": "scripts",
+      "fileCount": 18,
+      "size": 120161
+    },
+    {
+      "path": "supabase",
+      "fileCount": 17,
+      "size": 59131
+    },
+    {
+      "path": "evals",
+      "fileCount": 1,
+      "size": 7975
+    },
+    {
+      "path": "playwright.config.ts",
+      "fileCount": 1,
+      "size": 3174
+    },
+    {
+      "path": "package.json",
+      "fileCount": 1,
+      "size": 2604
+    },
+    {
+      "path": "next.config.ts",
+      "fileCount": 1,
+      "size": 2382
+    },
+    {
+      "path": "tailwind.config.ts",
+      "fileCount": 1,
+      "size": 1399
+    },
+    {
+      "path": "tsconfig.json",
+      "fileCount": 1,
+      "size": 839
+    },
+    {
+      "path": "sentry.client.config.ts",
+      "fileCount": 1,
+      "size": 819
+    },
+    {
+      "path": "sentry.edge.config.ts",
+      "fileCount": 1,
+      "size": 819
+    },
+    {
+      "path": "sentry.server.config.ts",
+      "fileCount": 1,
+      "size": 819
+    },
+    {
+      "path": "skills-lock.json",
+      "fileCount": 1,
+      "size": 810
+    },
+    {
+      "path": "eslint.config.mjs",
+      "fileCount": 1,
+      "size": 807
+    },
+    {
+      "path": "next-env.d.ts",
+      "fileCount": 1,
+      "size": 338
+    },
+    {
+      "path": "vercel.json",
+      "fileCount": 1,
+      "size": 336
+    },
+    {
+      "path": "tsconfig.playwright.json",
+      "fileCount": 1,
+      "size": 164
+    },
+    {
+      "path": "postcss.config.mjs",
+      "fileCount": 1,
+      "size": 157
+    },
+    {
+      "path": "tsconfig.next-test.json",
+      "fileCount": 1,
+      "size": 88
+    }
+  ],
+  "largestFiles": [
+    {
+      "path": "public/images/avatars/avatar_1.jpg",
+      "size": 763212,
+      "mode": 33206,
+      "sha": "f4e6d70cb093c2c04233511105753c39227c2f3d"
+    },
+    {
+      "path": "public/logos/v2_option_3_organic.jpg",
+      "size": 708041,
+      "mode": 33206,
+      "sha": "2bd33ecab0d7670e7fd6bd09e1c7d910c2641cdd"
+    },
+    {
+      "path": "public/images/avatars/avatar_2.jpg",
+      "size": 700726,
+      "mode": 33206,
+      "sha": "9af7b64cbc2a50084f39f7b6f2de7335fc1fe42e"
+    },
+    {
+      "path": "public/images/testimonials/rafael_castilho.jpg",
+      "size": 686550,
+      "mode": 33206,
+      "sha": "664979d9db22c378ed7105f93639eda9cc440197"
+    },
+    {
+      "path": "public/images/testimonials/dra_mariana.jpg",
+      "size": 667910,
+      "mode": 33206,
+      "sha": "cf174a3a1a4db312b9664de9a832014ae1700d09"
+    },
+    {
+      "path": "public/images/avatars/avatar_3.jpg",
+      "size": 649978,
+      "mode": 33206,
+      "sha": "a5945e333252c1ecd317dec3e80f6c5c25d1af8e"
+    },
+    {
+      "path": "public/images/testimonials/dra_beatriz.jpg",
+      "size": 648518,
+      "mode": 33206,
+      "sha": "4b68542981ed7125939a451066d3192fef6f6c06"
+    },
+    {
+      "path": "public/logos/v3_var3_tapered_ribbon.jpg",
+      "size": 637699,
+      "mode": 33206,
+      "sha": "946efa45d0cd518af4d52b870052463281749163"
+    },
+    {
+      "path": "public/logos/v3_logo3_degrade_continuo.jpg",
+      "size": 631725,
+      "mode": 33206,
+      "sha": "bf3bf27f035874d184970c59ba533ffda42e287a"
+    },
+    {
+      "path": "public/og-image.png",
+      "size": 562158,
+      "mode": 33206,
+      "sha": "64fc0a83003a9e870754df94dbfac426b58745e7"
+    }
+  ],
+  "files": [
+    {
+      "path": "eslint.config.mjs",
+      "size": 807,
+      "mode": 33206,
+      "sha": "0949ffd68dca49761e6d4b9e3996bbcfb658a2f6"
+    },
+    {
+      "path": "evals/qualifier-benchmark.ts",
+      "size": 7975,
+      "mode": 33206,
+      "sha": "24b53679404424e6f7348ae36364e845551a2dd8"
+    },
+    {
+      "path": "next-env.d.ts",
+      "size": 338,
+      "mode": 33206,
+      "sha": "89b01c88eb33175e95d82ae05e35a84bf453c0fa"
+    },
+    {
+      "path": "next.config.ts",
+      "size": 2382,
+      "mode": 33206,
+      "sha": "32156edbc7eac9457c494416245a30675b30025a"
+    },
+    {
+      "path": "package-lock.json",
+      "size": 397625,
+      "mode": 33206,
+      "sha": "a381a02997e28282f1677af38de35ee555af1770"
+    },
+    {
+      "path": "package.json",
+      "size": 2604,
+      "mode": 33206,
+      "sha": "42922f88ce1aeb80d14d005ff24193dc89251e36"
+    },
+    {
+      "path": "playwright.config.ts",
+      "size": 3174,
+      "mode": 33206,
+      "sha": "bef1cbc80fc4b182b7cb4d0ad36cea2d7bf68588"
+    },
+    {
+      "path": "postcss.config.mjs",
+      "size": 157,
+      "mode": 33206,
+      "sha": "14ce92624d0ef93173148ec2d91ab5498e242806"
+    },
+    {
+      "path": "public/apple-icon.png",
+      "size": 19580,
+      "mode": 33206,
+      "sha": "0c467faf8b91de79ca09aff3674d5d0099d5dfd5"
+    },
+    {
+      "path": "public/apple-touch-icon.png",
+      "size": 19580,
+      "mode": 33206,
+      "sha": "0c467faf8b91de79ca09aff3674d5d0099d5dfd5"
+    },
+    {
+      "path": "public/favicon.ico",
+      "size": 6392,
+      "mode": 33206,
+      "sha": "f88900231077017d0735a9e6c53663c66d7d4fa2"
+    },
+    {
+      "path": "public/favicon.svg",
+      "size": 17867,
+      "mode": 33206,
+      "sha": "f59a6531314aab54a7e6efb234c0079b1a3abe80"
+    },
+    {
+      "path": "public/file.svg",
+      "size": 391,
+      "mode": 33206,
+      "sha": "fb380eeffe87d50b597383664c02982964d0d28c"
+    },
+    {
+      "path": "public/globe.svg",
+      "size": 1035,
+      "mode": 33206,
+      "sha": "2eba23b01a46733bb8423e6d38ebf5f7e95abec5"
+    },
+    {
+      "path": "public/icon-192.png",
+      "size": 20249,
+      "mode": 33206,
+      "sha": "f7bf1be0303c6cc7a066959dbf7f14e1cec41a35"
+    },
+    {
+      "path": "public/icon-512.png",
+      "size": 71410,
+      "mode": 33206,
+      "sha": "921dbed8471461809dacf3024921253c78eb523e"
+    },
+    {
+      "path": "public/icon.svg",
+      "size": 17867,
+      "mode": 33206,
+      "sha": "f59a6531314aab54a7e6efb234c0079b1a3abe80"
+    },
+    {
+      "path": "public/images/avatars/avatar_1.jpg",
+      "size": 763212,
+      "mode": 33206,
+      "sha": "f4e6d70cb093c2c04233511105753c39227c2f3d"
+    },
+    {
+      "path": "public/images/avatars/avatar_2.jpg",
+      "size": 700726,
+      "mode": 33206,
+      "sha": "9af7b64cbc2a50084f39f7b6f2de7335fc1fe42e"
+    },
+    {
+      "path": "public/images/avatars/avatar_3.jpg",
+      "size": 649978,
+      "mode": 33206,
+      "sha": "a5945e333252c1ecd317dec3e80f6c5c25d1af8e"
+    },
+    {
+      "path": "public/images/testimonials/dra_beatriz.jpg",
+      "size": 648518,
+      "mode": 33206,
+      "sha": "4b68542981ed7125939a451066d3192fef6f6c06"
+    },
+    {
+      "path": "public/images/testimonials/dra_mariana.jpg",
+      "size": 667910,
+      "mode": 33206,
+      "sha": "cf174a3a1a4db312b9664de9a832014ae1700d09"
+    },
+    {
+      "path": "public/images/testimonials/rafael_castilho.jpg",
+      "size": 686550,
+      "mode": 33206,
+      "sha": "664979d9db22c378ed7105f93639eda9cc440197"
+    },
+    {
+      "path": "public/logos/option_1_geometric.jpg",
+      "size": 507045,
+      "mode": 33206,
+      "sha": "15a73d02c2751fbe5e9b09e8a63f97612132f72c"
+    },
+    {
+      "path": "public/logos/option_2_shield.jpg",
+      "size": 486182,
+      "mode": 33206,
+      "sha": "9ee25cfaabf2e9a4237d66d3d053c537da365f1c"
+    },
+    {
+      "path": "public/logos/option_3_neural.jpg",
+      "size": 535511,
+      "mode": 33206,
+      "sha": "c312372848764fccb9cc37436a26dea477bc0b7f"
+    },
+    {
+      "path": "public/logos/preview-svg.html",
+      "size": 7150,
+      "mode": 33206,
+      "sha": "bfdafdc8089efa8d91f7bb8ae51c3acf97c4d17f"
+    },
+    {
+      "path": "public/logos/preview.html",
+      "size": 9494,
+      "mode": 33206,
+      "sha": "8aa9c5866d4beb34848ffb0d439e9274940165ba"
+    },
+    {
+      "path": "public/logos/v2_option_1_flat.jpg",
+      "size": 338405,
+      "mode": 33206,
+      "sha": "581bb29729f69a510af186b55a9fdc08037031c3"
+    },
+    {
+      "path": "public/logos/v2_option_2_wordmark.jpg",
+      "size": 491624,
+      "mode": 33206,
+      "sha": "075517fcadbbef662f15c43b147d45bc889a25d5"
+    },
+    {
+      "path": "public/logos/v2_option_3_organic.jpg",
+      "size": 708041,
+      "mode": 33206,
+      "sha": "2bd33ecab0d7670e7fd6bd09e1c7d910c2641cdd"
+    },
+    {
+      "path": "public/logos/v2_option_4_abstract.jpg",
+      "size": 407778,
+      "mode": 33206,
+      "sha": "9793db19ff8765ca2b4b4b46bfb58272d71339ac"
+    },
+    {
+      "path": "public/logos/v3_logo3_degrade_continuo.jpg",
+      "size": 631725,
+      "mode": 33206,
+      "sha": "bf3bf27f035874d184970c59ba533ffda42e287a"
+    },
+    {
+      "path": "public/logos/v3_var1_circulo_puro.jpg",
+      "size": 160992,
+      "mode": 33206,
+      "sha": "64ebff3b1ceaf35d951b71cf317981fcbc6063eb"
+    },
+    {
+      "path": "public/logos/v3_var2_neural_dot.jpg",
+      "size": 155517,
+      "mode": 33206,
+      "sha": "ecc67ec9deb805985ebc56f74863b8955bd91f53"
+    },
+    {
+      "path": "public/logos/v3_var3_tapered_ribbon.jpg",
+      "size": 637699,
+      "mode": 33206,
+      "sha": "946efa45d0cd518af4d52b870052463281749163"
+    },
+    {
+      "path": "public/logos/zelo_logo_geometric_1787028230637.jpg",
+      "size": 507045,
+      "mode": 33206,
+      "sha": "15a73d02c2751fbe5e9b09e8a63f97612132f72c"
+    },
+    {
+      "path": "public/logos/zelo_logo_neural_1787028258906.jpg",
+      "size": 535511,
+      "mode": 33206,
+      "sha": "c312372848764fccb9cc37436a26dea477bc0b7f"
+    },
+    {
+      "path": "public/logos/zelo_logo_shield_1787028243020.jpg",
+      "size": 486182,
+      "mode": 33206,
+      "sha": "9ee25cfaabf2e9a4237d66d3d053c537da365f1c"
+    },
+    {
+      "path": "public/logos/zelo_logo_symbol.svg",
+      "size": 17579,
+      "mode": 33206,
+      "sha": "89cc0399e3b866629006bf08be6eaae0c17e3502"
+    },
+    {
+      "path": "public/manifest.json",
+      "size": 849,
+      "mode": 33206,
+      "sha": "a908277312acf654bfe98b9152a043fb79724b25"
+    },
+    {
+      "path": "public/next.svg",
+      "size": 1375,
+      "mode": 33206,
+      "sha": "3f3e95622612b989c5bd6a03299a308c6f3c7e6b"
+    },
+    {
+      "path": "public/og-image.png",
+      "size": 562158,
+      "mode": 33206,
+      "sha": "64fc0a83003a9e870754df94dbfac426b58745e7"
+    },
+    {
+      "path": "public/og-site-screenshot.png",
+      "size": 351263,
+      "mode": 33206,
+      "sha": "20ef4aa056317e4ed6f317727c388ebc2a28ba41"
+    },
+    {
+      "path": "public/vercel.svg",
+      "size": 128,
+      "mode": 33206,
+      "sha": "cebb8852d58c8886be3e9051a26957f42bb82f1a"
+    },
+    {
+      "path": "public/window.svg",
+      "size": 385,
+      "mode": 33206,
+      "sha": "54c48e0daa6caa317fe1b4c419007fd93e948db9"
+    },
+    {
+      "path": "scripts/audit-i18n.js",
+      "size": 2751,
+      "mode": 33206,
+      "sha": "598cd5fce8b8e7a1648af4bd1fe4c8f75338f790"
+    },
+    {
+      "path": "scripts/check-tsc.js",
+      "size": 460,
+      "mode": 33206,
+      "sha": "b79194e2f565de55211f4ffafc2df6e5e0af240d"
+    },
+    {
+      "path": "scripts/elevate-admin.ts",
+      "size": 2326,
+      "mode": 33206,
+      "sha": "ef80555a86f94a9fad89a0d3c59ecb4ab693ff64"
+    },
+    {
+      "path": "scripts/evolutionary-learn.js",
+      "size": 6661,
+      "mode": 33206,
+      "sha": "1f1e1814c8fc8558673397f0da090ee7364fbf44"
+    },
+    {
+      "path": "scripts/generate-favicons.js",
+      "size": 23218,
+      "mode": 33206,
+      "sha": "019b17d0e4b340983a611f1f4bed0eb72cc77591"
+    },
+    {
+      "path": "scripts/git-hook-harness.js",
+      "size": 1793,
+      "mode": 33206,
+      "sha": "b3fb227ac815d6c13909b4d8437da21212830119"
+    },
+    {
+      "path": "scripts/harness-check.js",
+      "size": 38052,
+      "mode": 33206,
+      "sha": "7b53af93ac655723b7877c19e0a303795d83e7e3"
+    },
+    {
+      "path": "scripts/harness-evidence-self-test.js",
+      "size": 2361,
+      "mode": 33206,
+      "sha": "b35cf2952ef538c850d43a0f460b05a658d84b8c"
+    },
+    {
+      "path": "scripts/migration-inventory.mjs",
+      "size": 7820,
+      "mode": 33206,
+      "sha": "2ba826238eab6122ae1a05063dbae635248807bf"
+    },
+    {
+      "path": "scripts/preflight-check.ts",
+      "size": 6829,
+      "mode": 33206,
+      "sha": "200377fd0869ac52cd38d694343b61731c05833e"
+    },
+    {
+      "path": "scripts/provider-sandbox-check.ts",
+      "size": 2635,
+      "mode": 33206,
+      "sha": "55a4cdbde1d007eb33ea35daa42873a7b0139bc6"
+    },
+    {
+      "path": "scripts/run-isolated-node.cjs",
+      "size": 1126,
+      "mode": 33206,
+      "sha": "22bd1bfa4e144ca9dd53869b855a1d972e6e84e9"
+    },
+    {
+      "path": "scripts/run-isolated-tests.cjs",
+      "size": 1097,
+      "mode": 33206,
+      "sha": "34dd3959ee00aabb9cb5b8867de1b9a1b7f0e6b6"
+    },
+    {
+      "path": "scripts/take-screenshot.js",
+      "size": 3739,
+      "mode": 33206,
+      "sha": "3eb1cd4d34536a6f96cd054193369bab9e8deb99"
+    },
+    {
+      "path": "scripts/test-environment.cjs",
+      "size": 5091,
+      "mode": 33206,
+      "sha": "78d1540ee776aabcaab4abdc651566907fc1859c"
+    },
+    {
+      "path": "scripts/test-network-guard.cjs",
+      "size": 8246,
+      "mode": 33206,
+      "sha": "2fe4b6c542ed54d4259c10ee17aa5dfbb366e048"
+    },
+    {
+      "path": "scripts/verify-favicons.js",
+      "size": 2886,
+      "mode": 33206,
+      "sha": "d035a3aeaa265bdf175d94c1b61a07822995b528"
+    },
+    {
+      "path": "scripts/verify-roi-comparison.js",
+      "size": 3070,
+      "mode": 33206,
+      "sha": "7b6a0d3e7feca00785e88235d76c775bd4027388"
+    },
+    {
+      "path": "sentry.client.config.ts",
+      "size": 819,
+      "mode": 33206,
+      "sha": "ddbbf98032e1fe9d347b6042ef0b4ada7a3f5624"
+    },
+    {
+      "path": "sentry.edge.config.ts",
+      "size": 819,
+      "mode": 33206,
+      "sha": "8b334e9176310c7d0ad1c594b5c0aa7066355475"
+    },
+    {
+      "path": "sentry.server.config.ts",
+      "size": 819,
+      "mode": 33206,
+      "sha": "8b334e9176310c7d0ad1c594b5c0aa7066355475"
+    },
+    {
+      "path": "skills-lock.json",
+      "size": 810,
+      "mode": 33206,
+      "sha": "3c5d6ae0f1b3b6b328e84bdc33531253dc602dc8"
+    },
+    {
+      "path": "src/app/admin/page.tsx",
+      "size": 2994,
+      "mode": 33206,
+      "sha": "b5868639d93504bf65194f0117fab633fb87b950"
+    },
+    {
+      "path": "src/app/api/admin/preflight-status/route.ts",
+      "size": 4621,
+      "mode": 33206,
+      "sha": "f1e8bc7b5daa4999d7acda059c258d963d9655c8"
+    },
+    {
+      "path": "src/app/api/ads/funnel-analysis/route.ts",
+      "size": 2158,
+      "mode": 33206,
+      "sha": "c55ce763e139c2416a0d514d181c1ba88f0a76c2"
+    },
+    {
+      "path": "src/app/api/ads/generate/route.ts",
+      "size": 2680,
+      "mode": 33206,
+      "sha": "f5a7eed930998b9475931105e0b9011af58518ce"
+    },
+    {
+      "path": "src/app/api/brand/grill-me/route.ts",
+      "size": 3042,
+      "mode": 33206,
+      "sha": "9ae3cba28786035cb6de44821bc4ebd6e6c07733"
+    },
+    {
+      "path": "src/app/api/broadcast/dispatch/route.ts",
+      "size": 8090,
+      "mode": 33206,
+      "sha": "d931e8ab3d5a32f14f0af9e499149422ad1454ff"
+    },
+    {
+      "path": "src/app/api/calendar/book/route.ts",
+      "size": 9362,
+      "mode": 33206,
+      "sha": "3a31b55f8fa96357c863f253e7671f45bbaa4385"
+    },
+    {
+      "path": "src/app/api/calendar/freebusy/route.ts",
+      "size": 4918,
+      "mode": 33206,
+      "sha": "aedc6924e967c4f0ffa9dcceedade006c4b8fdfa"
+    },
+    {
+      "path": "src/app/api/campaigns/winback/route.ts",
+      "size": 8134,
+      "mode": 33206,
+      "sha": "021d69fe4d0c902afc2ab71dc6596c1c103b75b2"
+    },
+    {
+      "path": "src/app/api/chat/stream/route.ts",
+      "size": 2497,
+      "mode": 33206,
+      "sha": "4e35db1c2d4190384ea1efc060343e2d051afd35"
+    },
+    {
+      "path": "src/app/api/checkout/mercadopago/route.ts",
+      "size": 7886,
+      "mode": 33206,
+      "sha": "bf8acd2102c6a2d09e1890c84013b11ef6f5a6fe"
+    },
+    {
+      "path": "src/app/api/content/generate/route.ts",
+      "size": 4348,
+      "mode": 33206,
+      "sha": "432b64ab34b195f20db2e59111d1eb20099e3dea"
+    },
+    {
+      "path": "src/app/api/content/render/route.ts",
+      "size": 5062,
+      "mode": 33206,
+      "sha": "2566bd8200f8da745a62b27dfda0dd9647035148"
+    },
+    {
+      "path": "src/app/api/content/update/route.ts",
+      "size": 5869,
+      "mode": 33206,
+      "sha": "ab84b55cab46a9b8c9199ae9af7bbc1391f7a22d"
+    },
+    {
+      "path": "src/app/api/copilot/chat/route.ts",
+      "size": 6427,
+      "mode": 33206,
+      "sha": "716d93adc9a57814c98b11bd372eed30c873d9a3"
+    },
+    {
+      "path": "src/app/api/cron/dlq-retry/route.ts",
+      "size": 1510,
+      "mode": 33206,
+      "sha": "698f2b7aa12b31c00c8d150157d3cb9dee8207f2"
+    },
+    {
+      "path": "src/app/api/cron/dunning-check/route.ts",
+      "size": 1684,
+      "mode": 33206,
+      "sha": "6c7cca7be96acc0951bfc743af3a6978a859801b"
+    },
+    {
+      "path": "src/app/api/cron/followup/route.ts",
+      "size": 7242,
+      "mode": 33206,
+      "sha": "926af53e796d6a6ff5ae6fd8cf8b31e6e28aea88"
+    },
+    {
+      "path": "src/app/api/cron/growth-ads-pacing/route.ts",
+      "size": 1593,
+      "mode": 33206,
+      "sha": "dd3b6541cf5cb39b5f6962b4464808efd4251f65"
+    },
+    {
+      "path": "src/app/api/cron/reminders/route.ts",
+      "size": 7081,
+      "mode": 33206,
+      "sha": "56f5108a041b4017b2050c1b7d1d25a1376bba51"
+    },
+    {
+      "path": "src/app/api/cron/report/route.ts",
+      "size": 3016,
+      "mode": 33206,
+      "sha": "dd68d1db276eb51954c33f762c722333a014dade"
+    },
+    {
+      "path": "src/app/api/cron/winback/route.ts",
+      "size": 10742,
+      "mode": 33206,
+      "sha": "70b6868eea3483d4f2e24b09f0d8d4b79208b022"
+    },
+    {
+      "path": "src/app/api/dashboard/stats/route.ts",
+      "size": 3638,
+      "mode": 33206,
+      "sha": "e35e2add9e423c809830f3f654f54e88ba1774c7"
+    },
+    {
+      "path": "src/app/api/financial/audits/route.ts",
+      "size": 3459,
+      "mode": 33206,
+      "sha": "d680591edb5a603c9a9b17578afe3d29361f7cb3"
+    },
+    {
+      "path": "src/app/api/health/route.ts",
+      "size": 973,
+      "mode": 33206,
+      "sha": "d4d1d381c661b82bc831c7f700f19a2b65f2ef81"
+    },
+    {
+      "path": "src/app/api/healthz/route.ts",
+      "size": 806,
+      "mode": 33206,
+      "sha": "3deadd61ead56fcea2a31aca3b2033f568249409"
+    },
+    {
+      "path": "src/app/api/lead/anonymize/route.ts",
+      "size": 6537,
+      "mode": 33206,
+      "sha": "e0d196d275aca3f718e6d00d31111ced0f74f8fc"
+    },
+    {
+      "path": "src/app/api/memory/review/route.ts",
+      "size": 2095,
+      "mode": 33206,
+      "sha": "4a036340b9b6d992e735df59793b95253155186c"
+    },
+    {
+      "path": "src/app/api/mock-db/route.ts",
+      "size": 2850,
+      "mode": 33206,
+      "sha": "5ccfb203deeca5ff4ab2eeb0623a5b707d09c796"
+    },
+    {
+      "path": "src/app/api/onboarding/check/route.ts",
+      "size": 2231,
+      "mode": 33206,
+      "sha": "4217876dce4660b0768c6f78c9dd7fa2dd3c10ab"
+    },
+    {
+      "path": "src/app/api/onboarding/complete/route.ts",
+      "size": 3536,
+      "mode": 33206,
+      "sha": "cee9aa4611b81c3a4c52228d8647b082ea130bc8"
+    },
+    {
+      "path": "src/app/api/onboarding/scrape/route.ts",
+      "size": 11874,
+      "mode": 33206,
+      "sha": "0d4c1ca60cdae9c8a7c5fa1c5b2d9d39b645cf3c"
+    },
+    {
+      "path": "src/app/api/payment/test/route.ts",
+      "size": 789,
+      "mode": 33206,
+      "sha": "5e43654f0bf5aa510ae8d9949e11948952a03b2d"
+    },
+    {
+      "path": "src/app/api/sre/inspect/route.ts",
+      "size": 2200,
+      "mode": 33206,
+      "sha": "ad2c5971607f5cadc02ad6c6f8a68a86f7a08748"
+    },
+    {
+      "path": "src/app/api/user/delete/route.ts",
+      "size": 1745,
+      "mode": 33206,
+      "sha": "4c8b7e247174f0085a2d895995f281d0c025f7ac"
+    },
+    {
+      "path": "src/app/api/webhooks/asaas/route.ts",
+      "size": 858,
+      "mode": 33206,
+      "sha": "d5a90d340a46f9624109ea21a4fc0794810dd35c"
+    },
+    {
+      "path": "src/app/api/webhooks/google-lead-ads/route.ts",
+      "size": 13487,
+      "mode": 33206,
+      "sha": "dd3ed9da9abf93002232e1582af15cb7126eb198"
+    },
+    {
+      "path": "src/app/api/webhooks/instagram/route.ts",
+      "size": 22002,
+      "mode": 33206,
+      "sha": "a30377ab1cc0fdf9735171cacf3336860abe2b3d"
+    },
+    {
+      "path": "src/app/api/webhooks/mercadopago/route.ts",
+      "size": 7504,
+      "mode": 33206,
+      "sha": "eedc73751604fbd9f4487613bfb86fb9e4d8dd4d"
+    },
+    {
+      "path": "src/app/api/webhooks/meta-lead-ads/route.ts",
+      "size": 15222,
+      "mode": 33206,
+      "sha": "723b49cb6f39b04d53dc35ce0fa6f77c8bd7e5e4"
+    },
+    {
+      "path": "src/app/api/whatsapp/qr/route.ts",
+      "size": 2981,
+      "mode": 33206,
+      "sha": "3f1f5131b76a19cf1df591cddb08f1a50aa2ea99"
+    },
+    {
+      "path": "src/app/api/whatsapp/simulate/route.ts",
+      "size": 14479,
+      "mode": 33206,
+      "sha": "ff9855769fde42e0806b97aa4136db5812a6a800"
+    },
+    {
+      "path": "src/app/api/whatsapp/webhook/route.ts",
+      "size": 37148,
+      "mode": 33206,
+      "sha": "8420d4db01e0fd970e6a32fb511fdf56fa5d5d45"
+    },
+    {
+      "path": "src/app/apple-icon.png",
+      "size": 19580,
+      "mode": 33206,
+      "sha": "0c467faf8b91de79ca09aff3674d5d0099d5dfd5"
+    },
+    {
+      "path": "src/app/auth/callback/route.ts",
+      "size": 4258,
+      "mode": 33206,
+      "sha": "c773107c06c514127d85c297313d8f87229271db"
+    },
+    {
+      "path": "src/app/checkout/layout.tsx",
+      "size": 466,
+      "mode": 33206,
+      "sha": "e23246f32078e922ed9d8883fe8e9e682d106321"
+    },
+    {
+      "path": "src/app/checkout/page.tsx",
+      "size": 2126,
+      "mode": 33206,
+      "sha": "3e80829dd71bb65aca6860b97c83b52509f0fe68"
+    },
+    {
+      "path": "src/app/dashboard/ads/page.tsx",
+      "size": 47745,
+      "mode": 33206,
+      "sha": "2f23559e1bd093633c7c0983be6fb8ecb2a2194b"
+    },
+    {
+      "path": "src/app/dashboard/analytics/page.tsx",
+      "size": 35807,
+      "mode": 33206,
+      "sha": "c14322876ac2308dc9caa9b619d8c03b36697a7c"
+    },
+    {
+      "path": "src/app/dashboard/campaigns/page.tsx",
+      "size": 39915,
+      "mode": 33206,
+      "sha": "5119ec9071b0c9782bdb4bf6b811fd6c03fe49cb"
+    },
+    {
+      "path": "src/app/dashboard/chat/page.tsx",
+      "size": 13651,
+      "mode": 33206,
+      "sha": "3dbabda257c973dc47bb29974fcafa0b67c8a67c"
+    },
+    {
+      "path": "src/app/dashboard/faq/page.tsx",
+      "size": 12791,
+      "mode": 33206,
+      "sha": "4a69806420586e4abd0614f82baa4c80c14c8eea"
+    },
+    {
+      "path": "src/app/dashboard/financial/page.tsx",
+      "size": 19386,
+      "mode": 33206,
+      "sha": "4b73e2c7dac57f12527e258e22cb44b28747fb21"
+    },
+    {
+      "path": "src/app/dashboard/landing-page/page.tsx",
+      "size": 19450,
+      "mode": 33206,
+      "sha": "b468197b174e351865afbf8a0490b2e9cb1e9e15"
+    },
+    {
+      "path": "src/app/dashboard/layout.tsx",
+      "size": 15089,
+      "mode": 33206,
+      "sha": "5833eac417fece16a19d038fb1ea4e6c0c843240"
+    },
+    {
+      "path": "src/app/dashboard/leads/page.tsx",
+      "size": 28003,
+      "mode": 33206,
+      "sha": "f56689a2259df746bac24c61499d45a1e43805ff"
+    },
+    {
+      "path": "src/app/dashboard/onboarding/page.tsx",
+      "size": 41704,
+      "mode": 33206,
+      "sha": "90a816233473afe4fdedf7c1e347080f6d99201a"
+    },
+    {
+      "path": "src/app/dashboard/page.tsx",
+      "size": 27654,
+      "mode": 33206,
+      "sha": "c8201baec9e5b26eee45962e05d996e9ca3aa513"
+    },
+    {
+      "path": "src/app/dashboard/posts/page.tsx",
+      "size": 11847,
+      "mode": 33206,
+      "sha": "2c266cfa169e96707ded10db1528f0329133d295"
+    },
+    {
+      "path": "src/app/dashboard/settings/integrations/page.tsx",
+      "size": 4683,
+      "mode": 33206,
+      "sha": "e1204d35f814d4ac849f3eaa160108c2eef74a60"
+    },
+    {
+      "path": "src/app/dashboard/settings/page.tsx",
+      "size": 16238,
+      "mode": 33206,
+      "sha": "f098b60769b2d033b1fc0ceb8326ffe56e3f3671"
+    },
+    {
+      "path": "src/app/experiencia/layout.tsx",
+      "size": 493,
+      "mode": 33206,
+      "sha": "84fb59b2ad562f8e1d4ecf375d36cb0e95026289"
+    },
+    {
+      "path": "src/app/experiencia/page.tsx",
+      "size": 117,
+      "mode": 33206,
+      "sha": "1dbd7d5f40dcb0f9325d131ba70f1dd451d08408"
+    },
+    {
+      "path": "src/app/favicon.ico",
+      "size": 6392,
+      "mode": 33206,
+      "sha": "f88900231077017d0735a9e6c53663c66d7d4fa2"
+    },
+    {
+      "path": "src/app/globals.css",
+      "size": 7477,
+      "mode": 33206,
+      "sha": "f467687ec44b7fbfa4080693501b077d266af9e2"
+    },
+    {
+      "path": "src/app/icon.png",
+      "size": 71410,
+      "mode": 33206,
+      "sha": "921dbed8471461809dacf3024921253c78eb523e"
+    },
+    {
+      "path": "src/app/icon.svg",
+      "size": 17867,
+      "mode": 33206,
+      "sha": "f59a6531314aab54a7e6efb234c0079b1a3abe80"
+    },
+    {
+      "path": "src/app/layout.tsx",
+      "size": 3704,
+      "mode": 33206,
+      "sha": "c592ecdb990ed6347503339a9a9b245e69bf72eb"
+    },
+    {
+      "path": "src/app/login/layout.tsx",
+      "size": 486,
+      "mode": 33206,
+      "sha": "139e53c95d5c51069f820bc1f7e0eaa23cdf78c6"
+    },
+    {
+      "path": "src/app/login/page.tsx",
+      "size": 34247,
+      "mode": 33206,
+      "sha": "0b6999cf5605a8eaa15963c1099062cfc7a263b3"
+    },
+    {
+      "path": "src/app/lp/[slug]/page.tsx",
+      "size": 5662,
+      "mode": 33206,
+      "sha": "6448190d3918d6967031ba75646fc808af246e36"
+    },
+    {
+      "path": "src/app/page.module.css",
+      "size": 2432,
+      "mode": 33206,
+      "sha": "5dcbfc7b286c67669df07aa628419e0014739fa0"
+    },
+    {
+      "path": "src/app/page.tsx",
+      "size": 9695,
+      "mode": 33206,
+      "sha": "662b10956ca59dabd7c29c38785200442259dae7"
+    },
+    {
+      "path": "src/app/privacidade/layout.tsx",
+      "size": 489,
+      "mode": 33206,
+      "sha": "601fe093860170b5bc1f6ff2dc366b39365f5f47"
+    },
+    {
+      "path": "src/app/privacidade/page.tsx",
+      "size": 4732,
+      "mode": 33206,
+      "sha": "cb225594392117a4c96ab9986a9b9bcd958e2852"
+    },
+    {
+      "path": "src/app/robots.ts",
+      "size": 388,
+      "mode": 33206,
+      "sha": "125f76cee55cfc0403c0a4b005008f907b2067ad"
+    },
+    {
+      "path": "src/app/sitemap.ts",
+      "size": 1091,
+      "mode": 33206,
+      "sha": "4f2919649f34dc68ea034a5e1309ec6bbc27cc50"
+    },
+    {
+      "path": "src/app/termos/layout.tsx",
+      "size": 453,
+      "mode": 33206,
+      "sha": "b15f0f5618833cc10129afae425eb70accba9295"
+    },
+    {
+      "path": "src/app/termos/page.tsx",
+      "size": 5234,
+      "mode": 33206,
+      "sha": "38215c645696a19295e1790d0beaa17de0a7fa6b"
+    },
+    {
+      "path": "src/components/ads/FunnelEfficiencyChart.tsx",
+      "size": 2678,
+      "mode": 33206,
+      "sha": "69353abde261e587633096d643268e4c1bd0687f"
+    },
+    {
+      "path": "src/components/ads/PacingStatusCard.tsx",
+      "size": 3473,
+      "mode": 33206,
+      "sha": "746c08d092f2f340b5cb8509bb927632178cf873"
+    },
+    {
+      "path": "src/components/AnimatedCounter.tsx",
+      "size": 2246,
+      "mode": 33206,
+      "sha": "736167a160be0c2e450184959de18227b977df58"
+    },
+    {
+      "path": "src/components/BentoGridFeatures.tsx",
+      "size": 9799,
+      "mode": 33206,
+      "sha": "aadc47d8c7fc36453cb08e5271da770ce9db7cbe"
+    },
+    {
+      "path": "src/components/ComparativeSection.tsx",
+      "size": 6770,
+      "mode": 33206,
+      "sha": "c91e9ecd4877a98c8996ab0f8fff410f35862243"
+    },
+    {
+      "path": "src/components/CustomEffects.tsx",
+      "size": 977,
+      "mode": 33206,
+      "sha": "b3d6cace9c408c4fad7df9e9799035f0ef65c903"
+    },
+    {
+      "path": "src/components/dashboard-nav.tsx",
+      "size": 9877,
+      "mode": 33206,
+      "sha": "ed0c97fc9d711628db9352efe6e038f3570dc05e"
+    },
+    {
+      "path": "src/components/FaqSection.tsx",
+      "size": 5244,
+      "mode": 33206,
+      "sha": "458fcd08bcd8962b0200359c1a54500121741917"
+    },
+    {
+      "path": "src/components/FinalCtaSection.tsx",
+      "size": 2294,
+      "mode": 33206,
+      "sha": "aef8723548f6892eb62cb048c2e9bd5d8c02ba49"
+    },
+    {
+      "path": "src/components/HomeHero.tsx",
+      "size": 6861,
+      "mode": 33206,
+      "sha": "c02712a982cfc151171d1183b1f4e67f606a3925"
+    },
+    {
+      "path": "src/components/InteractiveStudioCanvas.tsx",
+      "size": 6422,
+      "mode": 33206,
+      "sha": "37e452f561de79b9dd3f6fed035c21ffeee7fcb7"
+    },
+    {
+      "path": "src/components/JsonLd.tsx",
+      "size": 327,
+      "mode": 33206,
+      "sha": "fc43af3409b8582586ba1f3d47315ec0326f4bcf"
+    },
+    {
+      "path": "src/components/LandingPageTemplate.tsx",
+      "size": 23082,
+      "mode": 33206,
+      "sha": "3b8c2781b6151988b7f7d00cfe56af16ba3e8fef"
+    },
+    {
+      "path": "src/components/LanguageSelector.tsx",
+      "size": 8964,
+      "mode": 33206,
+      "sha": "b6d14e3a7d4452fa075de345fc96561f08288bc4"
+    },
+    {
+      "path": "src/components/LiveAttributionFunnel.tsx",
+      "size": 3836,
+      "mode": 33206,
+      "sha": "dacae900bd135d9a123cded330d6a63d8020bd2e"
+    },
+    {
+      "path": "src/components/navbar.tsx",
+      "size": 8180,
+      "mode": 33206,
+      "sha": "156ed3214d62ef8da750625519380eb2087a960e"
+    },
+    {
+      "path": "src/components/NeuralBrainVisualizer.tsx",
+      "size": 11101,
+      "mode": 33206,
+      "sha": "5d050398d212b09eaf28c2a170a6417703ed9e65"
+    },
+    {
+      "path": "src/components/PreviewCarousel.tsx",
+      "size": 11684,
+      "mode": 33206,
+      "sha": "ca397e007269770ef7194f2916a198e99af4915f"
+    },
+    {
+      "path": "src/components/ProblemAgitationSection.tsx",
+      "size": 4517,
+      "mode": 33206,
+      "sha": "d9808fe11eae8cf1c46ff310084a7adf229f21d0"
+    },
+    {
+      "path": "src/components/RevealOnScroll.tsx",
+      "size": 1387,
+      "mode": 33206,
+      "sha": "2f7c800ce0e385c0834d8a5670f807df89a302ee"
+    },
+    {
+      "path": "src/components/RoiCalculatorSection.tsx",
+      "size": 7714,
+      "mode": 33206,
+      "sha": "0352e5baca3889a5754c5023248dfcf71a1ae98c"
+    },
+    {
+      "path": "src/components/RoiComparisonBlock.tsx",
+      "size": 10155,
+      "mode": 33206,
+      "sha": "25a168700240554fa9ec35b1f19707976d8492ba"
+    },
+    {
+      "path": "src/components/SpatialCanvasGrid.tsx",
+      "size": 4240,
+      "mode": 33206,
+      "sha": "9f7510e4a7c76936f94f17b7de6e67e7d617069b"
+    },
+    {
+      "path": "src/components/TestimonialsSection.tsx",
+      "size": 7947,
+      "mode": 33206,
+      "sha": "28484b9730233789e2bc7d9f176979fa59c84647"
+    },
+    {
+      "path": "src/components/ThemeToggle.tsx",
+      "size": 2485,
+      "mode": 33206,
+      "sha": "07b91ab398a09279c47a699403a0d62e594142cb"
+    },
+    {
+      "path": "src/components/zelo-copilot-widget.tsx",
+      "size": 9237,
+      "mode": 33206,
+      "sha": "6861260f60f3e11d7a85faa3d7288bf27354f00c"
+    },
+    {
+      "path": "src/components/ZeloLogo.tsx",
+      "size": 36253,
+      "mode": 33206,
+      "sha": "c44121f445d9bcb7a6f0c95684acf576fb18174e"
+    },
+    {
+      "path": "src/components/ZeloThemeBackground.tsx",
+      "size": 1116,
+      "mode": 33206,
+      "sha": "777074bfd3a2cb60cb06a26ae5c3324e3a43d28c"
+    },
+    {
+      "path": "src/lib/admin-notifier.ts",
+      "size": 11800,
+      "mode": 33206,
+      "sha": "c1220b9ba45e010700fa32c3fc8470d477aac0ac"
+    },
+    {
+      "path": "src/lib/agent-action-ledger.ts",
+      "size": 2126,
+      "mode": 33206,
+      "sha": "34e4717765c0703506164be18decf33cbcefa543"
+    },
+    {
+      "path": "src/lib/agent-action-policy.ts",
+      "size": 7406,
+      "mode": 33206,
+      "sha": "b75f40d254bdf5bf854548dc8cc8668db787548a"
+    },
+    {
+      "path": "src/lib/ai-agent.ts",
+      "size": 86036,
+      "mode": 33206,
+      "sha": "88e8c146c1e814dcd6298a2a5f6d469d78ffaa95"
+    },
+    {
+      "path": "src/lib/api-error-handler.ts",
+      "size": 3698,
+      "mode": 33206,
+      "sha": "6bba57d6c0c88476e30c9ed4543b97c8cfdeae15"
+    },
+    {
+      "path": "src/lib/auth.ts",
+      "size": 2364,
+      "mode": 33206,
+      "sha": "2b6a1a6f9d5c6420fd37a3a24b1422f9ce1825e7"
+    },
+    {
+      "path": "src/lib/brand-identity-policy.ts",
+      "size": 4241,
+      "mode": 33206,
+      "sha": "528ab58f191212b98f1a604d1a34f094a9b629e2"
+    },
+    {
+      "path": "src/lib/broadcast-templates.ts",
+      "size": 1540,
+      "mode": 33206,
+      "sha": "dd2e4091dad83caab559938da54609f397d9d5e8"
+    },
+    {
+      "path": "src/lib/broadcast.ts",
+      "size": 6202,
+      "mode": 33206,
+      "sha": "e6bf2a237ddf1cc197a5a550457c49f59f38b24c"
+    },
+    {
+      "path": "src/lib/client-renderer.ts",
+      "size": 14315,
+      "mode": 33206,
+      "sha": "efefa6b18d78996e8e2f33a4341bf15c3a623a57"
+    },
+    {
+      "path": "src/lib/client-safe-fields.ts",
+      "size": 651,
+      "mode": 33206,
+      "sha": "616d734805334735aac76d9a38046f4eefcdc015"
+    },
+    {
+      "path": "src/lib/dashboard-tenant.ts",
+      "size": 913,
+      "mode": 33206,
+      "sha": "9e2cd7564db9e921d599889db4dae5a52877553b"
+    },
+    {
+      "path": "src/lib/delivery-ledger.ts",
+      "size": 2635,
+      "mode": 33206,
+      "sha": "6c7a166d6d6ed01b3000a00e138e842813529d18"
+    },
+    {
+      "path": "src/lib/delivery-result.ts",
+      "size": 450,
+      "mode": 33206,
+      "sha": "b72974b615a966047a4b7abadaf08050907fdcac"
+    },
+    {
+      "path": "src/lib/dlq.ts",
+      "size": 2317,
+      "mode": 33206,
+      "sha": "8f4f1b36ea6a0a0ed56a7455956aa778e1cd0f27"
+    },
+    {
+      "path": "src/lib/fiscal-notifier.ts",
+      "size": 9472,
+      "mode": 33206,
+      "sha": "f487db750e8c339cead7a062332001d244d612df"
+    },
+    {
+      "path": "src/lib/fiscal-subscription-agent.ts",
+      "size": 12603,
+      "mode": 33206,
+      "sha": "93cb1641573610b29d67509299fe5d78079c0a9e"
+    },
+    {
+      "path": "src/lib/google-ads-webhook-auth.ts",
+      "size": 1624,
+      "mode": 33206,
+      "sha": "c670c066ba40a23cedf4b23411a78738713f51cb"
+    },
+    {
+      "path": "src/lib/google-calendar.ts",
+      "size": 6825,
+      "mode": 33206,
+      "sha": "e7ad390635f457e48ada5f30ef278bb76e2edc6b"
+    },
+    {
+      "path": "src/lib/growth-ads-agent.ts",
+      "size": 9563,
+      "mode": 33206,
+      "sha": "3cef012954e8a5dcddb498d05ee34ed6cf305f48"
+    },
+    {
+      "path": "src/lib/i18n.ts",
+      "size": 164590,
+      "mode": 33206,
+      "sha": "5dd9095ef3cba2d82dc416517fd67a21a319a0fe"
+    },
+    {
+      "path": "src/lib/instagram-notifier.ts",
+      "size": 3628,
+      "mode": 33206,
+      "sha": "96a307df95831e8c5bd5b5eaedf57baf6d7c28b3"
+    },
+    {
+      "path": "src/lib/memory-quarantine.ts",
+      "size": 2502,
+      "mode": 33206,
+      "sha": "94b7da6e7550b532b51942867e444ad0e2518883"
+    },
+    {
+      "path": "src/lib/memory-review.ts",
+      "size": 7648,
+      "mode": 33206,
+      "sha": "182ceee1930855ec434c70626adafdaf6ca1de24"
+    },
+    {
+      "path": "src/lib/mercadopago.ts",
+      "size": 7759,
+      "mode": 33206,
+      "sha": "0e71c5f491eb61be0c54c486f3546143ecb2196e"
+    },
+    {
+      "path": "src/lib/payment/payment-provider.ts",
+      "size": 6232,
+      "mode": 33206,
+      "sha": "8c8cc529dd974cb1f83d31f070cef79f7f8d2293"
+    },
+    {
+      "path": "src/lib/phone-normalizer.ts",
+      "size": 1779,
+      "mode": 33206,
+      "sha": "907784ca86a26563f629bc9a582e511f3f641b79"
+    },
+    {
+      "path": "src/lib/plan-gates.ts",
+      "size": 4185,
+      "mode": 33206,
+      "sha": "18fd3c6f50fbcf7517078e8c5a7e78842111e594"
+    },
+    {
+      "path": "src/lib/pricing-catalog.ts",
+      "size": 1759,
+      "mode": 33206,
+      "sha": "823c762eadc4d0cbb428019f33853761597053d8"
+    },
+    {
+      "path": "src/lib/provider-sandbox.ts",
+      "size": 12856,
+      "mode": 33206,
+      "sha": "bf6dcded9abfda4e5ba0ae4fc3ad131c5e996c50"
+    },
+    {
+      "path": "src/lib/public-api-policy.ts",
+      "size": 1280,
+      "mode": 33206,
+      "sha": "fa43881ffd80a73aaa7d21da8104053b07e0bec8"
+    },
+    {
+      "path": "src/lib/renderer.ts",
+      "size": 7955,
+      "mode": 33206,
+      "sha": "a9df820d857f2a14a014b44b1e6f24ee6799d977"
+    },
+    {
+      "path": "src/lib/runtime-mode.ts",
+      "size": 1863,
+      "mode": 33206,
+      "sha": "d802a32c012d46006da1632d4d4484541cf7ee10"
+    },
+    {
+      "path": "src/lib/safe-http.ts",
+      "size": 5287,
+      "mode": 33206,
+      "sha": "f5a7086be223ef5499596e40065d261e052debd5"
+    },
+    {
+      "path": "src/lib/security.ts",
+      "size": 14779,
+      "mode": 33206,
+      "sha": "9828260842b1b1af17981734cbbaab38605bb883"
+    },
+    {
+      "path": "src/lib/sentry-scrubber.ts",
+      "size": 3270,
+      "mode": 33206,
+      "sha": "01fa636fa9ddc13fad5f5853532048de16960a42"
+    },
+    {
+      "path": "src/lib/seo.ts",
+      "size": 5490,
+      "mode": 33206,
+      "sha": "51d98b2dc2ee4c43bd937f1548fa0e058c65f158"
+    },
+    {
+      "path": "src/lib/sre-engine.ts",
+      "size": 5931,
+      "mode": 33206,
+      "sha": "a92aeda3098ca5aeede4f11f9725befd6e99f0ad"
+    },
+    {
+      "path": "src/lib/supabase-admin.ts",
+      "size": 1717,
+      "mode": 33206,
+      "sha": "bad6d0dbfc6ed8927e5f34d6aa0b9caa586ba357"
+    },
+    {
+      "path": "src/lib/supabase-browser.ts",
+      "size": 85,
+      "mode": 33206,
+      "sha": "81dedb10a6265c31ff328c30f9a53bc38fb8a342"
+    },
+    {
+      "path": "src/lib/supabase-request.ts",
+      "size": 1462,
+      "mode": 33206,
+      "sha": "cd2344c12151990e78a41f6a42b2ccbf14383502"
+    },
+    {
+      "path": "src/lib/supabase.ts",
+      "size": 41195,
+      "mode": 33206,
+      "sha": "bc363ac35b8c79fcffd5299008fa8933675584db"
+    },
+    {
+      "path": "src/lib/webhook-event-ledger.ts",
+      "size": 2253,
+      "mode": 33206,
+      "sha": "37a6fa8ad393a56c6d4065e3f50019cb22a9475e"
+    },
+    {
+      "path": "src/lib/whatsapp-notifier.ts",
+      "size": 10667,
+      "mode": 33206,
+      "sha": "0e87f66c6b80b1e62631f14b208a866cdedb861a"
+    },
+    {
+      "path": "src/proxy.ts",
+      "size": 2070,
+      "mode": 33206,
+      "sha": "fbc313242b122f834700b71c30ae56fb46ff12f0"
+    },
+    {
+      "path": "src/types/admin.ts",
+      "size": 547,
+      "mode": 33206,
+      "sha": "2b180d378765d890b077e1300cf550a996de32c5"
+    },
+    {
+      "path": "src/types/brand.ts",
+      "size": 1157,
+      "mode": 33206,
+      "sha": "a6a8e9963ebabd24eed092676042dfb647d3e0f6"
+    },
+    {
+      "path": "src/types/database.types.ts",
+      "size": 11760,
+      "mode": 33206,
+      "sha": "8b080f27eafb160b9f423359f2ae87ae18f8b871"
+    },
+    {
+      "path": "src/types/webhooks.ts",
+      "size": 2217,
+      "mode": 33206,
+      "sha": "0df21bc2c6264125ee59f2cb8292f470342bedf4"
+    },
+    {
+      "path": "supabase/config.toml",
+      "size": 15618,
+      "mode": 33206,
+      "sha": "31515fb4643768d7fcc8b55be15c4ad39cfc1e66"
+    },
+    {
+      "path": "supabase/migration-history-manifest.json",
+      "size": 3994,
+      "mode": 33206,
+      "sha": "c7d4a2b8a4febcbb93179a5cc583a4098473265d"
+    },
+    {
+      "path": "supabase/migrations/20260801_initial_schema_baseline.sql",
+      "size": 13420,
+      "mode": 33206,
+      "sha": "d673922fd49cbb2186298e51b53589b46c2c82e2"
+    },
+    {
+      "path": "supabase/migrations/20260807_growth_engine_schema.sql",
+      "size": 1562,
+      "mode": 33206,
+      "sha": "c525c79399745f1a9b90d03230893e0e52a6ce23"
+    },
+    {
+      "path": "supabase/migrations/20260808_fix_pacing_history_rls_and_indexes.sql",
+      "size": 887,
+      "mode": 33206,
+      "sha": "7f075c763d3928561f143d4eeb71f1117716f7ba"
+    },
+    {
+      "path": "supabase/migrations/20260820_agent_action_and_memory_quarantine.sql",
+      "size": 2699,
+      "mode": 33206,
+      "sha": "3c06ade494682e6e999fe6b06c932fef983d9b20"
+    },
+    {
+      "path": "supabase/migrations/20260820_client_secret_column_privileges.sql",
+      "size": 1097,
+      "mode": 33206,
+      "sha": "81c3a84fbd1a6d12be6971dc28fc70818149ec40"
+    },
+    {
+      "path": "supabase/migrations/20260820_outbound_delivery_integrity.sql",
+      "size": 1683,
+      "mode": 33206,
+      "sha": "62fb0966a38489ba5e33c35cd08479b661e48076"
+    },
+    {
+      "path": "supabase/migrations/20260820_payment_integrity_and_global_rls.sql",
+      "size": 4293,
+      "mode": 33206,
+      "sha": "4a5363cd5dc670209e902edc1ef4564302613f23"
+    },
+    {
+      "path": "supabase/migrations/20260820_privacy_request_integrity.sql",
+      "size": 1095,
+      "mode": 33206,
+      "sha": "0be903a3944000abf76bdb7c1a074ef38e0955a0"
+    },
+    {
+      "path": "supabase/migrations/20260820_public_claim_review_gate.sql",
+      "size": 2578,
+      "mode": 33206,
+      "sha": "632ecc1868243a61cc1bf1e2be520c3b1fab46ec"
+    },
+    {
+      "path": "supabase/migrations/20260820_z_remove_browser_admin_bypass.sql",
+      "size": 1524,
+      "mode": 33206,
+      "sha": "716f29f6435455ae699a1c227c5db67714398832"
+    },
+    {
+      "path": "supabase/migrations/20260820_zz_inbound_webhook_integrity.sql",
+      "size": 786,
+      "mode": 33206,
+      "sha": "8b15ed7ba50004a0341a95daee8a8acee703f21c"
+    },
+    {
+      "path": "supabase/migrations/agent_learnings_schema.sql",
+      "size": 3492,
+      "mode": 33206,
+      "sha": "ebec88759e14039b7dee00d40c919956f26a26f0"
+    },
+    {
+      "path": "supabase/migrations/dlq_schema.sql",
+      "size": 1368,
+      "mode": 33206,
+      "sha": "e51502e68fbca137670f3486ef695f46e256088a"
+    },
+    {
+      "path": "supabase/migrations/zzzz_20260820_remove_browser_admin_bypass.sql",
+      "size": 2013,
+      "mode": 33206,
+      "sha": "209870de323037c9d7e2f9a34e589bfe51276e6b"
+    },
+    {
+      "path": "supabase/migrations/zzzzz_20260820_browser_privilege_hardening.sql",
+      "size": 1022,
+      "mode": 33206,
+      "sha": "e6e06f229ed5c08c9a71301e869cc1fc911c7e29"
+    },
+    {
+      "path": "tailwind.config.ts",
+      "size": 1399,
+      "mode": 33206,
+      "sha": "d16d04731623da6be879810b94b86206b4f736cc"
+    },
+    {
+      "path": "tests/database/disposable-postgres.mjs",
+      "size": 23123,
+      "mode": 33206,
+      "sha": "e8daf6a041d77c547ee471b9761a85a3b3e65637"
+    },
+    {
+      "path": "tests/database/supabase-cli-migrations.mjs",
+      "size": 9225,
+      "mode": 33206,
+      "sha": "48a09cf7d6d810c9af837279866315c7bcb5a45c"
+    },
+    {
+      "path": "tests/e2e/analytics-evidence.spec.ts",
+      "size": 2491,
+      "mode": 33206,
+      "sha": "596c5a7a612e734b8718a58d7339e22c6c53c702"
+    },
+    {
+      "path": "tests/e2e/growth-ads-pacing.spec.ts",
+      "size": 2809,
+      "mode": 33206,
+      "sha": "23c6238f147b5e89aabeae4a8ab37b97d1684a1a"
+    },
+    {
+      "path": "tests/e2e/pages/AdsPage.ts",
+      "size": 1334,
+      "mode": 33206,
+      "sha": "62f344103925b1ff0d7cd4d905e4e81d734be0e9"
+    },
+    {
+      "path": "tests/e2e/pages/DashboardPage.ts",
+      "size": 2507,
+      "mode": 33206,
+      "sha": "4a5d071c533b4cc2026f3936ad91c072c6f29d8e"
+    },
+    {
+      "path": "tests/e2e/pages/LoginPage.ts",
+      "size": 2462,
+      "mode": 33206,
+      "sha": "e984c016eed678067d213765a4eaf31638141334"
+    },
+    {
+      "path": "tests/e2e/specs/ads.spec.ts",
+      "size": 1408,
+      "mode": 33206,
+      "sha": "60aae5d2356d5ac4ac529cc90d46eb54760d9ed9"
+    },
+    {
+      "path": "tests/e2e/specs/auth.spec.ts",
+      "size": 6902,
+      "mode": 33206,
+      "sha": "ed4c2d42a1afddbce6a0ea0c3550c2401b3e22a6"
+    },
+    {
+      "path": "tests/e2e/specs/calendar.spec.ts",
+      "size": 4047,
+      "mode": 33206,
+      "sha": "7f29bc43fccc8e8ea877d156e23046e63635a131"
+    },
+    {
+      "path": "tests/e2e/specs/checkout.spec.ts",
+      "size": 2115,
+      "mode": 33206,
+      "sha": "6209f106b80f5e899373bd8eaf2616fca121162e"
+    },
+    {
+      "path": "tests/e2e/specs/content.spec.ts",
+      "size": 9137,
+      "mode": 33206,
+      "sha": "a887d280f5369342723c81f99e75344674baa1ed"
+    },
+    {
+      "path": "tests/e2e/specs/cron.spec.ts",
+      "size": 6260,
+      "mode": 33206,
+      "sha": "18bdd44d692ba0efb2fe306947176b82b4563c41"
+    },
+    {
+      "path": "tests/e2e/specs/dashboard.spec.ts",
+      "size": 4429,
+      "mode": 33206,
+      "sha": "37072dded62f6782d43bde36e93981236c3eac40"
+    },
+    {
+      "path": "tests/e2e/specs/google-lead-ads.spec.ts",
+      "size": 3603,
+      "mode": 33206,
+      "sha": "3d7c37dd3f2bb7b6201f189dce129a0603d93be1"
+    },
+    {
+      "path": "tests/e2e/specs/i18n-language-switcher.spec.ts",
+      "size": 5040,
+      "mode": 33206,
+      "sha": "af51edc73e236fd228fe85bc662c8f3e7d14ad78"
+    },
+    {
+      "path": "tests/e2e/specs/infra-sanity.spec.ts",
+      "size": 1519,
+      "mode": 33206,
+      "sha": "fe5ef5e9d63bbf2be45edd1d109eb89c3d8e44ee"
+    },
+    {
+      "path": "tests/e2e/specs/instagram.spec.ts",
+      "size": 4492,
+      "mode": 33206,
+      "sha": "8f478735ecb85be9d5dedcbe14b0dd60c94d1df6"
+    },
+    {
+      "path": "tests/e2e/specs/integration.spec.ts",
+      "size": 9427,
+      "mode": 33206,
+      "sha": "6ee46d3f36862860a4e78915801ca4b87099b417"
+    },
+    {
+      "path": "tests/e2e/specs/meta-lead-ads.spec.ts",
+      "size": 5022,
+      "mode": 33206,
+      "sha": "74111fef4e172e9e2b056fead5f43c1e36ce99e3"
+    },
+    {
+      "path": "tests/e2e/specs/normalization.spec.ts",
+      "size": 2940,
+      "mode": 33206,
+      "sha": "9e6c33206e3834346ea226c01f7bee108c8f49b3"
+    },
+    {
+      "path": "tests/e2e/specs/onboarding.spec.ts",
+      "size": 6935,
+      "mode": 33206,
+      "sha": "94e64e2ba4ee32d9f13dda9d939346820a2549da"
+    },
+    {
+      "path": "tests/e2e/specs/public-claims.spec.ts",
+      "size": 2683,
+      "mode": 33206,
+      "sha": "ae259f94d3351657e5cb6dc0d929bf08c8fa956b"
+    },
+    {
+      "path": "tests/e2e/specs/remediation-auth.spec.ts",
+      "size": 7106,
+      "mode": 33206,
+      "sha": "5c3ca38d36a51f76463469b75deae9176e7e056b"
+    },
+    {
+      "path": "tests/e2e/specs/remediation-payment.spec.ts",
+      "size": 3283,
+      "mode": 33206,
+      "sha": "178179e92981adf5794909de76bf2254191e1624"
+    },
+    {
+      "path": "tests/e2e/specs/whatsapp.spec.ts",
+      "size": 17909,
+      "mode": 33206,
+      "sha": "c67233fbfe224d23d7dca7c0d93435e2c3870a5c"
+    },
+    {
+      "path": "tests/fixtures/next-font-google-responses.cjs",
+      "size": 470,
+      "mode": 33206,
+      "sha": "619f2866b970f9d2715a48cf6ae13fb00ce4eaa5"
+    },
+    {
+      "path": "tests/growth-ads-agent.test.ts",
+      "size": 2422,
+      "mode": 33206,
+      "sha": "4a2e0eab865d721fc6cda9aa16b9f788272bf66b"
+    },
+    {
+      "path": "tests/shims/server-only.ts",
+      "size": 165,
+      "mode": 33206,
+      "sha": "3fd08c13368fbd15362ec5026606697e42cd5116"
+    },
+    {
+      "path": "tests/unit/admin-notifier.test.ts",
+      "size": 5885,
+      "mode": 33206,
+      "sha": "6d55bee61315b7610ca6d93300caa6ae3e89c464"
+    },
+    {
+      "path": "tests/unit/agent-policy-memory.test.ts",
+      "size": 12551,
+      "mode": 33206,
+      "sha": "a510175b62ef9f245a72ad0a3614f7ae3889eb3c"
+    },
+    {
+      "path": "tests/unit/ai-agent-eval.test.ts",
+      "size": 13291,
+      "mode": 33206,
+      "sha": "35214537a243e75ceea212a0afb0894e89e61962"
+    },
+    {
+      "path": "tests/unit/api-error-handler.test.ts",
+      "size": 3220,
+      "mode": 33206,
+      "sha": "55a4f32af1b9f4f9bbb4435b9f583995042e34d9"
+    },
+    {
+      "path": "tests/unit/broadcast.test.ts",
+      "size": 4127,
+      "mode": 33206,
+      "sha": "ae11cf75cb70a007b96a6ce0ee85f67459fce114"
+    },
+    {
+      "path": "tests/unit/client-secret-boundary.test.ts",
+      "size": 2187,
+      "mode": 33206,
+      "sha": "5182adbbf48d9976c05950f6b2e49dc77c92dd6e"
+    },
+    {
+      "path": "tests/unit/cron-auth-boundary.test.ts",
+      "size": 2726,
+      "mode": 33206,
+      "sha": "9ef20a9675f8f566bb77c9588b41ca72f410f46e"
+    },
+    {
+      "path": "tests/unit/dashboard-tenant.test.ts",
+      "size": 1150,
+      "mode": 33206,
+      "sha": "144136360b79e1d34ee903f6a13fc1fb83d1cf79"
+    },
+    {
+      "path": "tests/unit/data-security-remediation.test.ts",
+      "size": 7092,
+      "mode": 33206,
+      "sha": "02486303fd96d0863a2f164c5b8edc924cc3b092"
+    },
+    {
+      "path": "tests/unit/dlq-retry-cron.test.ts",
+      "size": 1851,
+      "mode": 33206,
+      "sha": "c0afd662ef4dcd250e34a91382fd0d059e8bbd80"
+    },
+    {
+      "path": "tests/unit/fiscal-subscription.test.ts",
+      "size": 6504,
+      "mode": 33206,
+      "sha": "0dc2881ff99427cc27d87742466c43e5bb155dd8"
+    },
+    {
+      "path": "tests/unit/google-calendar.test.ts",
+      "size": 2020,
+      "mode": 33206,
+      "sha": "bae231a844cde8b76bdbc007b5a69a59f0ba3d81"
+    },
+    {
+      "path": "tests/unit/growth-ads-bayesian.test.ts",
+      "size": 4981,
+      "mode": 33206,
+      "sha": "a535ddda5bad30a19195bbea90b7c3aa856744ff"
+    },
+    {
+      "path": "tests/unit/health-observability.test.ts",
+      "size": 3952,
+      "mode": 33206,
+      "sha": "dbdf85da2177cd0040cadc5cdcdeb0efda56c1a1"
+    },
+    {
+      "path": "tests/unit/i18n.test.ts",
+      "size": 4270,
+      "mode": 33206,
+      "sha": "3bb4a45d630cc6180922d62db2131534f276ef43"
+    },
+    {
+      "path": "tests/unit/job-delivery-integrity.test.ts",
+      "size": 3516,
+      "mode": 33206,
+      "sha": "5d2733fbf7fe0370aafe6496f7158509b89523b0"
+    },
+    {
+      "path": "tests/unit/language-selector.test.ts",
+      "size": 1106,
+      "mode": 33206,
+      "sha": "6d057631a69cfd055703a4be2b67810689e9bbc7"
+    },
+    {
+      "path": "tests/unit/mercadopago-webhook.test.ts",
+      "size": 6336,
+      "mode": 33206,
+      "sha": "3da45a5d7758a0507ca4cbf3bbd1b277b07a9414"
+    },
+    {
+      "path": "tests/unit/payment-provider.test.ts",
+      "size": 4590,
+      "mode": 33206,
+      "sha": "13b3a98d2045f2d9e0a475ec0573bbbe509f49d9"
+    },
+    {
+      "path": "tests/unit/phone-normalizer.test.ts",
+      "size": 2511,
+      "mode": 33206,
+      "sha": "20c18d49ed18c030b97a05efbb15784e9edaf4bc"
+    },
+    {
+      "path": "tests/unit/plan-gates.test.ts",
+      "size": 4318,
+      "mode": 33206,
+      "sha": "da5d16a6ff243a69f422e738a3ec7b54e93ee49d"
+    },
+    {
+      "path": "tests/unit/preflight-offline.test.ts",
+      "size": 2009,
+      "mode": 33206,
+      "sha": "21338bdb2ca0bb579263dccc940d3f8c51f3e0b2"
+    },
+    {
+      "path": "tests/unit/pricing-claims.test.ts",
+      "size": 3249,
+      "mode": 33206,
+      "sha": "0302308cd0a842049be43a279ef3339676832176"
+    },
+    {
+      "path": "tests/unit/provider-sandbox.test.ts",
+      "size": 9006,
+      "mode": 33206,
+      "sha": "fcc8c885524c2cc1285a0953ece870519436af0d"
+    },
+    {
+      "path": "tests/unit/public-api-policy.test.ts",
+      "size": 2981,
+      "mode": 33206,
+      "sha": "b64ab1fd8ecb2ea384f29396c2070510d409a99d"
+    },
+    {
+      "path": "tests/unit/renderer.test.ts",
+      "size": 3339,
+      "mode": 33206,
+      "sha": "471725362ff54de3493df11fe21548aaedb33efc"
+    },
+    {
+      "path": "tests/unit/request-session.test.ts",
+      "size": 8675,
+      "mode": 33206,
+      "sha": "1329c93a288973d66290b20697aa8acf0eda2d7d"
+    },
+    {
+      "path": "tests/unit/runtime-boundary.test.ts",
+      "size": 12744,
+      "mode": 33206,
+      "sha": "d0a2b0ff6cc853a8b447d3fad756a21fda77253c"
+    },
+    {
+      "path": "tests/unit/security.test.ts",
+      "size": 8494,
+      "mode": 33206,
+      "sha": "0e206d3f18130d35d5179341c3340d8c5d19620d"
+    },
+    {
+      "path": "tests/unit/seo.test.ts",
+      "size": 3613,
+      "mode": 33206,
+      "sha": "52bad24266af089ca8dd0ea95275ce4e11297732"
+    },
+    {
+      "path": "tests/unit/sre-engine.test.ts",
+      "size": 5596,
+      "mode": 33206,
+      "sha": "8768deefcb2796a00cc7920473523621ad0d8df3"
+    },
+    {
+      "path": "tests/unit/webhooks-resilience.test.ts",
+      "size": 15535,
+      "mode": 33206,
+      "sha": "52338698cd4e4a511c6ba1afcdea4ec3dbe3c08d"
+    },
+    {
+      "path": "tests/visual-audit.js",
+      "size": 41921,
+      "mode": 33206,
+      "sha": "bf6c37e8ea3e38691e6fc155117bd0a7509d75e7"
+    },
+    {
+      "path": "tsconfig.json",
+      "size": 839,
+      "mode": 33206,
+      "sha": "ae2d92a7d7a48637ecf75afbd49e0acc6b63eff2"
+    },
+    {
+      "path": "tsconfig.next-test.json",
+      "size": 88,
+      "mode": 33206,
+      "sha": "3bc092bc8909683893a8ea39785671825ec74391"
+    },
+    {
+      "path": "tsconfig.playwright.json",
+      "size": 164,
+      "mode": 33206,
+      "sha": "328357a05ffa21bc09a6b418500b662c503f7297"
+    },
+    {
+      "path": "vercel.json",
+      "size": 336,
+      "mode": 33206,
+      "sha": "4faa00efbd4ec217ef2903c5a930ac28f06642bb"
+    }
+  ]
+}

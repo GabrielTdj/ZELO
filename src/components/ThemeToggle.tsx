@@ -48,8 +48,9 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
-      className="h-9 w-9 rounded-full border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:scale-105"
+      className="h-9 w-9 min-h-[44px] min-w-[44px] rounded-full border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:scale-105"
       aria-label="Alternar Tema Claro/Escuro"
+      aria-pressed={theme === 'dark'}
       title={theme === 'light' ? 'Mudar para Modo Escuro' : 'Mudar para Modo Claro'}
     >
       {theme === 'light' ? (

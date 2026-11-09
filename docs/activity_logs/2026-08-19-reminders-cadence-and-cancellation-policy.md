@@ -3,8 +3,8 @@
 **Data:** 2026-08-19  
 **Tags:** #anti-no-show #reminders #cancellation-policy #cron #ai-agent #whatsapp #quick-replies  
 **Arquivos Modificados:**
-- [`src/app/api/cron/reminders/route.ts`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/app/api/cron/reminders/route.ts)
-- [`src/lib/ai-agent.ts`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/lib/ai-agent.ts)
+- [`src/app/api/cron/reminders/route.ts`](<WORKSPACE_ROOT>/src/app/api/cron/reminders/route.ts)
+- [`src/lib/ai-agent.ts`](<WORKSPACE_ROOT>/src/lib/ai-agent.ts)
 
 ---
 
@@ -18,10 +18,10 @@ Implementar e enriquecer a inteligência de envio de lembretes, prevenção de n
 ---
 
 ## 🛠️ Modificações Realizadas
-1. **[`src/app/api/cron/reminders/route.ts`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/app/api/cron/reminders/route.ts):**
+1. **[`src/app/api/cron/reminders/route.ts`](<WORKSPACE_ROOT>/src/app/api/cron/reminders/route.ts):**
    - Integrado `sendWhatsAppButtons` no T-24h com botões de 1 toque.
    - Atualizada a copy do T-2h para incluir dicas de deslocamento e trânsito.
-2. **[`src/lib/ai-agent.ts`](file:///c:/Users/bielm/OneDrive/Desktop/Zelo/src/lib/ai-agent.ts):**
+2. **[`src/lib/ai-agent.ts`](<WORKSPACE_ROOT>/src/lib/ai-agent.ts):**
    - Refinado regex de `optOutPattern` para não capturar "cancelar consulta/horário" por engano.
    - Adicionadas regras de confirmação de presença, reagendamento e cancelamento com diretrizes no `systemInstruction` em PT, EN e ES.
    - Adicionados handlers determinísticos de confirmação, reagendamento e cancelamento em `runMockChatAgent`.

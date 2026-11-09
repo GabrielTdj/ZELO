@@ -8,7 +8,8 @@ test.describe('Calendar Booking', () => {
 
     expect(res.status()).toBe(200);
     const body = await res.json();
-    expect(body.success).toBe(true);
+    expect(body.success).toBe(false);
+    expect(body.status).toBe('simulated');
     expect(Array.isArray(body.busy)).toBe(true);
   });
 
@@ -38,9 +39,10 @@ test.describe('Calendar Booking', () => {
       }
     });
 
-    expect([200, 201]).toContain(res.status());
+    expect(res.status()).toBe(202);
     const body = await res.json();
-    expect(body.success).toBe(true);
+    expect(body.success).toBe(false);
+    expect(body.status).toBe('simulated');
     expect(body.booking).toBeTruthy();
   });
 
@@ -73,7 +75,7 @@ test.describe('Calendar Booking', () => {
     const found = storedEvents.find((e: any) => e.id === bookingId);
     expect(found).toBeTruthy();
     expect(found.lead_name).toBe('Marina Silva');
-    expect(found.lead_phone).toBe('+55 11 97777-7777');
+    expect(found.lead_phone).toBe('5511977777777');
   });
 
   test('Test 7.5: Verify booking with missing/invalid parameters returns error', async ({ request }) => {
@@ -87,5 +89,32 @@ test.describe('Calendar Booking', () => {
     });
 
     expect(res.status()).toBe(400);
+  });
+
+  test('Test 7.6: Reject invalid contact, unknown tenant slug, and repeated slot effects', async ({ request }) => {
+    const start = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+    start.setHours(13, 0, 0, 0);
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    const base = {
+      slug,
+      name: 'Teste de política',
+      phone: '+55 11 96666-2222',
+      email: 'booking@example.test',
+      slotStart: start.toISOString(),
+      slotEnd: end.toISOString(),
+    };
+
+    const badPhone = await request.post('/api/calendar/book', { data: { ...base, phone: '123' } });
+    expect(badPhone.status()).toBe(400);
+
+    const unknownTenant = await request.post('/api/calendar/book', { data: { ...base, slug: 'tenant-inexistente' } });
+    expect(unknownTenant.status()).toBe(404);
+
+    const first = await request.post('/api/calendar/book', { data: base });
+    expect(first.status()).toBe(202);
+    expect((await first.json()).status).toBe('simulated');
+
+    const repeated = await request.post('/api/calendar/book', { data: { ...base, phone: '+55 11 97777-3333' } });
+    expect(repeated.status()).toBe(409);
   });
 });

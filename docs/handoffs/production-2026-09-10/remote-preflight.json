@@ -1,0 +1,16 @@
+{
+  "at": "2026-09-10T17:50:39.809Z",
+  "level": "production read-only metadata",
+  "sqlSha256": "42929eda271a5bce54099d95db24b6f76d87346dbded2b59028794a29caf1724",
+  "version": "17.6",
+  "drift": false,
+  "surfaces": [
+    "tables",
+    "constraints",
+    "indexes",
+    "policies",
+    "table_privileges",
+    "triggers",
+    "functions"
+  ]
+}

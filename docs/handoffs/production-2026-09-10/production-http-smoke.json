@@ -1,0 +1,89 @@
+{
+  "at": "2026-09-10T17:53:22.148347+00:00",
+  "level": "production HTTP without authenticated session",
+  "deployment": "<VERCEL_DEPLOYMENT_ID>",
+  "base": "https://zeloai.vercel.app",
+  "results": [
+    {
+      "route": "/",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/",
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/login",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/login",
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/privacidade",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/privacidade",
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/termos",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/termos",
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/api/healthz",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/api/healthz",
+      "content_type": "application/json",
+      "cache_control": "no-store",
+      "body": {
+        "status": "ok",
+        "check": "shallow",
+        "external_dependencies": "not_checked",
+        "timestamp": "2026-09-10T17:53:19.337Z"
+      }
+    },
+    {
+      "route": "/api/dashboard/stats",
+      "http": 401,
+      "final_url": "https://zeloai.vercel.app/api/dashboard/stats",
+      "content_type": "application/json",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/api/admin/preflight-status",
+      "http": 401,
+      "final_url": "https://zeloai.vercel.app/api/admin/preflight-status",
+      "content_type": "application/json",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/api/mock-db",
+      "http": 404,
+      "final_url": "https://zeloai.vercel.app/api/mock-db",
+      "content_type": "application/json",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/api/cron/followup",
+      "http": 401,
+      "final_url": "https://zeloai.vercel.app/api/cron/followup",
+      "content_type": "application/json",
+      "cache_control": "public, max-age=0, must-revalidate"
+    },
+    {
+      "route": "/dashboard",
+      "http": 200,
+      "final_url": "https://zeloai.vercel.app/dashboard",
+      "content_type": "text/html; charset=utf-8",
+      "cache_control": "public, max-age=0, must-revalidate"
+    }
+  ],
+  "limitations": [
+    "no authenticated user flow",
+    "no tenant A/B Auth API proof",
+    "no provider message/payment/calendar effects"
+  ]
+}

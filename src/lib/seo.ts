@@ -45,7 +45,7 @@ export function buildLanguageAlternates(path: string = ''): Record<string, strin
  */
 export function constructMetadata({
   title = 'Zelo.AI — Motor de Growth & Atendimento Comercial com IA',
-  description = 'Atenda leads de anúncios em <10 segundos no WhatsApp e Instagram DM 24/7. Qualificação inteligente e agendamentos automáticos no Google Calendar.',
+  description = 'Software para organizar atendimento comercial, qualificação de leads e solicitações de agendamento em canais digitais.',
   path = '',
   image = '/og-image.png?v=1',
   noIndex = false,
@@ -136,7 +136,7 @@ export function generateOrganizationSchema() {
     name: 'Zelo.AI',
     url: APP_URL,
     logo: `${APP_URL}/icon-512.png`,
-    description: 'Motor de Growth, Atendimento Comercial e Qualificação de Leads com IA 24/7 para WhatsApp e Instagram DM.',
+    description: 'Software para organizar conversas, qualificação de leads e solicitações de agenda em canais digitais.',
     sameAs: [
       'https://www.instagram.com/zelo.ai',
       'https://www.linkedin.com/company/zelo-ai',
@@ -157,21 +157,7 @@ export function generateSoftwareApplicationSchema() {
     name: 'Zelo.AI',
     operatingSystem: 'All (Cloud SaaS)',
     applicationCategory: 'BusinessApplication',
-    offers: {
-      '@type': 'AggregateOffer',
-      priceCurrency: 'BRL',
-      lowPrice: '199.00',
-      highPrice: '999.00',
-      offerCount: '4',
-    },
-    description: 'Plataforma SaaS de automação comercial e inteligência artificial para WhatsApp e Instagram com agendamento no Google Calendar.',
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '184',
-      bestRating: '5',
-      worstRating: '1',
-    },
+    description: 'Plataforma para organizar atendimento comercial, propostas assistidas por IA e solicitações de agenda.',
   };
 }
 

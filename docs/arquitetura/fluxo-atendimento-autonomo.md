@@ -9,11 +9,13 @@ tags:
   - google-calendar
   - lgpd
 date: 2026-08-03
-status: active
+status: historical-audit
 category: arquitetura
 ---
 
 # 🏗️ Arquitetura do Fluxo de Atendimento Autônomo
+
+> Revisado em 2026-08-20. Este documento descrevia uma arquitetura histórica. O runtime atual trata a IA como proponente, exige policy gate para efeitos e mantém memória derivada em quarentena. Não é evidência de autonomia, SLA ou operação de provedor.
 
 Este documento especifica a jornada técnica e conversacional de um lead na plataforma **Zelo.AI**, desde o clique inicial no anúncio até a confirmação de evento no Google Calendar e a sincronização com o banco de dados Supabase Postgres.
 
@@ -47,7 +49,7 @@ sequenceDiagram
         Agent->>DB: Atualiza chat_sessions (status: 'escalated')
         Agent-->>Lead: Envia mensagem buffer VIP (Silencia Bot por 15 min)
         Clerk->>Lead: Responde manualmente pelo WhatsApp
-        Webhook->>DB: Intercepta resposta humana -> Alimenta faq_base
+        Webhook->>DB: Propõe candidato de memória em quarentena
     end
     Agent-->>Lead: Resposta autônoma em < 10 segundos
     Agent->>DB: Atualiza chat_sessions (historico + UTMs)
@@ -92,12 +94,12 @@ Quando o lead confirma o interesse e escolhe um horário disponível:
 - **Duração do Silenciamento:** O bot permanece pausado durante `status === 'escalated'`.
 - **Retomada Automática:** O atendimento autônomo é reativado automaticamente após **15 minutos de inatividade** ou imediatamente se o atendente/lead digitar comandos de encerramento como `/fim` ou "atendimento concluído".
 
-### 7. Active Learning Loop (Auto-Extração de FAQ)
-Quando o chat está em `escalated` e o atendente humano responde pelo WhatsApp:
-1. O webhook intercepta a mensagem do atendente.
-2. O Gemini 2.5 Flash extrai o par Pergunta/Resposta genérico.
-3. A nova FAQ é salva automaticamente na tabela `faq_base`.
-4. Na próxima vez que outro lead fizer uma pergunta semelhante, o bot responderá autonomamente com 90-95%+ de resolução.
+### 7. Memória em quarentena
+Quando uma interação pode gerar aprendizado:
+1. o conteúdo é tratado como entrada não confiável e vinculado ao tenant e à proveniência;
+2. PII e conteúdo adversarial bloqueiam ativação;
+3. a proposta entra em `memory_candidates` como pendente;
+4. somente revisão humana autenticada pode ativar ou reverter a versão. Não há taxa de resolução operacional comprovada.
 
 ---
 
@@ -105,7 +107,7 @@ Quando o chat está em `escalated` e o atendente humano responde pelo WhatsApp:
 
 - `clients`: Dados da conta, `brand_identity` JSONB, `feedback_rules` text[].
 - `chat_sessions`: Estado da conversa, `lead_phone`, `channel`, `history` JSONB, `utm_source`, `opted_out`.
-- `faq_base`: Banco dinâmico de Q&A extraído de atendimentos humanos.
+- `faq_base`: conhecimento ativo aprovado; propostas derivadas ficam em `memory_candidates` até revisão.
 - `calendar_events`: Registros de agendamentos com `google_event_id` e status.
 
 ---

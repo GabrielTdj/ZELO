@@ -1,82 +1,47 @@
 ---
 name: e2e-testing-harness
-description: Playwright E2E testing standards, mock strategies, asynchronous dialog handlers, font readiness guards, and mobile layout checks for Zelo.AI.
+description: Use when creating, running, diagnosing, or reviewing local Playwright tests for Zelo.AI, including browser/API flows, visual checks, negative security cases, mock boundaries, and evidence reporting. Not proof of provider, staging, or production behavior.
 ---
 
-# Zelo.AI - E2E Testing Harness Standard
+# Testes E2E e evidência local
 
-> **Base rules** are defined in `AGENTS.md` Section 5 (E2E Playwright Testing Standards). This skill provides **implementation code patterns** for agents writing or reviewing E2E tests.
+## Fontes de execução
 
-## 🧪 Execution
+Antes de executar, leia os scripts atuais em `package.json` e a configuração em `playwright.config.ts`; não memorize porta, servidor ou timeout na skill. Use os runners isolados do projeto para evitar colisões de `distDir`, `tsconfig` e artefatos no Windows/OneDrive.
 
-- **Command:** `npm run test:e2e` (or `npx playwright test`)
-- **Test Location:** `tests/e2e/specs/` (e.g. `auth.spec.ts`, `dashboard.spec.ts`, `meta-lead-ads.spec.ts`, `whatsapp.spec.ts`, `infra-sanity.spec.ts`)
+Confirme ownership de processo e porta antes de encerrar qualquer servidor. Testes locais de remediação permanecem sem rede externa; rotas mockadas e fixtures não são integração de provedor.
 
----
+## Preparação e isolamento
 
-## 🎨 Font Readiness — Code Pattern
+- Prefira o servidor dedicado definido pela configuração atual e bind em loopback.
+- Use `ZELO_PLAYWRIGHT_NO_WEB_SERVER=1` apenas via runner atual, quando a suíte não precisa de servidor ou controla um separadamente.
+- Dê `distDir` e diretório de screenshots únicos a execuções concorrentes.
+- Resete estado compartilhado, relógio, storage e mocks por teste; não dependa da ordem da suíte.
+- Aguarde hidratação e `document.fonts.ready` antes de interação visual.
+- Registre versão, comando, quantidade passed/failed/flaky/skipped e limitações.
 
-```ts
-await page.evaluate(() => document.fonts.ready);
-await page.screenshot({ path: 'screenshot.png' });
-```
+## Padrões
 
----
+- Registre listeners de `dialog` antes da ação.
+- Use locators semânticos ou `data-testid` estável; não use classe Tailwind como contrato.
+- Espere estado observável (`toBeVisible`, response, selector); não use timeout estático.
+- Intercepte `mailto:`, `tel:`, WhatsApp e qualquer navegação externa.
+- Mocks devem ser explícitos por teste e falhar se a rota real for chamada.
+- Um teste negativo deve observar o bloqueio e a ausência do efeito, não apenas o status HTTP.
 
-## 💬 Async Dialog Listener — Code Pattern
+## Matriz crítica
 
-```ts
-page.on('dialog', async dialog => {
-  expect(dialog.message()).toContain('Deseja realmente excluir');
-  await dialog.accept();
-});
+- Auth/tenant: anônimo, credencial inválida, A→A, A→B, papel insuficiente e objeto inexistente sem vazamento.
+- Checkout/webhook: assinatura ausente/alterada/antiga, replay e divergência de valor, plano ou tenant.
+- Jobs/efeitos: concorrência, repetição, falha parcial e confirmação de que nenhuma entrega indevida ocorreu.
+- Memória/LGPD: input adversarial ou PII não ativa memória; falha parcial é visível e retry é seguro.
+- UI: 1280×900 e 375×812, teclado, foco, loading, erro, vazio, overflow e CTA não obscurecido.
 
-// Action that triggers the confirm dialog
-await page.click('#delete-button');
-```
+## Comandos e classificação
 
----
+- `npm run test:unit`: unidade local, mesmo quando o runner é Playwright.
+- `npm run test:e2e`: E2E local completo conforme a configuração atual; informe mocks e rotas interceptadas.
+- `npm run harness:check`: perfil local agregado; leia o relatório imutável e suas limitações.
+- `npm run harness:e2e`: perfil E2E local completo; não substitui sandbox ou staging.
 
-## 📱 Mobile Viewport Navigation — Code Pattern
-
-```ts
-const hamburger = page.locator('#mobile-menu-toggle');
-if (await hamburger.isVisible()) {
-  await hamburger.click();
-  await page.waitForSelector('.nav-menu.open', { state: 'visible' });
-}
-```
-
----
-
-## 🔗 Non-HTTP Protocol Interception — Code Pattern
-
-```ts
-await page.evaluate(() => {
-  window.__redirects = [];
-  window.testRedirectionHook = (url: string) => {
-    window.__redirects.push(url);
-  };
-});
-
-await page.click('#contact-whatsapp');
-
-const redirects = await page.evaluate(() => window.__redirects);
-expect(redirects[0]).toContain('https://wa.me/');
-```
-
----
-
-## 🛡️ Tier Gate & Integration Mocking
-
-- Mock API responses for Meta Lead Ads and WhatsApp webhooks using `page.route()`.
-- Validate client feature gates (`basic`, `intermediate`, `premium`, `has_lp_addon`, `has_traffic_addon`) per test scenario.
-
----
-
-## ⚡ 6. Unit Testing Pure Utilities (`tests/unit/`)
-
-- **Scope:** Pure functions in `src/lib/` (`phone-normalizer.ts`, `security.ts`, `plan-gates.ts`, `i18n.ts`) MUST be tested with fast, isolated unit tests.
-- **Command:** `npm run test:unit`
-- **Invariants:** Unit tests must execute in isolation without relying on active network connections, Supabase credentials, or browser instances.
-
+Reporte o nível emitido pelo harness sem promovê-lo. Teste skipped ou flaky permanece risco. Não remova asserção, aumente timeout arbitrariamente nem introduza fallback de produto para estabilizar teste.
