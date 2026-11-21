@@ -8,6 +8,7 @@ import {
   hasRealSupabaseAdminConfig,
   hasRealSupabasePublicConfig,
   isExplicitTestMode,
+  isPilotMode,
   resolveDataRuntimeMode,
   resolveTestRuntimeBoundary,
 } from '../../src/lib/runtime-mode';
@@ -48,6 +49,43 @@ test.describe('runtime and tenant boundaries', () => {
     expect(resolveTestRuntimeBoundary({ NODE_ENV: 'test', ZELO_TEST_MODE: 'true' })).toBe('unsafe');
     expect(resolveDataRuntimeMode({ NODE_ENV: 'production', ZELO_TEST_MODE: 'true', ZELO_TEST_NETWORK_GUARD: '1' })).toBe('misconfigured');
     expect(resolveDataRuntimeMode({ NODE_ENV: 'production', NEXT_PUBLIC_ZELO_TEST_MODE: 'true' })).toBe('misconfigured');
+  });
+
+  test('pilot mode lifts boundary selectively for evolution and evaluates real supabase config', () => {
+    expect(isPilotMode({ ZELO_PILOT_MODE: 'true' })).toBe(true);
+    expect(isPilotMode({ NEXT_PUBLIC_ZELO_PILOT_MODE: 'true' })).toBe(true);
+    expect(isPilotMode({ ZELO_PILOT_MODE: 'false' })).toBe(false);
+    expect(isPilotMode({})).toBe(false);
+
+    const pilotIsolatedEnv = {
+      NODE_ENV: 'test',
+      ZELO_PILOT_MODE: 'true',
+      ZELO_TEST_MODE: 'true',
+      ZELO_TEST_NETWORK_GUARD: '1',
+    };
+
+    // Evolution provider boundary is relaxed in pilot mode
+    expect(resolveTestRuntimeBoundary(pilotIsolatedEnv, 'evolution')).toBe('not-requested');
+    expect(resolveTestRuntimeBoundary(pilotIsolatedEnv, { provider: 'evolution' })).toBe('not-requested');
+
+    // Other providers remain network-isolated
+    expect(resolveTestRuntimeBoundary(pilotIsolatedEnv, 'fiscal')).toBe('isolated');
+    expect(resolveTestRuntimeBoundary(pilotIsolatedEnv)).toBe('isolated');
+
+    // DataRuntimeMode evaluates to 'pilot' when Supabase is configured
+    const realSupabase = {
+      ZELO_PILOT_MODE: 'true',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://example-pilot-project.supabase.co',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'example-pilot-anon-key',
+    };
+    expect(resolveDataRuntimeMode(realSupabase)).toBe('pilot');
+
+    const misconfiguredSupabase = {
+      ZELO_PILOT_MODE: 'true',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://placeholder-url.supabase.co',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key',
+    };
+    expect(resolveDataRuntimeMode(misconfiguredSupabase)).toBe('misconfigured');
   });
 
   test('valid Next internal markers reach only the guarded fork without inheriting external configuration', () => {

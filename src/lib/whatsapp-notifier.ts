@@ -1,11 +1,56 @@
+import crypto from 'node:crypto';
 import { supabaseAdmin } from './supabase-admin';
 import { isSafeUrl } from './security';
 import { BrandIdentity } from '@/types/brand';
 import { DeliveryResult } from './delivery-result';
-import { resolveTestRuntimeBoundary } from './runtime-mode';
+import { resolveTestRuntimeBoundary, isPilotMode } from './runtime-mode';
+import { validateWhatsAppPhoneNumber } from './phone-normalizer';
+
+export function isEvolutionDisconnected(status: number, errText: string): boolean {
+  let isDisconnected = false;
+  try {
+    const errJson = JSON.parse(errText);
+    const errStr = JSON.stringify(errJson).toLowerCase();
+    if (
+      errStr.includes('not connected') ||
+      errStr.includes('connection closed') ||
+      errStr.includes('device_removed') ||
+      errStr.includes('qr') ||
+      errStr.includes('disconnected') ||
+      errStr.includes('instance not found') ||
+      errStr.includes('"state":"close"') ||
+      errStr.includes('"state":"connecting"') ||
+      errStr.includes('"state": "close"') ||
+      errStr.includes('"state": "connecting"') ||
+      errStr.includes('close') ||
+      (status === 404 && (errStr.includes('not found') || errStr.includes('instance'))) ||
+      (status === 400 && (errStr.includes('connected') || errStr.includes('instance') || errStr.includes('session'))) ||
+      (status === 500 && (errStr.includes('connection') || errStr.includes('disconnected') || errStr.includes('instance') || errStr.includes('session')))
+    ) {
+      isDisconnected = true;
+    }
+  } catch {
+    const lower = errText.toLowerCase();
+    if (
+      lower.includes('not connected') ||
+      lower.includes('connection closed') ||
+      lower.includes('device_removed') ||
+      lower.includes('disconnected') ||
+      lower.includes('instance not found') ||
+      lower.includes('close') ||
+      lower.includes('qr') ||
+      (status === 404 && (lower.includes('not found') || lower.includes('instance'))) ||
+      (status === 400 && (lower.includes('connected') || lower.includes('instance') || lower.includes('session'))) ||
+      (status === 500 && (lower.includes('connection') || lower.includes('disconnected') || lower.includes('instance') || lower.includes('session')))
+    ) {
+      isDisconnected = true;
+    }
+  }
+  return isDisconnected;
+}
 
 function resolveWhatsAppTestBoundary(): DeliveryResult | null {
-  const boundary = resolveTestRuntimeBoundary(process.env);
+  const boundary = resolveTestRuntimeBoundary(process.env, 'evolution');
   if (boundary === 'isolated') {
     console.warn('[WhatsApp Simulation] Outbound message simulated; recipient and content omitted from logs.');
     return { status: 'simulated', provider: 'evolution' };
@@ -23,21 +68,38 @@ export async function sendWhatsAppText(number: string, text: string, instanceNam
   const testResult = resolveWhatsAppTestBoundary();
   if (testResult) return testResult;
 
-  // Real credentials are consulted only outside a requested test runtime.
-  const evolutionUrl = process.env.EVOLUTION_API_URL;
+  // Phone number sanitization and validation guardrail (DDI + DDD)
+  const phoneValidation = validateWhatsAppPhoneNumber(number);
+  if (!phoneValidation.valid) {
+    return {
+      status: 'failed',
+      provider: 'evolution',
+      error: phoneValidation.error || 'Invalid phone number: missing or invalid DDI/DDD.',
+    };
+  }
+  const cleanNumber = phoneValidation.normalized!;
+
+  const isPilot = isPilotMode(process.env);
+  const rawEvolutionUrl = process.env.EVOLUTION_API_URL;
+  const evolutionUrl = rawEvolutionUrl ? rawEvolutionUrl.replace(/\/+$/, '') : undefined;
   const evolutionKey = process.env.EVOLUTION_API_KEY;
-  if (!evolutionUrl || !evolutionKey || process.env.REAL_WHATSAPP !== 'true' || evolutionUrl.includes('placeholder') || !instanceName) {
+  const targetInstance = instanceName || process.env.EVOLUTION_INSTANCE_NAME;
+  const isRealAllowed = process.env.REAL_WHATSAPP === 'true' || isPilot;
+
+  if (!evolutionUrl || !evolutionKey || !isRealAllowed || evolutionUrl.includes('placeholder') || !targetInstance) {
     return { status: 'failed', provider: 'evolution', error: 'Evolution transport or tenant instance is not configured.' };
   }
 
-  const sendUrl = `${evolutionUrl}/message/sendText/${encodeURIComponent(instanceName)}`;
+  const sendUrl = `${evolutionUrl}/message/sendText/${encodeURIComponent(targetInstance)}`;
   const urlCheck = isSafeUrl(sendUrl);
   if (!urlCheck.safe) {
     console.error(`[SSRF Guard] Blocked unsafe sendText URL: ${urlCheck.reason}`);
     return { status: 'failed', provider: 'evolution', error: urlCheck.reason || 'Unsafe Evolution URL.' };
   }
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const timeoutMs = isPilot ? 15000 : 5000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(sendUrl, {
       method: 'POST',
@@ -47,24 +109,139 @@ export async function sendWhatsAppText(number: string, text: string, instanceNam
       },
       signal: controller.signal,
       body: JSON.stringify({
-        number,
+        number: cleanNumber,
+        text,
+        textMessage: { text },
         options: {
           delay: 1000,
           presence: 'composing',
         },
-        textMessage: { text },
       }),
     });
 
     if (!response.ok) {
       const errText = await response.text();
       console.error(`Evolution API sendText failed: Status ${response.status}`, errText);
+
+      if (isEvolutionDisconnected(response.status, errText)) {
+        return {
+          status: 'failed',
+          provider: 'evolution',
+          error: 'Evolution instance is disconnected or QR code expired.',
+          reason: 'INSTANCE_DISCONNECTED',
+        };
+      }
+
       return { status: 'failed', provider: 'evolution', error: `Evolution HTTP ${response.status}` };
     }
-    return { status: 'delivered', provider: 'evolution' };
+
+    // Extract message ID
+    let messageId: string | undefined;
+    try {
+      const data = await response.json();
+      messageId = data?.key?.id || data?.data?.key?.id || data?.messageId || data?.id || undefined;
+    } catch {
+      // Body may not be JSON
+    }
+
+    // Persist delivered message into Supabase clinic messages (chat_sessions and outbound_delivery_effects)
+    try {
+      const { data: client } = await supabaseAdmin
+        .from('clients')
+        .select('id')
+        .eq('slug', targetInstance)
+        .maybeSingle();
+
+      let clientId = client?.id;
+      if (!clientId && targetInstance && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetInstance)) {
+        clientId = targetInstance;
+      }
+      if (clientId) {
+        const { data: existingSession } = await supabaseAdmin
+          .from('chat_sessions')
+          .select('id, history, state')
+          .eq('client_id', clientId)
+          .eq('lead_phone', cleanNumber)
+          .eq('channel', 'whatsapp')
+          .maybeSingle();
+
+        const messageEntry = {
+          role: 'model',
+          text,
+          messageId: messageId || null,
+          timestamp: new Date().toISOString(),
+          status: 'delivered',
+        };
+
+        if (existingSession) {
+          const currentHistory = Array.isArray(existingSession.history) ? existingSession.history : [];
+          const updatedHistory = [...currentHistory, messageEntry].slice(-20);
+          await supabaseAdmin
+            .from('chat_sessions')
+            .update({
+              history: updatedHistory,
+              last_interaction_by: 'model',
+              last_message_at: new Date().toISOString(),
+              state: {
+                ...(typeof existingSession.state === 'object' && existingSession.state !== null ? existingSession.state : {}),
+                last_message_id: messageId,
+                outbound_delivery_status: 'delivered',
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', existingSession.id);
+        } else {
+          await supabaseAdmin
+            .from('chat_sessions')
+            .insert({
+              client_id: clientId,
+              lead_phone: cleanNumber,
+              channel: 'whatsapp',
+              history: [messageEntry],
+              state: {
+                status: 'qualifying',
+                last_message_id: messageId,
+                outbound_delivery_status: 'delivered',
+              },
+              last_interaction_by: 'model',
+              last_message_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+        }
+
+        const effectKey = crypto.createHash('sha256')
+          .update(`${clientId}|whatsapp_text|${messageId || Date.now()}`)
+          .digest('hex');
+
+        await supabaseAdmin
+          .from('outbound_delivery_effects')
+          .insert({
+            client_id: clientId,
+            effect_key: effectKey,
+            effect_type: 'whatsapp_text',
+            object_id: messageId || `msg_${Date.now()}`,
+            channel: 'whatsapp',
+            status: 'delivered',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+      }
+    } catch (persistErr) {
+      console.error('[WhatsApp Notifier] Supabase message persistence error:', persistErr);
+    }
+
+    return {
+      status: 'delivered',
+      provider: 'evolution',
+      providerMessageId: messageId,
+    };
   } catch (error) {
     console.error('Failed to send text via Evolution API:', error);
-    return { status: 'failed', provider: 'evolution', error: error instanceof Error ? error.message : 'Evolution request failed.' };
+    return {
+      status: 'failed',
+      provider: 'evolution',
+      error: error instanceof Error ? error.message : 'Evolution request failed.',
+    };
   } finally {
     clearTimeout(timeoutId);
   }
@@ -98,18 +275,33 @@ export async function sendWhatsAppButtons(
   const testResult = resolveWhatsAppTestBoundary();
   if (testResult) return testResult;
 
-  const evolutionUrl = process.env.EVOLUTION_API_URL;
+  const phoneValidation = validateWhatsAppPhoneNumber(number);
+  if (!phoneValidation.valid) {
+    return {
+      status: 'failed',
+      provider: 'evolution',
+      error: phoneValidation.error || 'Invalid phone number: missing or invalid DDI/DDD.',
+    };
+  }
+  const cleanNumber = phoneValidation.normalized!;
+
+  const isPilot = isPilotMode(process.env);
+  const rawEvolutionUrl = process.env.EVOLUTION_API_URL;
+  const evolutionUrl = rawEvolutionUrl ? rawEvolutionUrl.replace(/\/+$/, '') : undefined;
   const evolutionKey = process.env.EVOLUTION_API_KEY;
-  if (!evolutionUrl || !evolutionKey || process.env.REAL_WHATSAPP !== 'true' || evolutionUrl.includes('placeholder') || !instanceName) {
+  const targetInstance = instanceName || process.env.EVOLUTION_INSTANCE_NAME;
+  const isRealAllowed = process.env.REAL_WHATSAPP === 'true' || isPilot;
+
+  if (!evolutionUrl || !evolutionKey || !isRealAllowed || evolutionUrl.includes('placeholder') || !targetInstance) {
     return { status: 'failed', provider: 'evolution', error: 'Evolution transport or tenant instance is not configured.' };
   }
 
-  const sendButtonsUrl = `${evolutionUrl}/message/sendButtons/${encodeURIComponent(instanceName)}`;
+  const sendButtonsUrl = `${evolutionUrl}/message/sendButtons/${encodeURIComponent(targetInstance)}`;
   const urlCheck = isSafeUrl(sendButtonsUrl);
   if (!urlCheck.safe) {
     console.error(`[SSRF Guard] Blocked unsafe sendButtons URL: ${urlCheck.reason}`);
     const fallbackText = `${text}\n\n${validButtons.map((b, idx) => `${idx + 1}️⃣ ${b.displayText}`).join('\n')}`;
-    return sendWhatsAppText(number, fallbackText, instanceName);
+    return sendWhatsAppText(number, fallbackText, targetInstance);
   }
 
   const controller = new AbortController();
@@ -123,7 +315,7 @@ export async function sendWhatsAppButtons(
       },
       signal: controller.signal,
       body: JSON.stringify({
-        number,
+        number: cleanNumber,
         title: title || '',
         description: text,
         footer: footer || 'Zelo.AI',
@@ -139,13 +331,13 @@ export async function sendWhatsAppButtons(
       const errText = await response.text();
       console.warn(`Evolution API sendButtons returned ${response.status} (${errText}). Gracefully falling back to formatted text.`);
       const fallbackText = `${text}\n\n${validButtons.map((b, idx) => `${idx + 1}️⃣ ${b.displayText}`).join('\n')}`;
-      return sendWhatsAppText(number, fallbackText, instanceName);
+      return sendWhatsAppText(number, fallbackText, targetInstance);
     }
     return { status: 'delivered', provider: 'evolution' };
   } catch (error) {
     console.warn('Error calling Evolution API sendButtons, falling back to sendWhatsAppText:', error);
     const fallbackText = `${text}\n\n${validButtons.map((b, idx) => `${idx + 1}️⃣ ${b.displayText}`).join('\n')}`;
-    return sendWhatsAppText(number, fallbackText, instanceName);
+    return sendWhatsAppText(number, fallbackText, targetInstance);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -166,13 +358,28 @@ export async function sendWhatsAppMedia(
   const testResult = resolveWhatsAppTestBoundary();
   if (testResult) return testResult;
 
-  const evolutionUrl = process.env.EVOLUTION_API_URL;
+  const phoneValidation = validateWhatsAppPhoneNumber(number);
+  if (!phoneValidation.valid) {
+    return {
+      status: 'failed',
+      provider: 'evolution',
+      error: phoneValidation.error || 'Invalid phone number: missing or invalid DDI/DDD.',
+    };
+  }
+  const cleanNumber = phoneValidation.normalized!;
+
+  const isPilot = isPilotMode(process.env);
+  const rawEvolutionUrl = process.env.EVOLUTION_API_URL;
+  const evolutionUrl = rawEvolutionUrl ? rawEvolutionUrl.replace(/\/+$/, '') : undefined;
   const evolutionKey = process.env.EVOLUTION_API_KEY;
-  if (!evolutionUrl || !evolutionKey || process.env.REAL_WHATSAPP !== 'true' || evolutionUrl.includes('placeholder') || !instanceName) {
+  const targetInstance = instanceName || process.env.EVOLUTION_INSTANCE_NAME;
+  const isRealAllowed = process.env.REAL_WHATSAPP === 'true' || isPilot;
+
+  if (!evolutionUrl || !evolutionKey || !isRealAllowed || evolutionUrl.includes('placeholder') || !targetInstance) {
     return { status: 'failed', provider: 'evolution', error: 'Evolution transport or tenant instance is not configured.' };
   }
 
-  const sendUrl = `${evolutionUrl}/message/sendMedia/${encodeURIComponent(instanceName)}`;
+  const sendUrl = `${evolutionUrl}/message/sendMedia/${encodeURIComponent(targetInstance)}`;
   const mediaUrlCheck = isSafeUrl(sendUrl);
   if (!mediaUrlCheck.safe) {
     console.error(`[SSRF Guard] Blocked unsafe sendMedia URL: ${mediaUrlCheck.reason}`);
@@ -193,7 +400,7 @@ export async function sendWhatsAppMedia(
         'apikey': evolutionKey,
       },
       body: JSON.stringify({
-        number,
+        number: cleanNumber,
         options: {
           delay: 1500,
           presence: 'composing',

@@ -19,7 +19,8 @@ const realSupabaseAdmin = hasRealSupabaseAdminConfig(process.env)
 
 /** Typed real capability. Never falls back to the loose legacy/mock proxy. */
 export function requireRealSupabaseAdmin() {
-  if (isMockMode || resolveDataRuntimeMode(process.env) !== 'real' || !realSupabaseAdmin) {
+  const dataMode = resolveDataRuntimeMode(process.env);
+  if (isMockMode || (dataMode !== 'real' && dataMode !== 'pilot') || !realSupabaseAdmin) {
     throw new Error('Real administrative runtime is unavailable.');
   }
   return createClient<Database>(supabaseUrl, supabaseServiceRoleKey, {

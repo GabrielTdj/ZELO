@@ -11,8 +11,10 @@ const publicRuntimeEnvironment = {
   NODE_ENV: process.env.NODE_ENV,
   ZELO_TEST_MODE: typeof window === 'undefined' ? process.env.ZELO_TEST_MODE : undefined,
   ZELO_TEST_NETWORK_GUARD: typeof window === 'undefined' ? process.env.ZELO_TEST_NETWORK_GUARD : undefined,
+  ZELO_PILOT_MODE: typeof window === 'undefined' ? process.env.ZELO_PILOT_MODE : undefined,
   NEXT_PUBLIC_ZELO_TEST_MODE: process.env.NEXT_PUBLIC_ZELO_TEST_MODE,
   NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD: process.env.NEXT_PUBLIC_ZELO_TEST_NETWORK_GUARD,
+  NEXT_PUBLIC_ZELO_PILOT_MODE: process.env.NEXT_PUBLIC_ZELO_PILOT_MODE,
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
 };
