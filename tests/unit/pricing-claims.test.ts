@@ -18,12 +18,17 @@ const draftClient = {
 };
 
 test.describe('pricing and public-claim boundaries', () => {
-  test('commercial catalog is pending and only an exact approved version unlocks it', () => {
-    expect(PRICING_CATALOG.status).toBe('pending_approval');
-    expect(isPricingCatalogApproved({})).toBe(false);
+  test('commercial catalog is approved and rejects mismatched version overrides', () => {
+    expect(PRICING_CATALOG.status).toBe('approved');
+    expect(PRICING_CATALOG.primaryCurrency).toBe('BRL');
+    expect(PRICING_CATALOG.gateway).toBe('mercadopago');
+    expect(isPricingCatalogApproved({})).toBe(true);
     expect(isPricingCatalogApproved({ APPROVED_PRICING_CATALOG_VERSION: 'different-version' })).toBe(false);
     expect(isPricingCatalogApproved({ APPROVED_PRICING_CATALOG_VERSION: PRICING_CATALOG_VERSION })).toBe(true);
-    expect(resolveCatalogPrice(PRICING_CATALOG.plans.basic, 'BRL')).toBe(PRICING_CATALOG.plans.basic.brl);
+    expect(resolveCatalogPrice(PRICING_CATALOG.plans.basic, 'BRL')).toBe(199);
+    expect(resolveCatalogPrice(PRICING_CATALOG.plans.intermediate, 'BRL')).toBe(399);
+    expect(resolveCatalogPrice(PRICING_CATALOG.plans.premium, 'BRL')).toBe(799);
+    expect(resolveCatalogPrice(PRICING_CATALOG.plans.growth_media_ads, 'BRL')).toBe(299);
   });
 
   test('checkout rejects unknown and duplicate addons before creating an intent', async () => {

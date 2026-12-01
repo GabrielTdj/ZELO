@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
-import { checkAuthSession } from '@/lib/auth';
+import { checkAuthSession, authenticatedFetch } from '@/lib/auth';
 import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import Link from 'next/link';
 import {
@@ -19,6 +19,7 @@ import {
   Filter,
   DollarSign,
   Tag,
+  UserX,
 } from 'lucide-react';
 
 interface Client {
@@ -153,6 +154,8 @@ function LeadsKanbanContent() {
   const [draggedSessionId, setDraggedSessionId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<LeadStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [anonymizingPhone, setAnonymizingPhone] = useState<string | null>(null);
+  const [anonymizeNotice, setAnonymizeNotice] = useState<string | null>(null);
 
   const loadLeadsData = useCallback(async (id: string) => {
     try {
@@ -246,6 +249,44 @@ function LeadsKanbanContent() {
       );
       setErrorMessage('Não foi possível mover o lead. As alterações foram revertidas.');
       setTimeout(() => setErrorMessage(null), 4000);
+    }
+  };
+
+  const handleAnonymizeLead = async (leadPhone: string) => {
+    if (!client || leadPhone.startsWith('ANON_')) return;
+    const confirmed = window.confirm(
+      `Confirmar anonimização LGPD para ${leadPhone}? O histórico de conversa e nome do lead serão substituídos mantendo registros fiscais obrigatórios.`,
+    );
+    if (!confirmed) return;
+
+    setAnonymizingPhone(leadPhone);
+    setErrorMessage(null);
+    setAnonymizeNotice(null);
+    try {
+      const res = await authenticatedFetch('/api/lead/anonymize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client.id,
+          leadPhone,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMessage(json.error || 'Falha ao anonimizar lead conforme LGPD.');
+        return;
+      }
+      setAnonymizeNotice(
+        json.partial
+          ? `Anonimização concluída parcialmente (${json.retention_note || 'verifique detalhes'}).`
+          : `Lead anonimizado conforme LGPD.${json.retention_note ? ` ${json.retention_note}` : ''}`,
+      );
+      await loadLeadsData(client.id);
+    } catch (err) {
+      console.error('Erro ao anonimizar lead:', err);
+      setErrorMessage('Erro de rede ao solicitar anonimização LGPD.');
+    } finally {
+      setAnonymizingPhone(null);
     }
   };
 
@@ -438,6 +479,14 @@ function LeadsKanbanContent() {
       </div>
 
       {/* Main Kanban Board (Desktop 5-Column Grid + Mobile Single-Column View) */}
+      {anonymizeNotice && (
+        <div
+          data-testid="anonymize-notice"
+          className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-700 dark:text-emerald-300"
+        >
+          {anonymizeNotice}
+        </div>
+      )}
       <div className="w-full min-w-0 max-w-full overflow-x-auto pb-2">
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-[550px] items-start min-w-0">
         {KANBAN_COLUMNS.map((col) => {
@@ -609,6 +658,20 @@ function LeadsKanbanContent() {
                           >
                             <PhoneCall className="w-3.5 h-3.5" />
                           </a>
+
+                          {!session.lead_phone.startsWith('ANON_') && (
+                            <button
+                              type="button"
+                              onClick={() => handleAnonymizeLead(session.lead_phone)}
+                              disabled={anonymizingPhone === session.lead_phone}
+                              className="min-h-[44px] min-w-[44px] p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 transition-all inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                              aria-label="Anonimizar lead (LGPD)"
+                              title="Anonimizar lead (LGPD)"
+                              data-testid={`anonymize-lead-${session.id}`}
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

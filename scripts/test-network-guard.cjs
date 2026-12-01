@@ -112,7 +112,7 @@ tls.connect = function guardedTlsConnect(...args) {
 
 const originalFetch = globalThis.fetch;
 if (typeof originalFetch === 'function') {
-  globalThis.fetch = function guardedFetch(input, init) {
+  globalThis.fetch = async function guardedFetch(input, init) {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     assertAllowed('fetch', target.hostname, target.port || (target.protocol === 'https:' ? 443 : 80));
     return originalFetch(input, init);

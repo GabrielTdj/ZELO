@@ -297,7 +297,7 @@ CREATE TABLE IF NOT EXISTS outbound_delivery_effects (
 
 CREATE TABLE IF NOT EXISTS inbound_webhook_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    provider TEXT NOT NULL CHECK (provider IN ('evolution')),
+    provider TEXT NOT NULL CHECK (provider IN ('evolution', 'instagram')),
     client_id UUID REFERENCES clients(id) ON DELETE CASCADE NOT NULL,
     event_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'processing' CHECK (status IN ('processing', 'completed', 'ignored', 'failed', 'manual_review')),

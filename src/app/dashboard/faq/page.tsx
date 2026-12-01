@@ -3,11 +3,11 @@
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
-import { checkAuthSession } from '@/lib/auth';
+import { checkAuthSession, authenticatedFetch } from '@/lib/auth';
 import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import { 
   Search, Plus, Edit, Trash2, RotateCw, ChevronDown,
-  BookOpen, Sparkles
+  BookOpen, Sparkles, ShieldAlert, Check, X, RotateCcw
 } from 'lucide-react';
 
 interface Client {
@@ -23,13 +23,28 @@ interface FaqItem {
   created_at: string;
 }
 
+interface MemoryCandidate {
+  id: string;
+  candidate_type: 'faq' | 'tone_rule' | 'brand_identity';
+  source: string;
+  content: Record<string, unknown>;
+  status: 'pending' | 'blocked' | 'approved' | 'rejected' | 'rolled_back';
+  reviewed_at: string | null;
+  created_at: string;
+}
+
 function FaqContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const clientId = searchParams.get('clientId');
 
   const [client, setClient] = useState<Client | null>(null);
+  const [userRole, setUserRole] = useState<string>('owner');
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [memoryCandidates, setMemoryCandidates] = useState<MemoryCandidate[]>([]);
+  const [reviewMessage, setReviewMessage] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewLoadingId, setReviewLoadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,20 +74,32 @@ function FaqContent() {
     }
   }, []);
 
+  const loadMemoryQueue = useCallback(async (id: string) => {
+    try {
+      const res = await authenticatedFetch(`/api/memory/review?clientId=${encodeURIComponent(id)}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setMemoryCandidates((json.candidates || []) as MemoryCandidate[]);
+    } catch (err) {
+      console.error('Error loading memory quarantine queue:', err);
+    }
+  }, []);
+
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
       if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
+      setUserRole(profile.role);
       const { data: active, error: clientsErr } = await supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', profile.client_id).single();
       if (clientsErr) throw clientsErr;
       if (!active) return;
       setClient(active as Client);
-      await loadFaqs(profile.client_id);
+      await Promise.all([loadFaqs(profile.client_id), loadMemoryQueue(profile.client_id)]);
     } catch (err) {
       console.error('Error loading clients in FAQ:', err);
     } finally {
       setLoading(false);
     }
-  }, [clientId, loadFaqs]);
+  }, [clientId, loadFaqs, loadMemoryQueue]);
 
   useEffect(() => {
     const initFaq = async () => {
@@ -328,6 +355,123 @@ function FaqContent() {
               </div>
             );
           })
+        )}
+      </div>
+
+      {/* Quarantined AI / Lead Memory Review Queue */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4" data-testid="memory-review-section">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-amber-500" />
+            <div>
+              <h2 className="text-lg font-bold font-outfit text-zinc-900 dark:text-zinc-100">
+                Quarentena de Memória &amp; Regras de Tom
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Candidatos derivados de leads, web ou modelo ficam em quarentena até aprovação de um administrador.
+              </p>
+            </div>
+          </div>
+          {userRole !== 'admin' && (
+            <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+              Somente leitura (aprovação exige admin)
+            </span>
+          )}
+        </div>
+
+        {reviewError && (
+          <p className="text-xs font-mono text-rose-500 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3">{reviewError}</p>
+        )}
+        {reviewMessage && (
+          <p className="text-xs font-mono text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3">{reviewMessage}</p>
+        )}
+
+        {memoryCandidates.length === 0 ? (
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 py-4">
+            Nenhum candidato de memória na fila de quarentena deste tenant.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {memoryCandidates.map((cand) => {
+              const handleDecision = async (decision: 'approve' | 'reject' | 'rollback') => {
+                if (!client) return;
+                setReviewLoadingId(cand.id);
+                setReviewError(null);
+                setReviewMessage(null);
+                try {
+                  const res = await authenticatedFetch('/api/memory/review', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ candidateId: cand.id, decision }),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) {
+                    setReviewError(json.error || 'Falha ao revisar item em quarentena.');
+                    return;
+                  }
+                  setReviewMessage(`Candidato atualizado (${decision}).`);
+                  await Promise.all([loadMemoryQueue(client.id), loadFaqs(client.id)]);
+                } catch {
+                  setReviewError('Erro de rede ao revisar candidato.');
+                } finally {
+                  setReviewLoadingId(null);
+                }
+              };
+
+              return (
+                <div key={cand.id} className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-mono">
+                      <span className="px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200">
+                        {cand.candidate_type}
+                      </span>
+                      <span className="text-zinc-500">origem: {cand.source}</span>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                        {cand.status}
+                      </span>
+                    </div>
+                    {userRole === 'admin' && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(cand.status === 'pending' || cand.status === 'blocked') && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={reviewLoadingId === cand.id}
+                              onClick={() => handleDecision('approve')}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Aprovar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewLoadingId === cand.id}
+                              onClick={() => handleDecision('reject')}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <X className="w-3.5 h-3.5" /> Rejeitar
+                            </button>
+                          </>
+                        )}
+                        {cand.status === 'approved' && (
+                          <button
+                            type="button"
+                            disabled={reviewLoadingId === cand.id}
+                            onClick={() => handleDecision('rollback')}
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-mono flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Reverter
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <pre className="text-[11px] font-mono text-zinc-600 dark:text-zinc-300 whitespace-pre-wrap break-words bg-white dark:bg-zinc-900 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800">
+                    {JSON.stringify(cand.content, null, 2)}
+                  </pre>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

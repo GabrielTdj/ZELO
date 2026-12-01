@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeTenant, validateApiSession, isSafeUrl } from '@/lib/security';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { isExplicitTestMode, isPilotMode } from '@/lib/runtime-mode';
 
 const evolutionUrl = process.env.EVOLUTION_API_URL || '';
 const evolutionApiKey = process.env.EVOLUTION_API_KEY || '';
@@ -37,14 +38,32 @@ export async function GET(request: NextRequest) {
 
     const instanceName = client.slug || `zelo_${client.id.substring(0, 8)}`;
 
-    if (!evolutionUrl || !evolutionApiKey) {
+    if (!evolutionUrl || !evolutionApiKey || evolutionUrl.includes('placeholder')) {
       return NextResponse.json(
         { error: 'Integração WhatsApp não configurada para consulta.', status: 'unavailable' },
         { status: 503 },
       );
     }
 
-    const targetUrl = `${evolutionUrl}/instance/connect/${instanceName}`;
+    if (isExplicitTestMode(process.env)) {
+      return NextResponse.json({
+        connected: false,
+        qrcode: null,
+        instance: instanceName,
+        status: 'simulated',
+        simulated: true,
+      });
+    }
+
+    const isRealAllowed = process.env.REAL_WHATSAPP === 'true' || isPilotMode(process.env);
+    if (!isRealAllowed) {
+      return NextResponse.json(
+        { error: 'Integração WhatsApp em modo seguro (REAL_WHATSAPP desabilitado).', status: 'unavailable' },
+        { status: 503 },
+      );
+    }
+
+    const targetUrl = `${evolutionUrl.replace(/\/+$/, '')}/instance/connect/${instanceName}`;
     const ssrfCheck = isSafeUrl(targetUrl);
     if (!ssrfCheck.safe) {
       return NextResponse.json({ error: 'Endpoint do provedor bloqueado pela política de rede.' }, { status: 502 });
@@ -56,6 +75,7 @@ export async function GET(request: NextRequest) {
           'apikey': evolutionApiKey,
           'Content-Type': 'application/json'
         },
+        redirect: 'error',
         signal: AbortSignal.timeout(8000)
       });
 

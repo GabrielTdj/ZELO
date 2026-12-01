@@ -104,6 +104,7 @@ test.describe('Dashboard Portal', () => {
   });
 
   test('Test 2.6: Verify navigating to dashboard subpages loads the path', async ({ page }) => {
+    test.slow(true, 'Sequential cold compilation of /dashboard/settings and /dashboard/posts on Next dev.');
     await page.goto('/dashboard/settings?clientId=mock-client-123', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/dashboard\/settings/);
 

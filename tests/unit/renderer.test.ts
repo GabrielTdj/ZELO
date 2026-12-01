@@ -77,4 +77,13 @@ test.describe('renderer result boundary', () => {
     const result = await withRealRuntime(() => renderSlidesToPngBase64(draft, 'Zelo Test', dependencies));
     expect(result).toEqual({ status: 'rendered', slides: [Buffer.from('rendered-content').toString('base64')] });
   });
+
+  test('serverless ImageResponse default renderer produces valid PNG output without Playwright Chromium', async () => {
+    const result = await withRealRuntime(() => renderSlidesToPngBase64(draft, 'Zelo Test'));
+    expect(result.status).toBe('rendered');
+    if (result.status === 'rendered') {
+      expect(result.slides.length).toBe(1);
+      expect(result.slides[0].startsWith('iVBORw0KGgo')).toBe(true);
+    }
+  });
 });

@@ -1,12 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
 import { isMockMode } from '@/lib/supabase-browser';
 import { COMPANY_PRIVACY_VERSION, COMPANY_TERMS_VERSION } from '@/lib/company-provisioning-policy';
+import { isPricingAddonId, isPricingPlanId } from '@/lib/pricing-catalog';
+
+const AdminOpsConsole = dynamic(() => import('@/components/AdminOpsConsole'), { ssr: false });
 
 export default function AdminPage() {
   const router = useRouter();
@@ -51,6 +55,17 @@ export default function AdminPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Não foi possível confirmar o cadastro. Tente novamente.');
       if (typeof result.clientId !== 'string' || !/^[0-9a-f-]{36}$/i.test(result.clientId) || !['persisted', 'simulated'].includes(result.mode)) throw new Error('Resposta inesperada. Tente novamente com os mesmos dados.');
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const planParam = params.get('plan');
+        const addonParam = params.get('addon');
+        if (isPricingPlanId(planParam)) {
+          const checkoutParams = new URLSearchParams({ plan: planParam });
+          if (isPricingAddonId(addonParam)) checkoutParams.set('addon', addonParam);
+          router.replace(`/checkout?${checkoutParams.toString()}`);
+          return;
+        }
+      }
       // Entering the dashboard from /admin mounts its authenticated tenant context.
       router.replace('/dashboard/onboarding?clientId=' + encodeURIComponent(result.clientId));
     } catch (failure) {
@@ -65,16 +80,19 @@ export default function AdminPage() {
   const fieldClass = 'w-full rounded-lg border border-zinc-400 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-3 py-3 text-base text-zinc-900 dark:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-60';
   return (
     <main className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 px-5 py-8 md:py-12">
-      <div className="max-w-xl mx-auto">
+      <div className={clientId ? 'max-w-4xl mx-auto' : 'max-w-xl mx-auto'}>
         <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm text-emerald-800 dark:text-emerald-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
           <ArrowLeft aria-hidden className="w-4 h-4" /> Voltar ao painel
         </Link>
         <h1 className="mt-7 text-3xl font-display font-bold tracking-tight">{clientId ? 'Sua empresa já está vinculada' : 'Cadastre sua primeira empresa'}</h1>
         {clientId ? (
-          <>
-            <p className="mt-4 text-zinc-700 dark:text-zinc-300">Esta conta já tem uma empresa. Continue a configuração pelo painel. A gestão de outras empresas não está disponível aqui.</p>
-            <Link href={'/dashboard/onboarding?clientId=' + encodeURIComponent(clientId)} className="btn btn-primary mt-6 min-h-11 inline-flex items-center px-5 py-3 rounded-lg">Continuar configuração</Link>
-          </>
+          <div className="space-y-8">
+            <div>
+              <p className="mt-4 text-zinc-700 dark:text-zinc-300">Esta conta já tem uma empresa. Continue a configuração pelo painel. A gestão de outras empresas não está disponível aqui.</p>
+              <Link href={'/dashboard/onboarding?clientId=' + encodeURIComponent(clientId)} className="btn btn-primary mt-6 min-h-11 inline-flex items-center px-5 py-3 rounded-lg">Continuar configuração</Link>
+            </div>
+            <AdminOpsConsole clientId={clientId} />
+          </div>
         ) : (
           <>
             <p className="mt-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Crie o espaço da sua empresa e vincule-o a esta conta. Isso não contrata um plano, ativa canais ou publica conteúdo.</p>

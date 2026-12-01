@@ -67,6 +67,7 @@ function OnboardingContent() {
   // Etapa 5 & Conclusão
   const [saving, setSaving] = useState(false);
   const [completed, setCompleted] = useState(false);
+  const [readinessAudit, setReadinessAudit] = useState<{ isColdStart: boolean; recommendation: string } | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -112,6 +113,24 @@ function OnboardingContent() {
       if (identity.objetivo_conversao && typeof identity.objetivo_conversao === 'string') setObjetivoConversao(identity.objetivo_conversao);
 
       setLoading(false);
+
+      void (async () => {
+        try {
+          const checkRes = await authenticatedFetch('/api/onboarding/check');
+          if (checkRes.ok) {
+            const checkJson = await checkRes.json();
+            const firstAudit = Array.isArray(checkJson.audit) ? checkJson.audit[0] : null;
+            if (firstAudit && typeof firstAudit.isColdStart === 'boolean') {
+              setReadinessAudit({
+                isColdStart: firstAudit.isColdStart,
+                recommendation: String(firstAudit.recommendation || ''),
+              });
+            }
+          }
+        } catch {
+          // Non-blocking audit status
+        }
+      })();
     };
 
     init();
@@ -293,6 +312,18 @@ function OnboardingContent() {
             </div>
           ))}
         </div>
+        {readinessAudit && (
+          <div
+            data-testid="onboarding-readiness-banner"
+            className={`text-xs font-mono px-3 py-2 rounded-xl border ${
+              readinessAudit.isColdStart
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {readinessAudit.recommendation}
+          </div>
+        )}
       </div>
 
       {/* STEP 1: Nome da Empresa & Nicho (Campo 1) + Extração de Tom de Voz via IA em Segundo Plano */}

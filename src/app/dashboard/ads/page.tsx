@@ -77,6 +77,21 @@ function AdsPageContent() {
   const [totalAdsBookings, setTotalAdsBookings] = useState(0);
   const [overallConversion, setOverallConversion] = useState(0);
   const [pacingHistory, setPacingHistory] = useState<PacingAdjustmentLog[]>([]);
+  const [analyzingFunnel, setAnalyzingFunnel] = useState(false);
+  const [funnelAnalysisError, setFunnelAnalysisError] = useState<string | null>(null);
+  const [funnelAnalysis, setFunnelAnalysis] = useState<{
+    conversion_rates?: {
+      captured_to_qualified: number;
+      qualified_to_scheduled: number;
+      overall_conversion: number;
+      details?: { impressions: number | null; clicks: number | null; captured_leads: number; qualified_leads: number; scheduled_bookings: number };
+    };
+    funnel_bottlenecks?: Array<{ stage: string; rate: number; threshold: number; issue: string; recommended_action: string }>;
+    external_metrics?: {
+      meta_ads: { status: string; impressions: number | null; clicks: number | null; spend: number | null; currency: string | null; reason?: string };
+      google_ads: { status: string; impressions: number | null; clicks: number | null; spend: number | null; currency: string | null; reason?: string };
+    };
+  } | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -262,6 +277,29 @@ function AdsPageContent() {
       console.error('Error rendering ad banners client-side:', err);
     } finally {
       setIsRendering(false);
+    }
+  };
+
+  const handleRunFunnelAnalysis = async () => {
+    if (!client || analyzingFunnel) return;
+    setAnalyzingFunnel(true);
+    setFunnelAnalysisError(null);
+    try {
+      const res = await authenticatedFetch('/api/ads/funnel-analysis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: client.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFunnelAnalysisError(data.error || 'Não foi possível analisar o funil.');
+        return;
+      }
+      setFunnelAnalysis(data);
+    } catch {
+      setFunnelAnalysisError('Erro de comunicação ao executar análise de funil.');
+    } finally {
+      setAnalyzingFunnel(false);
     }
   };
 
@@ -831,7 +869,90 @@ function AdsPageContent() {
 
       {/* Tab: observed attribution */}
       {activeTab === 'roi' && (
-        <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
+        <div className="space-y-6">
+          <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold font-outfit text-zinc-900 dark:text-white flex items-center gap-2">
+                  <Target className="w-5 h-5 text-amber-500" /> Diagnóstico de Funil &amp; Métricas Externas
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Consulta gargalos no banco e adaptadores Meta/Google Ads (sem inventar métricas quando tokens estão ausentes).
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="run-funnel-analysis-btn"
+                onClick={handleRunFunnelAnalysis}
+                disabled={analyzingFunnel || !permissions.canGenerateAds}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold font-outfit flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className={`w-4 h-4 ${analyzingFunnel ? 'animate-spin' : ''}`} />
+                {analyzingFunnel ? 'Analisando funil...' : 'Analisar Funil & Gargalos'}
+              </button>
+            </div>
+
+            {funnelAnalysisError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300">
+                {funnelAnalysisError}
+              </div>
+            )}
+
+            {funnelAnalysis && (
+              <div data-testid="funnel-analysis-result" className="space-y-4 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-zinc-500 font-mono block">Qualificação</span>
+                    <strong className="text-lg font-mono">{funnelAnalysis.conversion_rates?.captured_to_qualified ?? 0}%</strong>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-zinc-500 font-mono block">Agendamento</span>
+                    <strong className="text-lg font-mono">{funnelAnalysis.conversion_rates?.qualified_to_scheduled ?? 0}%</strong>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-zinc-500 font-mono block">Conversão Geral</span>
+                    <strong className="text-lg font-mono">{funnelAnalysis.conversion_rates?.overall_conversion ?? 0}%</strong>
+                  </div>
+                </div>
+
+                {funnelAnalysis.external_metrics && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    {(['meta_ads', 'google_ads'] as const).map((net) => {
+                      const m = funnelAnalysis.external_metrics![net];
+                      return (
+                        <div key={net} className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono font-bold uppercase">{net === 'meta_ads' ? 'Meta Ads' : 'Google Ads'}</span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">{m.status}</span>
+                          </div>
+                          {m.status === 'available' ? (
+                            <p className="font-mono">
+                              Impressões: {m.impressions} • Cliques: {m.clicks} • Gasto: {m.currency || 'BRL'} {m.spend}
+                            </p>
+                          ) : (
+                            <p className="text-zinc-500">{m.reason || 'Métricas externas indisponíveis.'}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {funnelAnalysis.funnel_bottlenecks && funnelAnalysis.funnel_bottlenecks.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-xs font-mono font-bold uppercase text-amber-600 dark:text-amber-400">Gargalos detectados</span>
+                    {funnelAnalysis.funnel_bottlenecks.map((b, i) => (
+                      <div key={i} className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs">
+                        <strong>{b.stage} ({b.rate}% &lt; {b.threshold}%):</strong> {b.issue} — {b.recommended_action}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
           <h3 className="text-lg font-bold font-outfit text-zinc-900 dark:text-white flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-emerald-500" /> Contagens observadas por origem de tráfego
           </h3>
@@ -868,6 +989,7 @@ function AdsPageContent() {
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       )}
     </div>

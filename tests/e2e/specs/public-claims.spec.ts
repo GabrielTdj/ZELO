@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('public claim gates', () => {
-  test('home exposes capability limits instead of unverified proof, pricing, or testimonials', async ({ page }) => {
+test.describe('public landing and claim gates', () => {
+  test('home renders restored design with testimonials and scope-aligned plan tiers', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: /da demanda à agenda\. com contexto/i })).toBeVisible();
-    await expect(page.locator('body')).toContainText('demonstração local');
-    await expect(page.locator('body')).not.toContainText(/\+?500 clientes|4\.9|12\.4x|840%|100% LGPD|R\$\s*199|depoimentos de clientes/i);
+    await expect(page.getByRole('heading', { name: /nunca mais perca um cliente/i })).toBeVisible();
+    await expect(page.locator('#depoimentos')).toContainText(/Dra\. Beatriz Fontana/i);
+    await expect(page.locator('#precos')).toContainText(/300 mensagens\/mês/i);
+    await expect(page.locator('#precos')).toContainText(/Meta & Google Lead Ads/i);
+    await expect(page.locator('#precos')).toContainText(/Brand Engine/i);
   });
 
   test('home remains readable, focusable and free of horizontal overflow at required viewports', async ({ page }, testInfo) => {
@@ -32,10 +34,11 @@ test.describe('public claim gates', () => {
     await expect(page.locator('body')).not.toContainText('Conteúdo local em rascunho');
   });
 
-  test('checkout remains blocked while the commercial catalog is pending approval', async ({ page }, testInfo) => {
+  test('checkout exposes approved BRL catalog with Mercado Pago and CDC Art. 49 notice', async ({ page }, testInfo) => {
     await page.goto('/checkout', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: /contratação indisponível/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /pagar|assinar|comprar/i })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /escolha seu plano/i })).toBeVisible();
+    await expect(page.getByTestId('checkout-submit-btn')).toBeVisible();
+    await expect(page.locator('body')).toContainText(/CDC Art\. 49/i);
     await page.setViewportSize({ width: 375, height: 812 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('checkout-mobile.png'), fullPage: true });

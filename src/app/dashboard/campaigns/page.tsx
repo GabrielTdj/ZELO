@@ -38,11 +38,28 @@ interface Campaign {
   created_at: string;
 }
 
+interface WinbackLead {
+  sessionId: string;
+  leadPhone: string;
+  leadName: string;
+  channel?: string;
+  lastMessageAt?: string;
+  status: string;
+  winbackStatus: string;
+}
+
 export default function CampaignsPage() {
   const searchParams = useSearchParams();
   const clientId = searchParams.get('clientId');
 
-  const [activeTab, setActiveTab] = useState<'create' | 'active' | 'history'>('create');
+  const [activeTab, setActiveTab] = useState<'create' | 'active' | 'history' | 'winback'>('create');
+  
+  // Winback State
+  const [winbackLeads, setWinbackLeads] = useState<WinbackLead[]>([]);
+  const [winbackLoading, setWinbackLoading] = useState(false);
+  const [winbackSubmitting, setWinbackSubmitting] = useState(false);
+  const [selectedWinbackIds, setSelectedWinbackIds] = useState<string[]>([]);
+  const [winbackFeedback, setWinbackFeedback] = useState<string | null>(null);
   
   // Form State
   const [campaignName, setCampaignName] = useState('');
@@ -83,15 +100,68 @@ export default function CampaignsPage() {
     }
   }, [clientId]);
 
+  const fetchWinbackLeads = useCallback(async () => {
+    if (!clientId) {
+      setWinbackLeads([]);
+      return;
+    }
+    try {
+      setWinbackLoading(true);
+      const res = await authenticatedFetch('/api/campaigns/winback');
+      if (res.ok) {
+        const json = await res.json();
+        setWinbackLeads((json.eligibleLeads || []) as WinbackLead[]);
+      }
+    } catch (err) {
+      console.error('Erro ao buscar leads elegíveis para Winback:', err);
+    } finally {
+      setWinbackLoading(false);
+    }
+  }, [clientId]);
+
   useEffect(() => {
     Promise.resolve().then(() => {
       fetchCampaigns();
     });
+    if (activeTab !== 'active') return;
     const interval = setInterval(() => {
       fetchCampaigns();
     }, 4000);
     return () => clearInterval(interval);
-  }, [fetchCampaigns]);
+  }, [fetchCampaigns, activeTab]);
+
+  useEffect(() => {
+    if (activeTab === 'winback') {
+      void Promise.resolve().then(() => fetchWinbackLeads());
+    }
+  }, [activeTab, fetchWinbackLeads]);
+
+  const handleDispatchWinback = async (sessionIds: string[]) => {
+    if (winbackSubmitting || sessionIds.length === 0) return;
+    setWinbackSubmitting(true);
+    setWinbackFeedback(null);
+    try {
+      const res = await authenticatedFetch('/api/campaigns/winback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionIds }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setWinbackFeedback(json.error || 'Falha ao disparar campanha de Winback.');
+        return;
+      }
+      setWinbackFeedback(
+        `Winback processado: ${json.dispatchedCount ?? 0} entregues, ${json.simulatedCount ?? 0} simulados, ${json.skippedCount ?? 0} ignorados.`,
+      );
+      setSelectedWinbackIds([]);
+      await fetchWinbackLeads();
+    } catch {
+      setWinbackFeedback('Erro de rede ao disparar Winback.');
+    } finally {
+      setWinbackSubmitting(false);
+    }
+  };
 
   // CSV Reader
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -296,7 +366,7 @@ export default function CampaignsPage() {
       </div>
 
       {/* Tabs Bar */}
-      <div className="w-full max-w-xl flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar shadow-sm" role="tablist" aria-label="Visualizações de campanhas">
+      <div className="w-full max-w-2xl flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 overflow-x-auto no-scrollbar shadow-sm" role="tablist" aria-label="Visualizações de campanhas">
         <button
           id="tab-new-campaign"
           type="button"
@@ -341,6 +411,21 @@ export default function CampaignsPage() {
         >
           <Clock className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
           Histórico ({historyCampaigns.length})
+        </button>
+        <button
+          id="tab-winback"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'winback'}
+          onClick={() => setActiveTab('winback')}
+          className={`flex-1 min-w-[125px] min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold font-syne transition-all whitespace-nowrap cursor-pointer ${
+            activeTab === 'winback'
+              ? 'bg-white dark:bg-gradient-to-r dark:from-emerald-500/20 dark:to-violet-500/10 border border-emerald-500/40 text-zinc-900 dark:text-white shadow-sm'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+          }`}
+        >
+          <RefreshCw className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          Winback ({winbackLeads.length})
         </button>
       </div>
 
@@ -765,6 +850,86 @@ export default function CampaignsPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB 4: WINBACK (>14 dias inativos) */}
+      {activeTab === 'winback' && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm space-y-4" data-testid="winback-panel">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold font-syne text-zinc-900 dark:text-white">
+                Reativação de Leads (Winback &gt; 14 dias)
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Exibe apenas leads sem opt-out e sem agendamento ativo. Disparo manual com proteção por idempotência.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleDispatchWinback(
+                  selectedWinbackIds.length > 0
+                    ? selectedWinbackIds
+                    : winbackLeads.map((l) => l.sessionId),
+                )
+              }
+              disabled={winbackSubmitting || winbackLeads.length === 0}
+              className="btn-gold min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider disabled:opacity-50 cursor-pointer"
+            >
+              {winbackSubmitting
+                ? 'Enviando Winback...'
+                : selectedWinbackIds.length > 0
+                ? `Enviar para selecionados (${selectedWinbackIds.length})`
+                : `Disparar Winback (${winbackLeads.length})`}
+            </button>
+          </div>
+
+          {winbackFeedback && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-700 dark:text-emerald-300">
+              {winbackFeedback}
+            </div>
+          )}
+
+          {winbackLoading ? (
+            <p className="text-xs font-mono text-zinc-500">Consultando leads elegíveis...</p>
+          ) : winbackLeads.length === 0 ? (
+            <p className="text-xs font-mono text-zinc-500 py-4">Nenhum lead elegível para winback neste momento.</p>
+          ) : (
+            <div className="space-y-2">
+              {winbackLeads.map((lead) => {
+                const checked = selectedWinbackIds.includes(lead.sessionId);
+                return (
+                  <label
+                    key={lead.sessionId}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedWinbackIds((prev) => [...prev, lead.sessionId]);
+                          } else {
+                            setSelectedWinbackIds((prev) => prev.filter((id) => id !== lead.sessionId));
+                          }
+                        }}
+                        className="h-4 w-4 accent-emerald-600"
+                      />
+                      <div className="text-xs">
+                        <div className="font-bold text-zinc-900 dark:text-white">{lead.leadName}</div>
+                        <div className="font-mono text-zinc-500">{lead.leadPhone} · {lead.status}</div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-mono text-zinc-500">
+                      {lead.lastMessageAt ? new Date(lead.lastMessageAt).toLocaleDateString('pt-BR') : '—'}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

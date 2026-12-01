@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { isMockMode } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getCalendarBusySlots, createCalendarEvent } from '@/lib/google-calendar';
 import { runChatAgent } from '@/lib/ai-agent';
@@ -15,6 +17,7 @@ import { BrandIdentity } from '@/types/brand';
 import { buildAgentActionKey, evaluateAgentActionPolicy } from '@/lib/agent-action-policy';
 import { claimAgentActionEffect, finishAgentActionEffect } from '@/lib/agent-action-ledger';
 import { queueMemoryCandidate } from '@/lib/memory-quarantine';
+import { claimWebhookEvent, finishWebhookEvent } from '@/lib/webhook-event-ledger';
 
 /**
  * GET /api/webhooks/instagram
@@ -57,6 +60,22 @@ export async function GET(request: NextRequest) {
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
   let payload: InstagramWebhookPayload = {};
   let client: Partial<Client> | null = null;
+  let inboundEventClaimId: string | null = null;
+  let inboundEventClientId: string | null = null;
+  const finishInbound = async (
+    status: 'completed' | 'ignored' | 'failed' | 'manual_review',
+    error?: unknown,
+  ) => {
+    if (!inboundEventClaimId || !inboundEventClientId) return;
+    await finishWebhookEvent({
+      id: inboundEventClaimId,
+      clientId: inboundEventClientId,
+      status,
+      error,
+    });
+    inboundEventClaimId = null;
+    inboundEventClientId = null;
+  };
 
   try {
     const rawBody = await request.text();
@@ -154,6 +173,29 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
     if (!client.id) return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
     const resolvedClientId = client.id;
 
+    const rawMid = typeof messaging.message?.mid === 'string' ? messaging.message.mid.trim() : '';
+    const fallbackTimestamp = messaging.timestamp ? String(messaging.timestamp) : '';
+    const providerEventId = rawMid
+      || (entry?.id && fallbackTimestamp ? `${entry.id}:${fallbackTimestamp}:${targetUserId}:${isEcho ? 'echo' : 'in'}` : '')
+      || (isMockMode ? `ig-test-${crypto.randomUUID()}` : '');
+    if (!providerEventId) {
+      return NextResponse.json({ error: 'Provider event id is required.' }, { status: 400 });
+    }
+    const inboundClaim = await claimWebhookEvent({
+      provider: 'instagram',
+      clientId: resolvedClientId,
+      eventKey: providerEventId,
+    });
+    if (!inboundClaim.claimed) {
+      return NextResponse.json({
+        success: true,
+        duplicate: inboundClaim.disposition === 'duplicate',
+        status: inboundClaim.disposition,
+      }, { status: inboundClaim.disposition === 'duplicate' ? 200 : 202 });
+    }
+    inboundEventClaimId = inboundClaim.id;
+    inboundEventClientId = resolvedClientId;
+
     // 4. Check or Create Chat Session
     const { data: existingSession } = await supabaseAdmin
       .from('chat_sessions')
@@ -186,6 +228,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
       if (createErr || !newSession) {
         console.error('[Instagram Webhook] Error creating chat session:', createErr);
+        await finishInbound('failed', createErr);
         return NextResponse.json({ error: 'Erro ao criar sessão de chat.' }, { status: 500 });
       }
       session = newSession;
@@ -235,6 +278,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         })
         .eq('id', session.id);
 
+      await finishInbound('completed');
       return NextResponse.json(
         { success: true, message: isTerminationCommand ? 'Un-escalated Instagram session via operator command.' : 'Processed Instagram operator echo.' },
         { status: 200 }
@@ -272,6 +316,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
             })
             .eq('id', session.id);
 
+          await finishInbound('completed');
           return NextResponse.json({
             success: true,
             message: 'Ignore: AI in dynamic pause mode during human interaction.',
@@ -289,6 +334,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     if (session.opted_out || isOptOutRequest) {
       if (session.opted_out && !isOptOutRequest) {
+        await finishInbound('ignored');
         return NextResponse.json({ success: true, message: 'Ignore: Contact opted out from automated bot.' }, { status: 200 });
       }
 
@@ -317,9 +363,14 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         .eq('id', session.id);
 
       if (targetUserId) {
-        await sendInstagramMessage(targetUserId, optOutReply);
+        await sendInstagramMessage(targetUserId, optOutReply, undefined, undefined, {
+          clientId: resolvedClientId,
+          objectId: `${providerEventId}:opt_out`,
+          effectType: 'instagram_opt_out',
+        });
       }
 
+      await finishInbound('completed');
       return NextResponse.json({
         success: true,
         opted_out: true,
@@ -482,7 +533,11 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
     const pageToken = (client?.brand_identity as any)?.instagram_access_token || (client?.brand_identity as any)?.instagram_page_token;
     const delivery = targetUserId
-      ? await sendInstagramMessage(targetUserId, agentResult.reply, pageToken, agentResult.quickReplies)
+      ? await sendInstagramMessage(targetUserId, agentResult.reply, pageToken, agentResult.quickReplies, {
+          clientId: resolvedClientId,
+          objectId: `${providerEventId}:reply`,
+          effectType: 'instagram_dm_reply',
+        })
       : { success: false, status: 'failed' as const, error: 'Instagram recipient missing.' };
 
     const finalState = {
@@ -505,6 +560,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
       })
       .eq('id', session.id);
 
+    await finishInbound('completed');
     return NextResponse.json({
       success: true,
       reply: agentResult.reply,
@@ -516,6 +572,7 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
 
   } catch (error) {
     console.error('[Instagram Webhook] Internal Server Error:', error);
+    await finishInbound('failed', error);
     if (payload) {
       await saveWebhookToDlq({
         clientId: client?.id || null,

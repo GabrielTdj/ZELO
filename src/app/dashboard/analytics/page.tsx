@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { checkAuthSession } from '@/lib/auth';
 import { ChatSession, ChatSessionState } from '@/types/database.types';
+import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import {
   TrendingUp,
   MessageCircle,
@@ -16,6 +17,7 @@ import {
   RefreshCw,
   Zap,
   BarChart3,
+  Download,
 } from 'lucide-react';
 
 function InstagramIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -59,6 +61,21 @@ function AnalyticsContent() {
   const [period, setPeriod] = useState<'7d' | '30d' | '90d'>('30d');
   const [loading, setLoading] = useState(true);
   const [isUsingMock, setIsUsingMock] = useState(false);
+  const [weeklyReport, setWeeklyReport] = useState<{
+    periodDays: number;
+    generatedAt: string;
+    observed: {
+      newAppointments: number;
+      chatsEngaged: number;
+      postsCreated: number;
+      recoveredSessions: number;
+    };
+    operatorEstimate: {
+      ticketMedio: number | null;
+      estimatedPipelineValue: number | null;
+      disclaimer: string;
+    };
+  } | null>(null);
 
   const [metrics, setMetrics] = useState<{
     whatsapp: ChannelMetrics;
@@ -121,6 +138,46 @@ function AnalyticsContent() {
       const { data: sessions, error } = await query;
 
       if (error) throw error;
+
+      // Observed 7-day weekly summary (client-side download replaces paid SMTP cron emails)
+      const sevenDaysCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const [calRes, postsRes, weeklySessionsRes, clientRes] = await Promise.all([
+        supabase.from('calendar_events').select('id, status, created_at').eq('client_id', activeClientId).gte('created_at', sevenDaysCutoff),
+        supabase.from('instagram_posts').select('id, created_at').eq('client_id', activeClientId).gte('created_at', sevenDaysCutoff),
+        supabase.from('chat_sessions').select('id, state, followup_status, winback_status, last_message_at').eq('client_id', activeClientId).gte('last_message_at', sevenDaysCutoff),
+        supabase.from('clients').select(SAFE_CLIENT_SELECT).eq('id', activeClientId).maybeSingle(),
+      ]);
+
+      const weeklySessions = (weeklySessionsRes.data || []) as Array<{
+        id: string;
+        state?: { status?: string; followup_sent?: boolean; winback_status?: string };
+        followup_status?: string;
+        winback_status?: string;
+      }>;
+      const recoveredCount = weeklySessions.filter(
+        (ws) =>
+          (ws.followup_status === 'followup_sent' || ws.winback_status === 'winback_sent') &&
+          ws.state?.status === 'scheduled',
+      ).length;
+      const finParams = (clientRes.data?.financial_params || {}) as { ticket_medio?: number; currency_symbol?: string };
+      const ticketMedio = typeof finParams.ticket_medio === 'number' && finParams.ticket_medio > 0 ? finParams.ticket_medio : null;
+      const newAppointmentsCount = (calRes.data || []).length;
+
+      setWeeklyReport({
+        periodDays: 7,
+        generatedAt: new Date().toISOString(),
+        observed: {
+          newAppointments: newAppointmentsCount,
+          chatsEngaged: weeklySessions.length,
+          postsCreated: (postsRes.data || []).length,
+          recoveredSessions: recoveredCount,
+        },
+        operatorEstimate: {
+          ticketMedio,
+          estimatedPipelineValue: ticketMedio !== null ? Number((ticketMedio * newAppointmentsCount).toFixed(2)) : null,
+          disclaimer: 'Estimativa declarada pelo operador (ticket_medio × agendamentos observados); não representa receita líquida verificada.',
+        },
+      });
 
       setIsUsingMock(false);
 
@@ -227,6 +284,38 @@ function AnalyticsContent() {
       loadAnalyticsData();
     });
   }, [loadAnalyticsData]);
+
+  const downloadWeeklyReport = (format: 'csv' | 'json') => {
+    if (!weeklyReport) return;
+    const dateStamp = weeklyReport.generatedAt.slice(0, 10);
+    if (format === 'json') {
+      const blob = new Blob([JSON.stringify(weeklyReport, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `zelo-relatorio-semanal-${dateStamp}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const rows = [
+      ['categoria', 'metrica', 'valor', 'observacao'],
+      ['observado_7d', 'agendamentos_criados', String(weeklyReport.observed.newAppointments), 'Contagem calendar_events'],
+      ['observado_7d', 'chats_engajados', String(weeklyReport.observed.chatsEngaged), 'Contagem chat_sessions ativas'],
+      ['observado_7d', 'posts_criados', String(weeklyReport.observed.postsCreated), 'Contagem instagram_posts'],
+      ['observado_7d', 'sessoes_recuperadas', String(weeklyReport.observed.recoveredSessions), 'Follow-up/Winback com agendamento'],
+      ['estimativa_operador', 'ticket_medio_informado', String(weeklyReport.operatorEstimate.ticketMedio ?? 'nao_informado'), weeklyReport.operatorEstimate.disclaimer],
+      ['estimativa_operador', 'valor_estimado_pipeline', String(weeklyReport.operatorEstimate.estimatedPipelineValue ?? 'nao_calculado'), weeklyReport.operatorEstimate.disclaimer],
+    ];
+    const csv = rows.map((cols) => cols.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zelo-relatorio-semanal-${dateStamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="p-4 md:p-8 w-full max-w-full xl:max-w-7xl mx-auto space-y-8 text-zinc-900 dark:text-zinc-100 font-sans min-w-0 overflow-x-clip">
@@ -637,6 +726,67 @@ function AnalyticsContent() {
           </div>
         </div>
       </div>
+
+      {/* Weekly Report & Browser Export (Zero-SMTP) */}
+      {weeklyReport && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-white/10 shadow-sm space-y-4" data-testid="weekly-report-panel">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold font-syne text-zinc-900 dark:text-white">
+                Relatório Semanal Observado (Últimos 7 dias)
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Exportação direta no navegador (CSV / JSON), separando dados observados de estimativa do operador.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => downloadWeeklyReport('csv')}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                data-testid="export-weekly-csv-btn"
+              >
+                <Download className="w-4 h-4" /> Baixar CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadWeeklyReport('json')}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-mono font-bold flex items-center gap-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                data-testid="export-weekly-json-btn"
+              >
+                <Download className="w-4 h-4" /> Baixar JSON
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-zinc-500">Agendamentos (7d)</div>
+              <div className="text-lg font-bold mt-1">{weeklyReport.observed.newAppointments}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-zinc-500">Chats engajados (7d)</div>
+              <div className="text-lg font-bold mt-1">{weeklyReport.observed.chatsEngaged}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-zinc-500">Posts criados (7d)</div>
+              <div className="text-lg font-bold mt-1">{weeklyReport.observed.postsCreated}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <div className="text-zinc-500">Recuperados (7d)</div>
+              <div className="text-lg font-bold mt-1">{weeklyReport.observed.recoveredSessions}</div>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20 text-xs font-mono text-zinc-700 dark:text-zinc-300">
+            <span className="font-bold text-amber-700 dark:text-amber-300">Estimativa do Operador (não auditada): </span>
+            {weeklyReport.operatorEstimate.estimatedPipelineValue !== null
+              ? `R$ ${weeklyReport.operatorEstimate.estimatedPipelineValue.toLocaleString('pt-BR')} (base: ticket médio informado R$ ${weeklyReport.operatorEstimate.ticketMedio?.toLocaleString('pt-BR')}). `
+              : 'Ticket médio não informado pelo operador; projeção financeira não calculada. '}
+            {weeklyReport.operatorEstimate.disclaimer}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

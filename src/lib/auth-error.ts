@@ -35,7 +35,14 @@ export function classifyAuthFailure(error: unknown): AuthFailureKind {
   if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || status === 429) {
     return 'rate-limited';
   }
-  if (code === 'invalid_credentials' || name === 'authinvalidcredentialserror' || message.includes('invalid login credentials') || message.includes('email or password')) {
+  if (
+    code === 'invalid_credentials'
+    || name === 'authinvalidcredentialserror'
+    || message.includes('invalid login credentials')
+    || message.includes('email or password')
+    || message.includes('credenciais inválidas')
+    || message.includes('erro de login')
+  ) {
     return 'invalid-credentials';
   }
   if (status === 401 && (message.includes('api key') || message.includes('jwt') || message.includes('unauthorized'))) {
@@ -59,7 +66,7 @@ export function authFailureMessage(kind: AuthFailureKind, locale: string): strin
       ? 'The sandbox rejected this email or password. Confirm that this account exists in Zelo Auth Sandbox and that you are using its password.'
       : spanish
         ? 'El sandbox rechazó este correo o contraseña. Confirma que la cuenta existe en Zelo Auth Sandbox y usa su contraseña.'
-        : 'O sandbox recusou este e-mail ou senha. Confirme que esta conta existe no Zelo Auth Sandbox e use a senha dela.';
+        : 'Erro de Login: Verifique suas credenciais. O Zelo Auth Sandbox recusou este e-mail ou senha; confirme que esta conta existe e use a senha dela.';
   }
   if (kind === 'email-not-confirmed') {
     return english

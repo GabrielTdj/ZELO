@@ -20,6 +20,14 @@
     {
       "path": "/api/cron/report",
       "schedule": "0 9 * * 1"
+    },
+    {
+      "path": "/api/cron/dunning-check",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/growth-ads-pacing",
+      "schedule": "0 13 * * *"
     }
   ]
 }

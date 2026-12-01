@@ -10,7 +10,7 @@ import PreviewCarousel from '@/components/PreviewCarousel';
 import InteractiveStudioCanvas from '@/components/InteractiveStudioCanvas';
 import { renderSlidesClientSide } from '@/lib/client-renderer';
 import { 
-  Image as ImageIcon, Sparkles, Calendar, Check, RotateCw, ListFilter, Edit, Award, AlertCircle, Lock, ArrowRight
+  Sparkles, Check, RotateCw, ListFilter, Edit, Award, Lock, Download, Send
 } from 'lucide-react';
 import { Client, getPlanPermissions } from '@/lib/plan-gates';
 
@@ -60,6 +60,8 @@ function PostsContent() {
   const [editedCaption, setEditedCaption] = useState('');
   const [editedSlides, setEditedSlides] = useState<Slide[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishFeedback, setPublishFeedback] = useState<{ type: 'success' | 'simulated' | 'error'; message: string } | null>(null);
 
   const selectPost = useCallback((post: InstagramPost | null) => {
     setSelectedPost(post);
@@ -199,6 +201,76 @@ function PostsContent() {
     }
   };
 
+  const handleDownloadSlides = async () => {
+    if (!selectedPost || !client) return;
+    try {
+      const rendered = await renderSlidesClientSide(
+        {
+          ...selectedPost.content_draft,
+          slides: editedSlides.length ? editedSlides : selectedPost.content_draft?.slides || [],
+        },
+        client.name,
+      );
+      rendered.forEach((dataUrl, idx) => {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `zelo-post-${selectedPost.id}-slide-${idx + 1}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+    } catch (err) {
+      console.error('Error downloading PNG slides:', err);
+      alert('Não foi possível gerar os PNGs para download.');
+    }
+  };
+
+  const handlePublishInstagram = async () => {
+    if (!selectedPost || !client || publishing) return;
+    setPublishing(true);
+    setPublishFeedback(null);
+    try {
+      const renderedSlides = await renderSlidesClientSide(
+        {
+          ...selectedPost.content_draft,
+          slides: editedSlides.length ? editedSlides : selectedPost.content_draft?.slides || [],
+        },
+        client.name,
+      );
+      const res = await authenticatedFetch('/api/content/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client.id,
+          postId: selectedPost.id,
+          clientRenderedSlides: renderedSlides,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setPublishFeedback({ type: 'error', message: json.error || 'Falha ao publicar no Instagram.' });
+        return;
+      }
+      if (json.status === 'simulated') {
+        setPublishFeedback({
+          type: 'simulated',
+          message: json.message || 'Publicação simulada em modo de teste local; nenhum post foi enviado.',
+        });
+      } else {
+        setPublishFeedback({
+          type: 'success',
+          message: 'Post publicado no Instagram via Meta Graph API.',
+        });
+        setPosts((prev) => prev.map((p) => (p.id === selectedPost.id ? { ...p, status: 'posted' } : p)));
+        setSelectedPost((prev) => (prev ? { ...prev, status: 'posted' } : prev));
+      }
+    } catch {
+      setPublishFeedback({ type: 'error', message: 'Erro de comunicação ao publicar post.' });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   const filteredPosts = posts.filter(p => filter === 'all' || p.status === filter);
 
   if (loading) {
@@ -240,6 +312,151 @@ function PostsContent() {
 
       {/* Interactive Studio Canvas Live Playground */}
       <InteractiveStudioCanvas />
+
+      {/* Selected Post Workspace: Edit, Download PNG (all tiers) & Auto-Publish (Premium) */}
+      {selectedPost && (
+        <section
+          data-testid="selected-post-panel"
+          className="p-6 rounded-3xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <div>
+              <span className="text-[11px] font-mono uppercase text-amber-600 dark:text-amber-400 font-bold">
+                Post Selecionado • Status: {selectedPost.status}
+              </span>
+              <h2 className="text-xl font-bold font-outfit text-zinc-900 dark:text-white mt-0.5">
+                {selectedPost.content_draft?.slides?.[0]?.title || 'Carrossel Instagram'}
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setEditMode((prev) => !prev)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit className="w-4 h-4" />
+                {editMode ? 'Fechar Edição' : 'Editar Copy/Slides'}
+              </button>
+
+              <button
+                type="button"
+                data-testid="download-post-png-btn"
+                onClick={handleDownloadSlides}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Baixar PNGs
+              </button>
+
+              {client.active_tier === 'premium' ? (
+                <button
+                  type="button"
+                  data-testid="publish-instagram-btn"
+                  disabled={publishing}
+                  onClick={handlePublishInstagram}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-zinc-950 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {publishing ? <RotateCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  {publishing ? 'Publicando...' : 'Publicar no Instagram'}
+                </button>
+              ) : (
+                <Link
+                  href="/checkout?plan=premium"
+                  data-testid="upgrade-premium-publish-link"
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" /> Publicação Automática (Plano Premium)
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {publishFeedback && (
+            <div
+              data-testid="instagram-publish-feedback"
+              role={publishFeedback.type === 'error' ? 'alert' : 'status'}
+              className={`p-3.5 rounded-xl border text-xs font-mono ${
+                publishFeedback.type === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                  : publishFeedback.type === 'simulated'
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              }`}
+            >
+              {publishFeedback.message}
+            </div>
+          )}
+
+          <div className="space-y-6">
+            <PreviewCarousel post={selectedPost} clientActiveTier={client.active_tier} />
+
+            <div>
+              {editMode ? (
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="post-caption-edit" className="text-[11px] font-mono uppercase font-bold block mb-1">
+                      Legenda do Post
+                    </label>
+                    <textarea
+                      id="post-caption-edit"
+                      rows={4}
+                      value={editedCaption}
+                      onChange={(e) => setEditedCaption(e.target.value)}
+                      className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+                    />
+                  </div>
+                  {editedSlides.map((slide, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <span className="text-[10px] font-mono font-bold text-zinc-500">Slide {idx + 1}</span>
+                      <input
+                        type="text"
+                        value={slide.title}
+                        onChange={(e) => setEditedSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, title: e.target.value } : s)))}
+                        className="w-full p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-bold"
+                      />
+                      <textarea
+                        rows={2}
+                        value={slide.body}
+                        onChange={(e) => setEditedSlides((prev) => prev.map((s, i) => (i === idx ? { ...s, body: e.target.value } : s)))}
+                        className="w-full p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={savingEdit}
+                    onClick={handleSaveAndApprove}
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                  >
+                    {savingEdit ? <RotateCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    {savingEdit ? 'Salvando...' : 'Salvar e Aprovar'}
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-zinc-500 uppercase">Legenda</span>
+                    {typeof selectedPost.review_score === 'number' && (
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                        <Award className="w-3.5 h-3.5" /> Score: {selectedPost.review_score}/100
+                      </span>
+                    )}
+                  </div>
+                  <p className="whitespace-pre-line text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                    {selectedPost.content_draft?.caption}
+                  </p>
+                  {selectedPost.review_feedback && (
+                    <p className="text-[11px] font-mono text-zinc-500 border-t border-zinc-200 dark:border-zinc-800 pt-2">
+                      Revisão: {selectedPost.review_feedback}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Post Gallery Grid */}
       <div className="space-y-4">

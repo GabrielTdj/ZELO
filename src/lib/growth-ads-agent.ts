@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { sanitizePromptInput } from '@/lib/security';
 import { CalendarEvent, ChatSession, ChatSessionState } from '@/types/database.types';
+import { ExternalAdNetworkMetrics, fetchExternalAdNetworkMetrics } from '@/lib/ads-metrics-adapter';
 
 export interface FunnelConversionRates {
   impressions_to_clicks: number | null;
@@ -66,6 +67,10 @@ export interface GrowthAdsAnalysisResult {
   new_ad_copies: NewAdCopies;
   budget_allocation_recommendations: BudgetRecommendation[];
   learning_registered: boolean;
+  external_metrics?: {
+    meta_ads: ExternalAdNetworkMetrics;
+    google_ads: ExternalAdNetworkMetrics;
+  };
 }
 
 export interface BayesianEfficiencyResult {
@@ -139,8 +144,18 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
   const safeClientId = sanitizePromptInput(clientId);
   if (!safeClientId || safeClientId !== clientId) throw new Error('Client ID inválido.');
 
-  const { data: client, error: clientError } = await supabaseAdmin.from('clients').select('id').eq('id', safeClientId).maybeSingle();
+  const { data: client, error: clientError } = await supabaseAdmin.from('clients').select('id, brand_identity').eq('id', safeClientId).maybeSingle();
   if (clientError || !client) throw new Error('Cliente não encontrado.');
+  const brandIdentity = (client.brand_identity && typeof client.brand_identity === 'object'
+    ? client.brand_identity
+    : {}) as Record<string, unknown>;
+  const externalMetrics = await fetchExternalAdNetworkMetrics({
+    metaAdAccountId: typeof brandIdentity.meta_ad_account_id === 'string' ? brandIdentity.meta_ad_account_id : null,
+    googleCustomerId: typeof brandIdentity.google_ads_customer_id === 'string' ? brandIdentity.google_ads_customer_id : null,
+  });
+  const totalExternalImpressions = (externalMetrics.meta_ads.impressions ?? 0) + (externalMetrics.google_ads.impressions ?? 0);
+  const totalExternalClicks = (externalMetrics.meta_ads.clicks ?? 0) + (externalMetrics.google_ads.clicks ?? 0);
+  const hasExternalImpressions = externalMetrics.meta_ads.status === 'available' || externalMetrics.google_ads.status === 'available';
   const [{ data: sessions, error: sessionsError }, { data: events, error: eventsError }] = await Promise.all([
     supabaseAdmin.from('chat_sessions').select('*').eq('client_id', safeClientId),
     supabaseAdmin.from('calendar_events').select('*').eq('client_id', safeClientId),
@@ -184,13 +199,19 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
     timestamp: new Date().toISOString(),
     client_id: safeClientId,
     conversion_rates: {
-      impressions_to_clicks: null,
-      clicks_to_captured: null,
+      impressions_to_clicks: hasExternalImpressions && totalExternalImpressions > 0 ? percentage(totalExternalClicks, totalExternalImpressions) : null,
+      clicks_to_captured: hasExternalImpressions && totalExternalClicks > 0 ? percentage(allSessions.length, totalExternalClicks) : null,
       captured_to_qualified: qualificationRate,
       qualified_to_scheduled: bookingRate,
       overall_conversion: overallRate,
       evidence: 'observed_database_counts',
-      details: { impressions: null, clicks: null, captured_leads: allSessions.length, qualified_leads: qualified, scheduled_bookings: scheduled },
+      details: {
+        impressions: hasExternalImpressions ? totalExternalImpressions : null,
+        clicks: hasExternalImpressions ? totalExternalClicks : null,
+        captured_leads: allSessions.length,
+        qualified_leads: qualified,
+        scheduled_bookings: scheduled,
+      },
     },
     funnel_bottlenecks: bottlenecks,
     top_performing_utms: [...byUtm.values()].map((row) => ({
@@ -213,5 +234,6 @@ export async function runGrowthAdsFunnelAgent(clientId: string): Promise<GrowthA
     },
     budget_allocation_recommendations: [],
     learning_registered: false,
+    external_metrics: externalMetrics,
   };
 }

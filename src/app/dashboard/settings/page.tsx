@@ -7,7 +7,7 @@ import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
 import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
 import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import { 
-  TrendingUp, RotateCw, Save, Sparkles, Building2, CreditCard
+  TrendingUp, RotateCw, Save, Sparkles, Building2, CreditCard, ShieldAlert
 } from 'lucide-react';
 
 interface Client {
@@ -54,6 +54,25 @@ function SettingsContent() {
   const [custoCriacaoPost, setCustoCriacaoPost] = useState<number>(0);
   const [weeklyReportEnabled, setWeeklyReportEnabled] = useState<boolean>(false);
 
+  const [cancellingSubscription, setCancellingSubscription] = useState(false);
+  const [cancelPolicy, setCancelPolicy] = useState<{
+    mode?: string;
+    withinWithdrawalWindow?: boolean;
+    summary?: string;
+    accessUntil?: string;
+    dataRetentionUntil?: string;
+    currentCancellation?: { status?: string; requestedAt?: string; accessUntil?: string } | null;
+  } | null>(null);
+  const [cancelResult, setCancelResult] = useState<{
+    success?: boolean;
+    mode?: string;
+    message?: string;
+    accessUntil?: string;
+    dataRetentionUntil?: string;
+    refundStatus?: string;
+    error?: string;
+  } | null>(null);
+
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
     try {
       if (!profile.client_id || (clientId && clientId !== profile.client_id)) return;
@@ -99,6 +118,22 @@ function SettingsContent() {
       }
 
       await loadClientsAndSelectActive(auth.profile);
+      if (auth.profile.client_id) {
+        try {
+          const cancelRes = await authenticatedFetch(`/api/subscription/cancel?clientId=${encodeURIComponent(auth.profile.client_id)}`);
+          if (cancelRes.ok) {
+            const cancelJson = await cancelRes.json();
+            if (cancelJson.policy) {
+              setCancelPolicy({
+                ...cancelJson.policy,
+                currentCancellation: cancelJson.currentCancellation ?? null,
+              });
+            }
+          }
+        } catch {
+          // Policy preview unavailable; button still executes server-side validation
+        }
+      }
     };
 
     initSettings();
@@ -169,6 +204,47 @@ function SettingsContent() {
     }
   };
 
+  const handleCancelSubscription = async () => {
+    if (!client || cancellingSubscription) return;
+    setCancellingSubscription(true);
+    setCancelResult(null);
+    try {
+      const res = await authenticatedFetch('/api/subscription/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: client.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCancelResult({ error: data.error || 'Não foi possível cancelar a assinatura.' });
+        return;
+      }
+      setCancelResult({
+        success: true,
+        mode: data.mode,
+        message: data.message,
+        accessUntil: data.accessUntil,
+        dataRetentionUntil: data.dataRetentionUntil,
+        refundStatus: data.refundStatus,
+      });
+      if (data.activeTier) {
+        setClient((prev) => (prev ? { ...prev, active_tier: data.activeTier } : prev));
+      }
+      setCancelPolicy((prev) => ({
+        ...(prev || {}),
+        currentCancellation: {
+          status: data.mode === 'cdc_art49_withdrawal' ? 'cancelled_cdc_art49' : 'scheduled_cancel',
+          requestedAt: new Date().toISOString(),
+          accessUntil: data.accessUntil,
+        },
+      }));
+    } catch {
+      setCancelResult({ error: 'Erro de comunicação ao cancelar assinatura.' });
+    } finally {
+      setCancellingSubscription(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-zinc-400 gap-3">
@@ -194,19 +270,11 @@ function SettingsContent() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Link
-            href={client ? `/dashboard/settings/integrations?clientId=${client.id}` : '/dashboard/settings/integrations'}
-            className="min-h-[44px] px-4 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold font-syne flex items-center gap-2 transition-all shadow-sm"
-          >
-            <CreditCard className="w-4 h-4" />
-            Integrar PIX (Mercado Pago / Asaas)
-          </Link>
-
           <button
             type="button"
             onClick={handleUpdateSettings}
             disabled={saving}
-            className="btn-primary px-6 py-3 rounded-xl text-xs font-bold font-syne flex items-center gap-2 shadow-xl"
+            className="btn-primary min-h-[44px] px-6 py-3 rounded-xl text-xs font-bold font-syne flex items-center gap-2 shadow-xl"
           >
             {saving ? <RotateCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             {saving ? 'Salvando...' : 'Salvar Alterações'}
@@ -323,19 +391,75 @@ function SettingsContent() {
           </div>
         </div>
 
-        <div className="p-6 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900/80 shadow-sm space-y-4">
+        <div data-testid="subscription-cancel-section" className="p-6 border border-zinc-200 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900/80 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h3 className="text-base font-bold font-syne text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-emerald-500" /> Catálogo de Assinatura
+              <CreditCard className="w-4 h-4 text-emerald-500" /> Assinatura &amp; Gateway Mercado Pago
             </h3>
             <span className="text-xs font-mono font-extrabold uppercase px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 w-fit">
-              Pendente de aprovação
+              Plano atual: {client.active_tier}
             </span>
           </div>
 
           <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            O catálogo local ainda não possui versão comercial aprovada. Preços, condições e checkout permanecem bloqueados até a aprovação registrada do responsável.
+            Assinatura em BRL processada exclusivamente pelo Mercado Pago, sem fidelidade e sem multa rescisória. Dentro de 7 dias da contratação (CDC Art. 49), o cancelamento solicita reembolso integral; após 7 dias, a renovação é encerrada mantendo o acesso até o fim do ciclo. Dados operacionais e registros fiscais são preservados por 30 dias.
           </p>
+
+          {cancelPolicy?.summary && (
+            <p className="text-xs font-mono text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+              {cancelPolicy.summary}
+            </p>
+          )}
+
+          {cancelPolicy?.currentCancellation?.status && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 font-mono">
+              Status de cancelamento registrado: <strong>{cancelPolicy.currentCancellation.status}</strong>
+              {cancelPolicy.currentCancellation.accessUntil
+                ? ` • Acesso até ${new Date(cancelPolicy.currentCancellation.accessUntil).toLocaleDateString('pt-BR')}`
+                : ''}
+            </div>
+          )}
+
+          {cancelResult && (
+            <div
+              data-testid="cancel-subscription-result"
+              role={cancelResult.error ? 'alert' : 'status'}
+              className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                cancelResult.error
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              }`}
+            >
+              <p className="font-bold">{cancelResult.error || cancelResult.message}</p>
+              {!cancelResult.error && (
+                <p className="font-mono text-[11px]">
+                  Multa: R$ 0,00 • Retenção de dados/fiscais até{' '}
+                  {cancelResult.dataRetentionUntil ? new Date(cancelResult.dataRetentionUntil).toLocaleDateString('pt-BR') : '30 dias'}
+                  {cancelResult.refundStatus ? ` • Reembolso: ${cancelResult.refundStatus}` : ''}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href={`/checkout?plan=${encodeURIComponent(client.active_tier === 'pending' ? 'intermediate' : client.active_tier)}`}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold font-syne inline-flex items-center gap-2 transition-colors"
+            >
+              <CreditCard className="w-4 h-4" /> Gerenciar / Alterar Plano
+            </Link>
+
+            <button
+              type="button"
+              data-testid="cancel-subscription-btn"
+              onClick={handleCancelSubscription}
+              disabled={cancellingSubscription}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold font-syne inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {cancellingSubscription ? <RotateCw className="w-4 h-4 animate-spin" /> : <ShieldAlert className="w-4 h-4" />}
+              {cancellingSubscription ? 'Cancelando...' : 'Cancelar assinatura (1 clique)'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

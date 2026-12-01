@@ -79,7 +79,7 @@ function IntegrationsContent() {
           <div className="space-y-2">
             <h1 className="text-xl md:text-2xl font-bold">Credenciais de pagamento bloqueadas no navegador</h1>
             <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
-              Tokens de Mercado Pago ou Asaas não podem ser lidos, testados ou gravados por esta tela. A configuração exige cofre server-side, autorização administrativa, sandbox do provedor e reconciliação antes de qualquer cobrança.
+              Tokens do Mercado Pago não podem ser lidos, testados ou gravados por esta tela. A configuração do gateway único exige variáveis server-side, autorização administrativa, sandbox do provedor e reconciliação antes de qualquer cobrança.
             </p>
           </div>
         </div>

@@ -130,7 +130,9 @@ const VALID_WORDS = new Set([
   'maquiagem', 'diferentes', 'continuam', 'certo', 'exemplos', 'ilustram', 'tela', 'nenhuma', 'ativada', 'aqui',
   'pensada', 'leitura', 'participa', 'inclui', 'alem', 'continuidade', 'publicada', 'enviar', 'sozinha', 'conheca',
   'apenas', 'fizerem', 'sentido', 'traga', 'trabalhar', 'acionado', 'claros',
-    '10s', '2h', '18h', '24h', '5s', '5x', '1h', '30s', '15m', '60s', '90s', '3s', '4s', '2s', '1s', '10x', '3x', '2x', 'crm', 'cac', 'mrr', 'arr', 'ltv', 'roas'
+    '10s', '2h', '18h', '24h', '5s', '5x', '1h', '30s', '15m', '60s', '90s', '3s', '4s', '2s', '1s', '10x', '3x', '2x', 'crm', 'cac', 'mrr', 'arr', 'ltv', 'roas',
+    // Scope-aligned plan and product terms restored on homepage.
+    'freebusy', 'pacing', 'cobranca', 'sinal', 'pix', 'cartao', 'asaas', 'mp', 'pago', 'piloto', 'conversoes', 'utms', 'incluir'
 ]);
 
 let serverProcess = null;
@@ -141,7 +143,7 @@ let appCopy = null;
 function killServer(pid) {
   return new Promise((resolve) => {
     if (process.platform === 'win32') {
-      exec(`taskkill /pid ${pid} /f /t`, { timeout: 3000 }, () => resolve());
+      exec(`taskkill /pid ${pid} /f /t`, { timeout: 5000 }, () => setTimeout(resolve, 500));
     } else {
       try { process.kill(-pid); } catch {
         try { process.kill(pid); } catch {}
@@ -154,13 +156,15 @@ function killServer(pid) {
 // Cleanup hook
 async function cleanup() {
   if (serverProcess && serverProcess.pid) {
-    console.log(`Stopping Next.js server (PID: ${serverProcess.pid})...`);
-    await killServer(serverProcess.pid);
+    const pid = serverProcess.pid;
     serverProcess = null;
+    console.log(`Stopping Next.js server (PID: ${pid})...`);
+    await killServer(pid);
   }
   if (appCopy) {
-    appCopy.dispose();
+    const targetCopy = appCopy;
     appCopy = null;
+    targetCopy.dispose();
   }
 }
 
@@ -221,7 +225,7 @@ async function run() {
     appCopy = createIsolatedAppCopy(path.join(__dirname, '..'));
 
     const nextBin = require.resolve('next/dist/bin/next');
-    serverProcess = spawn(process.execPath, [nextBin, 'dev', '--webpack', '-H', '127.0.0.1', '-p', port.toString()], {
+    serverProcess = spawn(process.execPath, ['--max-old-space-size=4096', nextBin, 'dev', '--webpack', '-H', '127.0.0.1', '-p', port.toString()], {
       cwd: appCopy.directory,
       env: serverEnvironment,
       shell: false,

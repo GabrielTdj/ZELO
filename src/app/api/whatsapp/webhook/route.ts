@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getCalendarBusySlots, createCalendarEvent, updateCalendarEvent } from '@/lib/google-calendar';
 import { runChatAgent, generateLeadBriefing } from '@/lib/ai-agent';
 import { normalizePhoneNumber } from '@/lib/phone-normalizer';
-import { getEvolutionWebhookSecret, validateWebhookSecret, isSafeUrl } from '@/lib/security';
+import { getEvolutionWebhookSecret, validateWebhookSecret } from '@/lib/security';
 import { withApiErrorHandler } from '@/lib/api-error-handler';
 import { saveWebhookToDlq } from '@/lib/dlq';
 import { notifyAdmin } from '@/lib/admin-notifier';
@@ -17,6 +17,7 @@ import { buildAgentActionKey, evaluateAgentActionPolicy } from '@/lib/agent-acti
 import { claimAgentActionEffect, finishAgentActionEffect } from '@/lib/agent-action-ledger';
 import { queueMemoryCandidate } from '@/lib/memory-quarantine';
 import { claimWebhookEvent, finishWebhookEvent } from '@/lib/webhook-event-ledger';
+import { claimDeliveryEffect, finishDeliveryEffect } from '@/lib/delivery-ledger';
 
 // Webhook endpoint: /api/whatsapp/webhook?slug=client-slug
 export const POST = withApiErrorHandler(async function POST(request: NextRequest) {
@@ -364,36 +365,21 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         })
         .eq('id', session.id);
 
-      // Dispatch polite removal confirmation via Evolution API if configured
-      const evoUrl = process.env.EVOLUTION_API_URL;
-      const evoKey = process.env.EVOLUTION_API_KEY;
-      const instanceName = client.slug;
-
-      if (!isMockMode && evoUrl && evoKey) {
-        const sendUrl = `${evoUrl}/message/sendText/${instanceName}`;
-        const urlCheck = isSafeUrl(sendUrl);
-        if (!urlCheck.safe) {
-          console.error(`[SSRF Guard] Blocked unsafe Evolution API URL: ${urlCheck.reason}`);
-        } else {
-          try {
-            await fetch(sendUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'apikey': evoKey,
-              },
-              body: JSON.stringify({
-                number: leadPhone,
-                textMessage: { text: optOutReply },
-              }),
-              signal: AbortSignal.timeout(2500),
-            });
-          } catch (sendError) {
-            console.error('Failed to send Opt-Out confirmation via Evolution API:', sendError);
-          }
-        }
-      } else {
-        console.log('[WhatsApp Simulation] Opt-out reply simulated; recipient and content omitted from logs.');
+      // Dispatch polite removal confirmation via unified WhatsApp notifier
+      const optOutClaim = await claimDeliveryEffect({
+        clientId: client.id,
+        effectType: 'whatsapp_opt_out_reply',
+        objectId: `${session.id}:${providerEventId}`,
+        channel: 'whatsapp',
+      });
+      if (optOutClaim.claimed) {
+        const delivery = await sendWhatsAppText(leadPhone, optOutReply, client.slug);
+        await finishDeliveryEffect({
+          id: optOutClaim.id,
+          clientId: client.id,
+          status: delivery.status,
+          error: delivery.status === 'failed' ? delivery.error : undefined,
+        });
       }
 
       await finishInbound('completed');
@@ -559,36 +545,20 @@ export const POST = withApiErrorHandler(async function POST(request: NextRequest
         adminWebhookUrl: brandIdentity?.admin_webhook_url,
       });
 
-      const evoUrl = process.env.EVOLUTION_API_URL;
-      const evoKey = process.env.EVOLUTION_API_KEY;
-      const instanceName = client.slug;
-
-      if (!isMockMode && evoUrl && evoKey) {
-        const handoverSendUrl = `${evoUrl}/message/sendText/${instanceName}`;
-        const handoverUrlCheck = isSafeUrl(handoverSendUrl);
-        if (!handoverUrlCheck.safe) {
-          console.error(`[SSRF Guard] Blocked unsafe Evolution API URL for handover: ${handoverUrlCheck.reason}`);
-        } else {
-          try {
-            await fetch(handoverSendUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'apikey': evoKey,
-              },
-              body: JSON.stringify({
-                number: leadPhone,
-                options: { delay: 1000, presence: 'composing' },
-                textMessage: { text: bufferReply },
-              }),
-              signal: AbortSignal.timeout(2500),
-            });
-          } catch (sendError) {
-            console.error('Failed to send Handover buffer reply via Evolution API:', sendError);
-          }
-        }
-      } else {
-        console.log('[WhatsApp Simulation] Handover reply simulated; recipient and content omitted from logs.');
+      const handoverClaim = await claimDeliveryEffect({
+        clientId: client.id,
+        effectType: 'whatsapp_handover_reply',
+        objectId: `${session.id}:${providerEventId}`,
+        channel: 'whatsapp',
+      });
+      if (handoverClaim.claimed) {
+        const delivery = await sendWhatsAppText(leadPhone, bufferReply, client.slug);
+        await finishDeliveryEffect({
+          id: handoverClaim.id,
+          clientId: client.id,
+          status: delivery.status,
+          error: delivery.status === 'failed' ? delivery.error : undefined,
+        });
       }
 
       await finishInbound('completed');

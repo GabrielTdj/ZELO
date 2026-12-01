@@ -107,7 +107,7 @@ async function connectDatabase(postgres, name, createRoles) {
 async function main() {
   const inventory = await inspectMigrationInventory();
   assert.equal(inventory.manifestMatches, true, 'legacy migration bytes must match the preservation manifest');
-  assert.equal(inventory.files.length, 16, '15 preserved migrations plus the additive first-company candidate');
+  assert.equal(inventory.files.length, 17, '15 preserved migrations plus additive provisioning and instagram inbound candidates');
   assert(inventory.files.some(file => file.name === '20260915180000_first_company_provisioning.sql'));
   assert.equal(inventory.nonNumericNames.length, 4);
   assert.equal(inventory.duplicateVersions.some(group => group.version === '20260820'), true);

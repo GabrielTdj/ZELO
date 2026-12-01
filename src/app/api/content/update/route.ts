@@ -44,7 +44,7 @@ async function processAndUploadSlides(slides: string[], id: string): Promise<str
       if (safe) {
         publicUrls.push(urlData.publicUrl);
       } else {
-        publicUrls.push(urlData.publicUrl);
+        throw new Error('URL pública do slide bloqueada pela política SSRF.');
       }
     }
   }

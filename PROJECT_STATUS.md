@@ -1,8 +1,30 @@
 # Zelo.AI — estado, decisões e nível de prova
 
-> Snapshot principal: 2026-09-20; blocos anteriores são históricos.
+> Snapshot principal: 2026-11-30; blocos anteriores são históricos.
 > Remediação canônica: `docs/handoffs/ZELO_REMEDIATION_HANDOFF.md`
 > Código, harness, prompts e documentos não provam integração, produção, conformidade jurídica ou validação comercial.
+
+## Decisões aprovadas do proprietário e fechamento local — 2026-11-30
+
+- **Páginas públicas e i18n:** preservadas as alterações locais do proprietário em `src/app/page.tsx`, `src/app/experiencia/page.tsx`, `src/components/HomeHero.tsx`, `src/components/navbar.tsx`, `src/lib/i18n.ts`, `tests/e2e/specs/public-claims.spec.ts` e `tests/e2e/specs/i18n-language-switcher.spec.ts`, integradas ao catálogo aprovado e sem fabricação de prova comercial ou métricas externas.
+- **Pagamentos e Assinatura (Mercado Pago único / BRL):**
+  - Aprovada explicitamente a versão `2026-11-30-approved-v1` em `src/lib/pricing-catalog.ts` (`basic` R$ 199, `intermediate` R$ 399, `premium` R$ 799, `growth_media_ads` R$ 299 e add-ons R$ 49/R$ 99).
+  - Liberado `/checkout` (`POST /api/checkout/mercadopago`), preservando `?plan=` e `?addon=` entre `/login`, `/admin` e `/checkout`.
+  - Mantido `/api/webhooks/asaas` em modo fail-closed (`503`) e removidas referências de Asaas/BYOK e o link de `/dashboard/settings/integrations` da UI; o backend permanece protegido.
+  - Adicionado cancelamento em 1 clique em `POST /api/subscription/cancel` e `/dashboard/settings` seguindo CDC Art. 49 (arrependimento até 7 dias com reembolso/simulação explícita e 0 multa; após 7 dias mantém acesso até o fim do ciclo e retenção de 30 dias para dados/registros fiscais).
+- **Marketing, Instagram, Ads, LPs, Memória & Endpoints:**
+  - Instagram (`/dashboard/posts` + `POST /api/content/publish`): download PNG em `basic`/`intermediate` e publicação automática via Meta Graph API restrita a `premium` (`REAL_INSTAGRAM=true`, `outbound_delivery_effects`). Webhook `/api/webhooks/instagram` atualizado com `inbound_webhook_events` (`20261130120000_instagram_inbound_webhook_provider.sql`).
+  - Ads (`/dashboard/ads` + `src/lib/ads-metrics-adapter.ts`): conectado `/api/ads/funnel-analysis` e adaptador fail-closed Meta/Google Ads (`REAL_ADS_METRICS=true`, retorna `unavailable` sem inventar métricas quando ausente).
+  - Landing Pages (`/dashboard/landing-page`, `POST /api/landing-page/review`, `/admin`, `/lp/[slug]`): fluxo completo de submissão de 5 evidências auditáveis e aprovação/rejeição/despublicação restrita a `admin`; URL canônica baseada em `NEXT_PUBLIC_APP_URL`.
+  - Memória e endpoints operacionais: adicionado `GET /api/memory/review` + UI em `/dashboard/faq`; conectado `/api/lead/anonymize` em `/dashboard/leads`; `/admin` expandido para `admin` com `preflight-status`, `sre/inspect`, reconciliação manual sem auto-replay (`POST /api/admin/dlq`) e revisão de `/lp`; conectados `/api/campaigns/winback`, `/api/chat/stream`, `/api/whatsapp/simulate` (somente modo teste) e `/api/onboarding/check`.
+- **Relatório Semanal & Renderer Serverless ($0 infra):**
+  - `/dashboard/analytics`: visualização dos últimos 7 dias observados separada da estimativa do operador, com download CSV e JSON no navegador sem SMTP.
+  - `src/lib/renderer.ts`: removido `@playwright/test` (`chromium`) do runtime da aplicação e migrado para `next/og` `ImageResponse` (compatível com Vercel Serverless).
+- **Hardening, Observabilidade & Crons:**
+  - `whatsapp/webhook` migrado para `sendWhatsAppText` com ledger `outbound_delivery_effects`; `whatsapp/qr` atualizado para respeitar `ZELO_TEST_MODE`/`REAL_WHATSAPP`/`ZELO_PILOT_MODE`; corrigido bloqueio SSRF em `content/update`.
+  - Adicionado `src/instrumentation.ts` (`@sentry/nextjs` v10 para Next 16) com scrubbing LGPD; CSP em `next.config.ts` sem domínios Stripe; `vercel.json` com crons diários Hobby-compatíveis (`dunning-check`, `growth-ads-pacing`) e `.github/workflows/reminders-cron.yml` documentando a limitação do Vercel Hobby (1x/dia) para disparo horário opcional de `/api/cron/reminders`.
+  - Tipagem estrita aplicada às 8 tabelas em `src/types/database.types.ts` conforme `schema.sql`.
+- **Gate remoto pendente:** nenhuma alteração remota (Supabase SQL/push, commits/push Git ou chamadas reais a provedores) foi executada; reconciliação remota e deploy continuam aguardando credenciais de ambiente e confirmação explícita do proprietário (`WAITING_EXTERNAL` / `PRODUCTION_NOT_AUTHORIZED`).
 
 ## Orquestrador de readiness do MVP — 2026-09-20
 

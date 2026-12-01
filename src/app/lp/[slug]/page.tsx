@@ -32,21 +32,22 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       .eq('client_id', clientData.id)
       .maybeSingle();
 
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://zeloai.vercel.app').replace(/\/+$/, '');
     const isApproved = lpData?.is_published === true && lpData?.claim_review_status === 'approved';
     const title = isApproved ? lpData.headline : `${clientData.name} | Conteúdo indisponível`;
     const description = isApproved ? lpData.subheadline : 'Esta página ainda não possui conteúdo público aprovado.';
-    const imageUrl = clientData.logo_url || 'https://zelo.ai/og-default.png';
+    const imageUrl = clientData.logo_url || `${appUrl}/og-default.png`;
 
     return {
       title: `${title} | ${clientData.name}`,
       description,
       alternates: {
-        canonical: `https://zelo.ai/lp/${slug}`,
+        canonical: `${appUrl}/lp/${slug}`,
       },
       openGraph: {
         title: `${title} | ${clientData.name}`,
         description,
-        url: `https://zelo.ai/lp/${slug}`,
+        url: `${appUrl}/lp/${slug}`,
         siteName: clientData.name,
         images: [
           {
@@ -68,11 +69,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       robots: isApproved ? undefined : { index: false, follow: false },
     };
   } catch {
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://zeloai.vercel.app').replace(/\/+$/, '');
     return {
       title: 'Página indisponível | Zelo.AI',
       description: 'Não foi possível confirmar conteúdo público aprovado para esta página.',
       alternates: {
-        canonical: `https://zelo.ai/lp/${slug}`,
+        canonical: `${appUrl}/lp/${slug}`,
       },
       robots: { index: false, follow: false },
     };

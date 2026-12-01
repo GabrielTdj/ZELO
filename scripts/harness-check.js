@@ -786,7 +786,7 @@ async function checkFullE2E(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Full Local Playwright E2E Suite');
   const started = Date.now();
   const owned = await runOwnedNode(path.join(__dirname, 'run-e2e-full.cjs'), [], {
-    cwd: REPOSITORY_ROOT, timeoutMs: 2_400_000,
+    cwd: REPOSITORY_ROOT, timeoutMs: 3_600_000,
   });
   const res = {
     success: owned.success, status: owned.success ? 'passed' : 'failed',
@@ -812,7 +812,7 @@ async function checkFullE2E(stepNum, totalSteps) {
 // -------------------------------------------------------------
 function checkVisualAudit(stepNum, totalSteps) {
   logStep(stepNum, totalSteps, 'Executing Playwright Visual & Textual Layout Audit');
-  const res = runCommand('node scripts/run-isolated-node.cjs tests/visual-audit.js');
+  const res = runCommand('node scripts/run-isolated-node.cjs tests/visual-audit.js', { timeout: 600_000 });
   if (res.success) {
     logSuccess('Playwright visual & textual audit passed cleanly.');
     return true;

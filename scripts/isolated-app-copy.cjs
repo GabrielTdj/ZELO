@@ -39,7 +39,7 @@ function createIsolatedAppCopy(repositoryRoot) {
     if (fs.existsSync(nodeModules)) fs.unlinkSync(nodeModules);
     // Windows may retain a just-exited server's file handles briefly. Retry
     // only filesystem cleanup; never rerun tests or hide persistent failure.
-    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(directory, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
   };
   try {
     fs.cpSync(repositoryRoot, directory, {

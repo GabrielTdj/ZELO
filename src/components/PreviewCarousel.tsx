@@ -99,17 +99,19 @@ export default function PreviewCarousel({ post, clientActiveTier = 'basic' }: Pr
       {/* Visual Slide Display Frame (3 cols) */}
       <div className="lg:col-span-3 flex flex-col items-center">
         {/* Toggle Mode Tab Switch */}
-        <div className="flex gap-1.5 mb-6 bg-[#f4f4f0] p-1 rounded-full border border-slate-200">
+        <div className="flex flex-wrap justify-center gap-1.5 mb-6 bg-[#f4f4f0] p-1 rounded-2xl border border-slate-200 max-w-full">
           <button
+            type="button"
             onClick={() => setRenderMode('html')}
-            className={`px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 rounded-full transition-all duration-200 cursor-pointer ${renderMode === 'html' ? 'bg-[#0f172a] text-white' : 'text-[#475569] hover:text-[#0f172a]'}`}
+            className={`min-h-[36px] px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 rounded-full transition-all duration-200 cursor-pointer ${renderMode === 'html' ? 'bg-[#0f172a] text-white' : 'text-[#475569] hover:text-[#0f172a]'}`}
             style={{ border: 'none' }}
           >
             <Eye size={12} className={renderMode === 'html' ? 'text-[#d97706]' : ''} /> Visualização HTML
           </button>
           <button
+            type="button"
             onClick={() => setRenderMode('image')}
-            className={`px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 rounded-full transition-all duration-200 cursor-pointer ${renderMode === 'image' ? 'bg-[#0f172a] text-white' : 'text-[#475569] hover:text-[#0f172a]'}`}
+            className={`min-h-[36px] px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 rounded-full transition-all duration-200 cursor-pointer ${renderMode === 'image' ? 'bg-[#0f172a] text-white' : 'text-[#475569] hover:text-[#0f172a]'}`}
             style={{ border: 'none' }}
           >
             <ImageIcon size={12} className={renderMode === 'image' ? 'text-[#d97706]' : ''} /> Renderização Real (PNG) {clientActiveTier !== 'premium' && '🔒'}
@@ -209,27 +211,37 @@ export default function PreviewCarousel({ post, clientActiveTier = 'basic' }: Pr
 
           {/* Side Nav Arrows inside slide */}
           <button
+            type="button"
+            aria-label="Slide anterior"
             onClick={handlePrev}
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 border border-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/70 border border-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
           >
             <ChevronLeft size={16} />
           </button>
           <button
+            type="button"
+            aria-label="Próximo slide"
             onClick={handleNext}
-            className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 border border-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/70 border border-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
           >
             <ChevronRight size={16} />
           </button>
         </div>
 
         {/* Slide Indicators / Dots */}
-        <div className="flex gap-2 mt-5">
+        <div className="flex flex-wrap justify-center gap-1 mt-4">
           {slides.map((_, i) => (
             <button
               key={i}
+              type="button"
+              aria-label={`Ir para slide ${i + 1}`}
               onClick={() => setCurrentIndex(i)}
-              className={`w-2.5 h-2.5 rounded-full transition-all cursor-pointer ${currentIndex === i ? 'bg-[#d97706] scale-125' : 'bg-slate-300 hover:bg-slate-400'}`}
-            />
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full cursor-pointer"
+            >
+              <span
+                className={`w-2.5 h-2.5 rounded-full transition-all ${currentIndex === i ? 'bg-[#d97706] scale-125' : 'bg-slate-300 hover:bg-slate-400'}`}
+              />
+            </button>
           ))}
         </div>
       </div>

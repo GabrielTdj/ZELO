@@ -78,7 +78,7 @@ export default defineConfig({
   webServer: disableWebServer ? undefined : {
     // Invoke the installed CLI directly. On Windows, the extra npx/cmd wrapper
     // can outlive Playwright and leave Next's start-server child on port 3015.
-    command: 'node ./node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 3015',
+    command: 'node --max-old-space-size=4096 ./node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 3015',
     cwd: appDirectory,
     url: 'http://127.0.0.1:3015/api/healthz',
     reuseExistingServer: false,

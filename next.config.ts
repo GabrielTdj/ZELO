@@ -10,6 +10,7 @@ if (requestedTestDistDir && !/^\.next-[a-z0-9-]+$/.test(requestedTestDistDir)) {
 
 const nextConfig: NextConfig = {
   distDir: requestedTestDistDir || '.next',
+  serverExternalPackages: ['googleapis'],
   typescript: requestedTestDistDir
     ? { tsconfigPath: 'tsconfig.next-test.json' }
     : undefined,
@@ -50,12 +51,12 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://www.googletagmanager.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
-              "img-src 'self' blob: data: https://*.supabase.co https://*.stripe.com",
-              "connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com https://openrouter.ai wss://*.supabase.co",
-              "frame-src 'self' https://js.stripe.com",
+              "img-src 'self' blob: data: https://*.supabase.co",
+              "connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com https://openrouter.ai wss://*.supabase.co https://*.ingest.sentry.io",
+              "frame-src 'self'",
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",

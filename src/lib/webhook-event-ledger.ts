@@ -5,7 +5,7 @@ export type WebhookEventClaim =
   | { claimed: false; id: string; disposition: 'duplicate' | 'manual_review' };
 
 export async function claimWebhookEvent(input: {
-  provider: 'evolution';
+  provider: 'evolution' | 'instagram';
   clientId: string;
   eventKey: string;
 }): Promise<WebhookEventClaim> {

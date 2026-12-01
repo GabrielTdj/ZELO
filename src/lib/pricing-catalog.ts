@@ -1,4 +1,4 @@
-export const PRICING_CATALOG_VERSION = 'legacy-local-v1';
+export const PRICING_CATALOG_VERSION = '2026-11-30-approved-v1';
 
 export type SupportedBillingCurrency = 'BRL' | 'USD' | 'MXN';
 export type PricingPlanId = 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
@@ -7,7 +7,11 @@ export type PricingAddonId = 'extra_user' | 'extra_whatsapp' | 'lp_addon' | 'tra
 type LocalizedPrice = Readonly<Record<'brl' | 'usd' | 'mxn', number>>;
 
 export const PRICING_CATALOG = {
-  status: 'pending_approval',
+  status: 'approved' as const,
+  approvedBy: 'owner' as const,
+  approvedAt: '2026-11-30',
+  primaryCurrency: 'BRL' as const,
+  gateway: 'mercadopago' as const,
   plans: {
     basic: { brl: 199, usd: 39, mxn: 699, name: 'Plano Básico' },
     intermediate: { brl: 399, usd: 79, mxn: 1399, name: 'Plano Intermediário' },
@@ -15,10 +19,10 @@ export const PRICING_CATALOG = {
     growth_media_ads: { brl: 299, usd: 59, mxn: 1049, name: 'Plano Growth Mídia Paga' },
   },
   addons: {
-    extra_user: { brl: 49, usd: 10, mxn: 179 },
-    extra_whatsapp: { brl: 99, usd: 20, mxn: 349 },
-    lp_addon: { brl: 99, usd: 20, mxn: 349 },
-    traffic_addon: { brl: 99, usd: 20, mxn: 349 },
+    extra_user: { brl: 49, usd: 10, mxn: 179, name: 'Usuário Extra' },
+    extra_whatsapp: { brl: 99, usd: 20, mxn: 349, name: 'Número WhatsApp Extra' },
+    lp_addon: { brl: 99, usd: 20, mxn: 349, name: 'Landing Page Exclusiva' },
+    traffic_addon: { brl: 99, usd: 20, mxn: 349, name: 'Módulo Tráfego Pago & UTMs' },
   },
 } as const;
 
@@ -37,5 +41,9 @@ export function resolveCatalogPrice(price: LocalizedPrice, currency: SupportedBi
 }
 
 export function isPricingCatalogApproved(env: Record<string, string | undefined> = process.env): boolean {
-  return env.APPROVED_PRICING_CATALOG_VERSION === PRICING_CATALOG_VERSION;
+  const configuredVersion = env.APPROVED_PRICING_CATALOG_VERSION;
+  if (configuredVersion !== undefined && configuredVersion.trim() !== '') {
+    return configuredVersion === PRICING_CATALOG_VERSION;
+  }
+  return PRICING_CATALOG.status === 'approved';
 }

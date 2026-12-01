@@ -1,4 +1,5 @@
-import { chromium } from '@playwright/test';
+import React from 'react';
+import { ImageResponse } from 'next/og';
 import { isExplicitTestMode } from './runtime-mode';
 
 const VIEWPORT_WIDTH = 1080;
@@ -18,8 +19,8 @@ export function adjustColorBrightness(hex: string, percent: number): string {
   const num = parseInt(cleaned, 16);
   const amt = Math.round(2.55 * percent);
   let R = (num >> 16) + amt;
-  let G = (num >> 8 & 0x00FF) + amt;
-  let B = (num & 0x0000FF) + amt;
+  let G = ((num >> 8) & 0x00ff) + amt;
+  let B = (num & 0x0000ff) + amt;
 
   R = Math.max(0, Math.min(255, R));
   G = Math.max(0, Math.min(255, G));
@@ -29,7 +30,7 @@ export function adjustColorBrightness(hex: string, percent: number): string {
 }
 
 /**
- * Wraps important words or the last words in <span> tags for highlights
+ * Wraps the last two words in <span> tags for visual accent highlights
  */
 export function highlightWords(text: string, accentColor: string): string {
   if (!text) return '';
@@ -53,22 +54,33 @@ export type RenderSlidesResult =
   | { status: 'simulated'; slides: string[] }
   | { status: 'failed'; error: string };
 
-type RendererPage = {
+type LegacyRendererPage = {
   setContent(html: string, options: { waitUntil: 'domcontentloaded'; timeout: number }): Promise<void>;
   evaluate<T>(fn: () => T | Promise<T>): Promise<T>;
   screenshot(options: { type: 'png'; timeout: number }): Promise<Buffer>;
 };
 
-type RendererBrowser = {
+type LegacyRendererBrowser = {
   newContext(options: { viewport: { width: number; height: number } }): Promise<{
-    newPage(): Promise<RendererPage>;
+    newPage(): Promise<LegacyRendererPage>;
     close(): Promise<void>;
   }>;
   close(): Promise<void>;
 };
 
+export interface SlideRenderInput {
+  slide: { slideNumber: number; title: string; body: string };
+  index: number;
+  total: number;
+  clientName: string;
+  themeColor: string;
+  textColor: string;
+  accentColor: string;
+}
+
 export type RendererDependencies = {
-  launch(options: { headless: boolean; args: string[]; timeout: number }): Promise<RendererBrowser>;
+  renderSlide?: (input: SlideRenderInput) => Promise<Buffer>;
+  launch?: (options: { headless: boolean; args: string[]; timeout: number }) => Promise<LegacyRendererBrowser>;
 };
 
 const MOCK_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -78,181 +90,220 @@ export function isMinimalRendererPlaceholder(value: string | undefined): boolean
   return value === MOCK_PNG_BASE64;
 }
 
+function buildHighlightedTitleNodes(title: string, accentColor: string): React.ReactNode[] {
+  const words = (title || '').split(' ').filter(Boolean);
+  if (words.length <= 2) {
+    return [title];
+  }
+  const leading = words.slice(0, -2).join(' ') + ' ';
+  const accented = words.slice(-2).join(' ');
+  return [
+    leading,
+    React.createElement('span', { key: 'accent', style: { color: accentColor } }, accented),
+  ];
+}
+
+async function renderSlideWithImageResponse(input: SlideRenderInput): Promise<Buffer> {
+  const { slide, index, total, clientName, themeColor, textColor, accentColor } = input;
+  const darkTheme = adjustColorBrightness(themeColor, -20);
+  const mutedText = adjustColorBrightness(textColor, -30);
+  const bodyText = adjustColorBrightness(textColor, -10);
+  const borderTheme = adjustColorBrightness(themeColor, 15);
+  const footerText = adjustColorBrightness(textColor, -35);
+
+  const element = React.createElement(
+    'div',
+    {
+      style: {
+        width: `${VIEWPORT_WIDTH}px`,
+        height: `${VIEWPORT_HEIGHT}px`,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        padding: '90px',
+        background: `linear-gradient(135deg, ${themeColor} 0%, ${darkTheme} 100%)`,
+        color: textColor,
+        fontFamily: 'sans-serif',
+      },
+    },
+    React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '26px',
+          fontWeight: 600,
+          color: mutedText,
+          borderBottom: `2px solid ${borderTheme}`,
+          paddingBottom: '24px',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            textTransform: 'uppercase',
+            letterSpacing: '2px',
+            fontWeight: 700,
+            color: accentColor,
+          },
+        },
+        clientName || 'Zelo.AI',
+      ),
+      React.createElement('div', { style: { display: 'flex' } }, 'Marketing Automático'),
+    ),
+    React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          flexGrow: 1,
+          marginTop: '48px',
+          marginBottom: '48px',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            flexWrap: 'wrap',
+            fontSize: '64px',
+            fontWeight: 800,
+            lineHeight: 1.2,
+            marginBottom: '32px',
+          },
+        },
+        ...buildHighlightedTitleNodes(slide.title, accentColor),
+      ),
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            fontSize: '34px',
+            fontWeight: 400,
+            lineHeight: 1.5,
+            color: bodyText,
+          },
+        },
+        slide.body,
+      ),
+    ),
+    React.createElement(
+      'div',
+      {
+        style: {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '24px',
+          color: footerText,
+        },
+      },
+      React.createElement(
+        'div',
+        { style: { display: 'flex', fontWeight: 500 } },
+        index === total - 1 ? 'Entre em contato pelo link no perfil' : 'Arraste para o lado',
+      ),
+      React.createElement(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            fontWeight: 700,
+            background: 'rgba(255, 255, 255, 0.08)',
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            padding: '8px 18px',
+            borderRadius: '30px',
+          },
+        },
+        `${index + 1}/${total}`,
+      ),
+    ),
+  );
+
+  const response = new ImageResponse(element, {
+    width: VIEWPORT_WIDTH,
+    height: VIEWPORT_HEIGHT,
+  });
+  const arrayBuffer = await response.arrayBuffer();
+  return Buffer.from(arrayBuffer);
+}
+
 /**
- * Pre-renders all slides for a post draft and returns them as Base64 encoded PNG strings.
+ * Renders post draft slides to Base64 PNG strings using Vercel-compatible next/og ImageResponse.
  */
 export async function renderSlidesToPngBase64(
   draft: RenderDraft,
   clientName: string,
-  dependencies: RendererDependencies = { launch: chromium.launch.bind(chromium) },
+  dependencies: RendererDependencies = {},
 ): Promise<RenderSlidesResult> {
   const slides = draft.slides || [];
   if (isExplicitTestMode(process.env)) {
     return { status: 'simulated', slides: slides.map(() => MOCK_PNG_BASE64) };
   }
 
-  let browser: RendererBrowser | undefined;
+  const themeColor = draft.themeColor || '#0f172a';
+  const textColor = draft.textColor || '#f8fafc';
+  const accentColor = draft.accentColor || '#38bdf8';
+
+  if (dependencies.launch) {
+    let browser: LegacyRendererBrowser | undefined;
+    try {
+      browser = await dependencies.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+        timeout: RENDER_TIMEOUT_MS,
+      });
+      const context = await browser.newContext({
+        viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
+      });
+      const page = await context.newPage();
+      const renderedSlides: string[] = [];
+
+      for (let i = 0; i < slides.length; i++) {
+        const slide = slides[i];
+        const htmlContent = `<!DOCTYPE html><html><body><h1>${highlightWords(slide.title, accentColor)}</h1><p>${slide.body}</p></body></html>`;
+        await page.setContent(htmlContent, { waitUntil: 'domcontentloaded', timeout: RENDER_TIMEOUT_MS });
+        await page.evaluate(() => document.fonts.ready);
+        const screenshotBuffer = await page.screenshot({ type: 'png', timeout: RENDER_TIMEOUT_MS });
+        renderedSlides.push(Buffer.from(screenshotBuffer).toString('base64'));
+      }
+      return { status: 'rendered', slides: renderedSlides };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown renderer error.';
+      console.error('Slide rendering failed:', message);
+      return { status: 'failed', error: message };
+    } finally {
+      if (browser) await browser.close().catch((error) => console.error('Failed to close renderer browser:', error));
+    }
+  }
+
   try {
-    browser = await dependencies.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      timeout: RENDER_TIMEOUT_MS,
-    });
-    const context = await browser.newContext({
-      viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }
-    });
-    const page = await context.newPage();
-
+    const renderFn = dependencies.renderSlide || renderSlideWithImageResponse;
     const renderedSlides: string[] = [];
-    const themeColor = draft.themeColor || '#0f172a';
-    const textColor = draft.textColor || '#f8fafc';
-    const accentColor = draft.accentColor || '#38bdf8';
-
     for (let i = 0; i < slides.length; i++) {
-      const slide = slides[i];
-      const htmlContent = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
+      const pngBuffer = await renderFn({
+        slide: slides[i],
+        index: i,
+        total: slides.length,
+        clientName,
+        themeColor,
+        textColor,
+        accentColor,
+      });
+      renderedSlides.push(Buffer.from(pngBuffer).toString('base64'));
     }
-    body {
-      width: ${VIEWPORT_WIDTH}px;
-      height: ${VIEWPORT_HEIGHT}px;
-      background: radial-gradient(circle at 10% 20%, ${themeColor} 0%, ${adjustColorBrightness(themeColor, -20)} 90%);
-      color: ${textColor};
-      font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 90px;
-      position: relative;
-      overflow: hidden;
-    }
-    body::before {
-      content: '';
-      position: absolute;
-      width: 600px;
-      height: 600px;
-      top: -150px;
-      right: -150px;
-      background: ${accentColor};
-      filter: blur(160px);
-      opacity: 0.15;
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 1;
-    }
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 26px;
-      font-weight: 500;
-      color: ${adjustColorBrightness(textColor, -30)};
-      border-bottom: 2px solid ${adjustColorBrightness(themeColor, 15)};
-      padding-bottom: 24px;
-      z-index: 2;
-    }
-    .header .brand-name {
-      text-transform: uppercase;
-      letter-spacing: 2px;
-      font-weight: 700;
-      background: linear-gradient(135deg, ${textColor} 0%, ${accentColor} 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .content-box {
-      flex-grow: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      margin: 60px 0;
-      z-index: 2;
-    }
-    .title {
-      font-size: 64px;
-      font-weight: 800;
-      line-height: 1.25;
-      margin-bottom: 36px;
-      letter-spacing: -1.5px;
-      word-wrap: break-word;
-    }
-    .title span {
-      color: ${accentColor};
-    }
-    .body-text {
-      font-size: 34px;
-      font-weight: 400;
-      line-height: 1.6;
-      color: ${adjustColorBrightness(textColor, -10)};
-      word-wrap: break-word;
-    }
-    .footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 24px;
-      color: ${adjustColorBrightness(textColor, -35)};
-      z-index: 2;
-    }
-    .footer .cta-hint {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-weight: 500;
-    }
-    .footer .page-number {
-      font-weight: 700;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      padding: 8px 18px;
-      border-radius: 30px;
-      backdrop-filter: blur(10px);
-    }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div class="brand-name">${clientName}</div>
-    <div>Marketing Automático</div>
-  </div>
-  <div class="content-box">
-    <div class="title">${highlightWords(slide.title, accentColor)}</div>
-    <div class="body-text">${slide.body}</div>
-  </div>
-  <div class="footer">
-    <div class="cta-hint">
-      ${i === slides.length - 1 
-        ? '👉 Entre em contato pelo link no perfil!' 
-        : '👉 Arraste para o lado'}
-    </div>
-    <div class="page-number">${i + 1}/${slides.length}</div>
-  </div>
-</body>
-</html>
-      `;
-
-      await page.setContent(htmlContent, { waitUntil: 'domcontentloaded', timeout: RENDER_TIMEOUT_MS });
-      await page.evaluate(() => document.fonts.ready);
-      const screenshotBuffer = await page.screenshot({ type: 'png', timeout: RENDER_TIMEOUT_MS });
-      renderedSlides.push(Buffer.from(screenshotBuffer).toString('base64'));
-    }
-
     return { status: 'rendered', slides: renderedSlides };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown renderer error.';
     console.error('Slide rendering failed:', message);
     return { status: 'failed', error: message };
-  } finally {
-    if (browser) await browser.close().catch((error) => console.error('Failed to close renderer browser:', error));
   }
 }

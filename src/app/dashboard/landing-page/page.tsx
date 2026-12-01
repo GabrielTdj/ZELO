@@ -3,11 +3,11 @@
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
-import { checkAuthSession } from '@/lib/auth';
+import { checkAuthSession, authenticatedFetch } from '@/lib/auth';
 import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import Link from 'next/link';
 import { 
-  Save, RotateCw, Layout, Eye, Smartphone, Monitor, Tablet, Lock, ArrowRight
+  Save, RotateCw, Layout, Eye, Smartphone, Monitor, Tablet, Lock, ArrowRight, ShieldCheck
 } from 'lucide-react';
 
 interface Client {
@@ -45,6 +45,8 @@ interface LandingPage {
   cta_destination: string;
   is_published: boolean;
   claim_review_status?: 'pending' | 'approved' | 'rejected';
+  claim_evidence?: Record<string, string>;
+  claim_reviewed_at?: string | null;
 }
 
 function LandingPageEditorContent() {
@@ -56,7 +58,10 @@ function LandingPageEditorContent() {
   const [lp, setLp] = useState<LandingPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'general' | 'benefits' | 'faqs'>('general');
+  const [submittingEvidence, setSubmittingEvidence] = useState(false);
+  const [evidenceMessage, setEvidenceMessage] = useState<string | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'general' | 'benefits' | 'evidence'>('general');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
 
   const [headline, setHeadline] = useState('');
@@ -64,6 +69,11 @@ function LandingPageEditorContent() {
   const [ctaDestination, setCtaDestination] = useState('whatsapp');
   const [benefits, setBenefits] = useState<SectionItem[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [evidenceSource, setEvidenceSource] = useState('');
+  const [evidencePeriod, setEvidencePeriod] = useState('');
+  const [evidenceSample, setEvidenceSample] = useState('');
+  const [evidenceMethod, setEvidenceMethod] = useState('');
+  const [evidenceAuthorization, setEvidenceAuthorization] = useState('');
 
   const loadLpData = useCallback(async (id: string) => {
     try {
@@ -84,6 +94,12 @@ function LandingPageEditorContent() {
         setCtaDestination(data.cta_destination);
         setBenefits(data.sections?.benefits || []);
         setFaqs(data.sections?.faqs || []);
+        const ev = (data.claim_evidence || {}) as Record<string, string>;
+        setEvidenceSource(ev.source || '');
+        setEvidencePeriod(ev.period || '');
+        setEvidenceSample(ev.sample || '');
+        setEvidenceMethod(ev.method || '');
+        setEvidenceAuthorization(ev.authorization || '');
       } else {
         setLp(null);
       }
@@ -217,6 +233,45 @@ function LandingPageEditorContent() {
     }
   };
 
+  const handleSubmitEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!client || !lp) return;
+    setSubmittingEvidence(true);
+    setEvidenceMessage(null);
+    setEvidenceError(null);
+    try {
+      const res = await authenticatedFetch('/api/landing-page/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client.id,
+          action: 'submit_evidence',
+          claimEvidence: {
+            source: evidenceSource.trim(),
+            period: evidencePeriod.trim(),
+            sample: evidenceSample.trim(),
+            method: evidenceMethod.trim(),
+            authorization: evidenceAuthorization.trim(),
+          },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setEvidenceError(json.error || 'Erro ao enviar evidências para revisão.');
+        return;
+      }
+      if (json.landingPage) {
+        setLp(json.landingPage as LandingPage);
+      }
+      setEvidenceMessage(json.message || 'Evidências enviadas para aprovação administrativa.');
+    } catch (err) {
+      console.error('Error submitting LP evidence:', err);
+      setEvidenceError('Falha de rede ao enviar evidências.');
+    } finally {
+      setSubmittingEvidence(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-zinc-400 gap-3">
@@ -285,15 +340,15 @@ function LandingPageEditorContent() {
                 Construtor de Landing Pages indisponível para {client.name}
               </h3>
               <p className="text-xs text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
-                A contratação permanece bloqueada enquanto o catálogo comercial não possui versão aprovada. Nenhuma publicação é criada por este estado.
+                O editor completo e a publicação da Landing Page ficam liberados no plano Premium ou com o add-on Landing Page. Nenhuma publicação é criada enquanto o módulo não estiver contratado.
               </p>
             </div>
 
             <Link
-              href="/checkout"
+              href="/checkout?plan=premium&addon=lp_addon"
               className="btn-gold px-6 py-3.5 rounded-2xl text-xs font-extrabold font-outfit uppercase tracking-wider flex items-center gap-2 shrink-0 shadow-xl cursor-pointer hover:scale-[1.02] transition-all"
             >
-              Ver status comercial <ArrowRight className="w-4 h-4" />
+              Desbloquear no Checkout <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
@@ -320,25 +375,52 @@ function LandingPageEditorContent() {
           {/* Left Column: Form Configurator */}
           <div className="lg:col-span-6 p-6 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
             {/* Tabs */}
-            <div className="flex gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => setActiveTab('general')}
-                className={`px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
-                  activeTab === 'general' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('general')}
+                  className={`min-h-[36px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
+                    activeTab === 'general' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  Geral
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('benefits')}
+                  className={`min-h-[36px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
+                    activeTab === 'benefits' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  Diferenciais ({benefits.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('evidence')}
+                  className={`min-h-[36px] px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center gap-1.5 ${
+                    activeTab === 'evidence' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" /> Evidências &amp; Publicação
+                </button>
+              </div>
+              <span
+                data-testid="lp-review-status-badge"
+                className={`text-[11px] font-mono px-2.5 py-1 rounded-full border ${
+                  lp.is_published && lp.claim_review_status === 'approved'
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                    : lp.claim_review_status === 'rejected'
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                 }`}
               >
-                Geral
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('benefits')}
-                className={`px-3 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
-                  activeTab === 'benefits' ? 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30' : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                Diferenciais ({benefits.length})
-              </button>
+                {lp.is_published && lp.claim_review_status === 'approved'
+                  ? 'Publicado (Aprovado)'
+                  : lp.claim_review_status === 'rejected'
+                  ? 'Revisão Rejeitada'
+                  : 'Pendente de Aprovação'}
+              </span>
             </div>
 
             {/* General Tab */}
@@ -380,6 +462,90 @@ function LandingPageEditorContent() {
                   </select>
                 </div>
               </div>
+            )}
+
+            {/* Benefits Tab */}
+            {activeTab === 'benefits' && (
+              <div className="space-y-3">
+                {benefits.map((b, idx) => (
+                  <div key={idx} className="p-3 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 space-y-2">
+                    <input
+                      type="text"
+                      value={b.title}
+                      onChange={(e) => {
+                        const next = [...benefits];
+                        next[idx] = { ...next[idx], title: e.target.value };
+                        setBenefits(next);
+                      }}
+                      placeholder="Título do diferencial"
+                      className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-xs"
+                    />
+                    <textarea
+                      rows={2}
+                      value={b.description}
+                      onChange={(e) => {
+                        const next = [...benefits];
+                        next[idx] = { ...next[idx], description: e.target.value };
+                        setBenefits(next);
+                      }}
+                      placeholder="Descrição verificável"
+                      className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-white/10 text-xs"
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setBenefits([...benefits, { title: '', description: '' }])}
+                  className="min-h-[40px] px-4 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-mono hover:bg-zinc-100 dark:hover:bg-white/5"
+                >
+                  + Adicionar diferencial
+                </button>
+              </div>
+            )}
+
+            {/* Evidence & Publication Tab */}
+            {activeTab === 'evidence' && (
+              <form onSubmit={handleSubmitEvidence} className="space-y-3" data-testid="lp-evidence-form">
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                  Para publicar esta Landing Page em <code>/lp/{client.slug}</code>, informe as 5 evidências auditáveis de claims e envie para aprovação do administrador em <Link href="/admin" className="underline text-amber-500">/admin</Link>.
+                </p>
+                <div className="grid grid-cols-1 gap-3">
+                  <div>
+                    <label htmlFor="lp-ev-source" className="text-[11px] font-mono uppercase block mb-1 font-bold text-zinc-700 dark:text-zinc-400">Fonte (source)</label>
+                    <input id="lp-ev-source" type="text" required value={evidenceSource} onChange={(e) => setEvidenceSource(e.target.value)} placeholder="Ex: Relatório interno CRM / pesquisa auditada" className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-xs" />
+                  </div>
+                  <div>
+                    <label htmlFor="lp-ev-period" className="text-[11px] font-mono uppercase block mb-1 font-bold text-zinc-700 dark:text-zinc-400">Período (period)</label>
+                    <input id="lp-ev-period" type="text" required value={evidencePeriod} onChange={(e) => setEvidencePeriod(e.target.value)} placeholder="Ex: Jan–Mar 2026" className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-xs" />
+                  </div>
+                  <div>
+                    <label htmlFor="lp-ev-sample" className="text-[11px] font-mono uppercase block mb-1 font-bold text-zinc-700 dark:text-zinc-400">Amostra (sample)</label>
+                    <input id="lp-ev-sample" type="text" required value={evidenceSample} onChange={(e) => setEvidenceSample(e.target.value)} placeholder="Ex: 120 atendimentos concluídos" className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-xs" />
+                  </div>
+                  <div>
+                    <label htmlFor="lp-ev-method" className="text-[11px] font-mono uppercase block mb-1 font-bold text-zinc-700 dark:text-zinc-400">Método (method)</label>
+                    <input id="lp-ev-method" type="text" required value={evidenceMethod} onChange={(e) => setEvidenceMethod(e.target.value)} placeholder="Ex: Contagem de registros no Supabase sem deduplicação" className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-xs" />
+                  </div>
+                  <div>
+                    <label htmlFor="lp-ev-auth" className="text-[11px] font-mono uppercase block mb-1 font-bold text-zinc-700 dark:text-zinc-400">Autorização (authorization)</label>
+                    <input id="lp-ev-auth" type="text" required value={evidenceAuthorization} onChange={(e) => setEvidenceAuthorization(e.target.value)} placeholder="Ex: Autorizado por Responsável Técnico / Proprietário" className="w-full px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-slate-900 border border-zinc-200 dark:border-white/10 text-xs" />
+                  </div>
+                </div>
+                {evidenceError && (
+                  <p className="text-xs font-mono text-rose-500 bg-rose-500/10 border border-rose-500/20 rounded-xl p-2.5">{evidenceError}</p>
+                )}
+                {evidenceMessage && (
+                  <p className="text-xs font-mono text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2.5">{evidenceMessage}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={!hasLpUnlocked || submittingEvidence}
+                  data-testid="submit-lp-evidence-btn"
+                  className="btn-gold min-h-[44px] w-full px-4 py-2.5 rounded-xl text-xs font-bold font-outfit uppercase tracking-wider disabled:opacity-50"
+                >
+                  {submittingEvidence ? 'Enviando...' : 'Solicitar Revisão e Publicação'}
+                </button>
+              </form>
             )}
           </div>
 

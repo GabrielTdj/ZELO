@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { supabaseBrowser as supabase, isMockMode } from '@/lib/supabase-browser';
 import { authFailureMessage, safeAuthFailureMeta } from '@/lib/auth-error';
 import { buildAuthRedirectUrl, configuredSocialProviders, oauthAuthorizationUrl } from '@/lib/oauth-policy';
+import { isPricingAddonId, isPricingPlanId, PRICING_CATALOG, PricingAddonId, PricingPlanId } from '@/lib/pricing-catalog';
 import { 
   Lock, 
   Mail, 
@@ -76,6 +77,8 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<PricingPlanId | null>(null);
+  const [selectedAddon, setSelectedAddon] = useState<PricingAddonId | null>(null);
   const modeHeading = useRef<HTMLHeadingElement>(null);
   const modeChanged = useRef(false);
 
@@ -139,6 +142,14 @@ export default function LoginPage() {
         if (params.get('signup') === 'true') {
           setIsSignUp(true);
         }
+        const planParam = params.get('plan');
+        if (isPricingPlanId(planParam)) {
+          setSelectedPlan(planParam);
+        }
+        const addonParam = params.get('addon');
+        if (isPricingAddonId(addonParam)) {
+          setSelectedAddon(addonParam);
+        }
         const errorParam = params.get('error');
         if (errorParam) {
           // URLSearchParams already decodes once. Malformed percent input must not crash login.
@@ -155,7 +166,12 @@ export default function LoginPage() {
     setIsSignUp(targetState);
     setErrorMsg('');
     if (typeof window !== 'undefined') {
-      const url = targetState ? '/login?signup=true' : '/login';
+      const nextParams = new URLSearchParams();
+      if (targetState) nextParams.set('signup', 'true');
+      if (selectedPlan) nextParams.set('plan', selectedPlan);
+      if (selectedAddon) nextParams.set('addon', selectedAddon);
+      const qs = nextParams.toString();
+      const url = qs ? `/login?${qs}` : '/login';
       window.history.pushState({}, '', url);
     }
   };
@@ -270,7 +286,17 @@ export default function LoginPage() {
           return;
         }
 
-        if (profile.role === 'user' && profile.client_id) {
+        if (selectedPlan) {
+          const checkoutParams = new URLSearchParams({ plan: selectedPlan });
+          if (selectedAddon) checkoutParams.set('addon', selectedAddon);
+          if (profile.role === 'admin' && !profile.client_id) {
+            router.replace(`/admin?${checkoutParams.toString()}`);
+          } else if (profile.client_id) {
+            router.replace(`/checkout?${checkoutParams.toString()}`);
+          } else {
+            router.replace('/dashboard');
+          }
+        } else if (profile.role === 'user' && profile.client_id) {
           router.replace(`/dashboard?clientId=${profile.client_id}`);
         } else {
           router.replace('/dashboard');
@@ -438,6 +464,12 @@ export default function LoginPage() {
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{locale.startsWith('es') ? 'Acceso protegido por autenticación' : locale.startsWith('en') ? 'Access protected by authentication' : 'Acesso protegido por autenticação'}</span>
             </div>
+
+            {selectedPlan && (
+              <div data-testid="login-selected-plan-badge" className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-mono text-emerald-700 dark:text-emerald-300 text-center">
+                Plano selecionado: <strong>{PRICING_CATALOG.plans[selectedPlan].name}</strong>
+              </div>
+            )}
 
             {successMsg && (
               <div id="login-success-alert" role="status" className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2 font-mono">

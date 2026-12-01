@@ -1,4 +1,3 @@
-import { google } from 'googleapis';
 import { isExplicitTestMode } from './runtime-mode';
 
 const serviceAccountEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || '';
@@ -71,14 +70,16 @@ export function generateIcsContent(details: {
   return lines.join('\r\n');
 }
 
-function getAuthClient() {
+async function getCalendarClient() {
   if (isExplicitTestMode(process.env)) return null;
   if (!serviceAccountEmail || !privateKey) throw new Error('Google Calendar is not configured.');
-  return new google.auth.JWT({
+  const { google } = await import('googleapis');
+  const auth = new google.auth.JWT({
     email: serviceAccountEmail,
     key: privateKey,
     scopes: SCOPES,
   });
+  return google.calendar({ version: 'v3', auth });
 }
 
 /**
@@ -89,10 +90,8 @@ export async function getCalendarBusySlots(
   timeMin: Date,
   timeMax: Date
 ): Promise<{ start: string; end: string }[]> {
-  const auth = getAuthClient();
-  if (!auth) return [];
-
-  const calendar = google.calendar({ version: 'v3', auth });
+  const calendar = await getCalendarClient();
+  if (!calendar) return [];
 
   try {
     const response = await calendar.freebusy.query({
@@ -135,8 +134,8 @@ export async function createCalendarEvent(
     attendeeEmail: details.attendeeEmail,
   });
 
-  const auth = getAuthClient();
-  if (!auth) {
+  const calendar = await getCalendarClient();
+  if (!calendar) {
     // Explicit local test mode only. Callers must not treat this as provider delivery.
     return { 
       id: 'mock-google-event-id-' + Date.now(), 
@@ -145,8 +144,6 @@ export async function createCalendarEvent(
       icsContent,
     };
   }
-
-  const calendar = google.calendar({ version: 'v3', auth });
 
   try {
     const response = await calendar.events.insert({
@@ -190,16 +187,14 @@ export async function updateCalendarEvent(
     attendeeEmail?: string;
   }
 ): Promise<CalendarEventResponse> {
-  const auth = getAuthClient();
-  if (!auth) {
+  const calendar = await getCalendarClient();
+  if (!calendar) {
     return {
       id: eventId,
       status: 'simulated',
       htmlLink: 'https://calendar.google.com',
     };
   }
-
-  const calendar = google.calendar({ version: 'v3', auth });
 
   try {
     const response = await calendar.events.patch({
@@ -232,10 +227,8 @@ export async function deleteCalendarEvent(
   calendarId: string,
   eventId: string
 ): Promise<{ status: 'simulated' | 'delivered' | 'failed'; error?: string }> {
-  const auth = getAuthClient();
-  if (!auth) return { status: 'simulated' };
-
-  const calendar = google.calendar({ version: 'v3', auth });
+  const calendar = await getCalendarClient();
+  if (!calendar) return { status: 'simulated' };
 
   try {
     await calendar.events.delete({

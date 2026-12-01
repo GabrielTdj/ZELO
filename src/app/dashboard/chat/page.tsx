@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect, Suspense, useCallback, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { supabaseBrowser as supabase } from '@/lib/supabase-browser';
-import { checkAuthSession } from '@/lib/auth';
+import { supabaseBrowser as supabase, isMockMode } from '@/lib/supabase-browser';
+import { authenticatedFetch, checkAuthSession } from '@/lib/auth';
 import { SAFE_CLIENT_SELECT } from '@/lib/client-safe-fields';
 import { 
-  Search, MessageCircle, RefreshCw, ArrowLeft
+  Search, MessageCircle, RefreshCw, ArrowLeft, Radio, Send
 } from 'lucide-react';
 
 interface Client {
@@ -51,6 +51,12 @@ function ChatContent() {
   const [searchQuery, setSearchQuery] = useState('');
   
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
+  const [liveStreamActive, setLiveStreamActive] = useState(false);
+  const [simPhone, setSimPhone] = useState('5511999998888');
+  const [simText, setSimText] = useState('');
+  const [simLoading, setSimLoading] = useState(false);
+  const [simResult, setSimResult] = useState<string | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const loadChatData = useCallback(async (id: string) => {
@@ -74,6 +80,79 @@ function ChatContent() {
     setRefreshing(true);
     await loadChatData(client.id);
     setRefreshing(false);
+  };
+
+  useEffect(() => {
+    if (!liveStreamActive || !client) return;
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
+    void (async () => {
+      try {
+        const res = await authenticatedFetch(`/api/chat/stream?clientId=${encodeURIComponent(client.id)}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const line = frame.split('\n').find((l) => l.startsWith('data: '));
+            if (!line) continue;
+            try {
+              const parsed = JSON.parse(line.slice(6)) as ChatSession[];
+              if (Array.isArray(parsed)) setSessions(parsed);
+            } catch {
+              // ignore partial frame
+            }
+          }
+        }
+      } catch {
+        // aborted or disconnected
+      }
+    })();
+
+    return () => {
+      controller.abort();
+      streamAbortRef.current = null;
+    };
+  }, [liveStreamActive, client]);
+
+  const handleSimulateMessage = async (action?: 'reset') => {
+    if (!client || simLoading) return;
+    if (action !== 'reset' && !simText.trim()) return;
+    setSimLoading(true);
+    setSimResult(null);
+    try {
+      const res = await authenticatedFetch('/api/whatsapp/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: client.id,
+          leadPhone: simPhone.trim(),
+          messageText: action === 'reset' ? undefined : simText.trim(),
+          action,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setSimResult(json.error || 'Falha ao simular mensagem.');
+        return;
+      }
+      setSimText('');
+      setSimResult(action === 'reset' ? 'Sessão de teste reiniciada.' : 'Mensagem simulada registrada.');
+      await loadChatData(client.id);
+    } catch {
+      setSimResult('Erro de rede ao acionar simulador.');
+    } finally {
+      setSimLoading(false);
+    }
   };
 
   const loadClientsAndSelectActive = useCallback(async (profile: { client_id: string | null; role: string }) => {
@@ -179,14 +258,30 @@ function ChatContent() {
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">Sessões persistidas e controle de intervenção humana.</p>
         </div>
 
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="btn-primary px-4 py-2 rounded-xl text-xs font-bold font-syne flex items-center gap-2 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Sincronizar
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setLiveStreamActive((prev) => !prev)}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 border cursor-pointer ${
+              liveStreamActive
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                : 'bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+            }`}
+            data-testid="toggle-chat-sse-btn"
+          >
+            <Radio className={`w-4 h-4 ${liveStreamActive ? 'animate-pulse text-emerald-500' : ''}`} />
+            {liveStreamActive ? 'Stream SSE ativo' : 'Ativar Stream SSE'}
+          </button>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="btn-primary min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-syne flex items-center gap-2"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Sincronizar
+          </button>
+        </div>
       </div>
 
       {/* Main Split Pane Workspace */}
@@ -316,6 +411,52 @@ function ChatContent() {
           )}
         </div>
       </div>
+
+      {isMockMode && (
+        <div className="p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 space-y-3" data-testid="whatsapp-local-simulator">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold font-syne">Simulador Local de WhatsApp (Somente Ambiente de Teste)</h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Exercita o fluxo local sem enviar mensagens reais.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSimulateMessage('reset')}
+              disabled={simLoading}
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-mono cursor-pointer"
+            >
+              Reiniciar Sessão
+            </button>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={simPhone}
+              onChange={(e) => setSimPhone(e.target.value)}
+              placeholder="5511999998888"
+              aria-label="Telefone simulado"
+              className="sm:w-48 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono"
+            />
+            <input
+              type="text"
+              value={simText}
+              onChange={(e) => setSimText(e.target.value)}
+              placeholder="Mensagem simulada do lead..."
+              aria-label="Mensagem simulada"
+              className="flex-1 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => handleSimulateMessage()}
+              disabled={simLoading || !simText.trim()}
+              className="btn-primary min-h-[44px] px-4 py-2 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" /> Simular
+            </button>
+          </div>
+          {simResult && <p className="text-xs font-mono text-emerald-600 dark:text-emerald-400">{simResult}</p>}
+        </div>
+      )}
     </div>
   );
 }

@@ -28,6 +28,7 @@ test.afterEach(async ({ request }) => {
 
 for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
   test(`first company through dashboard and form at ${viewport.width}px`, async ({ page, request }, testInfo) => {
+    test.slow(viewport.width === 1280, 'First run cold-compiles login, dashboard, admin, onboarding, and APIs sequentially on Next dev.');
     await page.setViewportSize(viewport);
     await page.goto('/login');
     await page.getByLabel(/E-mail/i).fill('admin@zelo.ai');

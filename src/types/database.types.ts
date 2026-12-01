@@ -231,6 +231,105 @@ export interface PixTransaction {
   updated_at: string;
 }
 
+export interface FinancialAudit {
+  id: string;
+  client_id: string;
+  event_type: string;
+  amount: number;
+  currency: string;
+  invoice_number: string | null;
+  tax_status: 'pending' | 'issued' | 'exempt' | 'failed';
+  dunning_stage: number;
+  created_at: string;
+}
+
+export interface PaymentCheckoutIntent {
+  id: string;
+  client_id: string;
+  plan_tier: 'basic' | 'intermediate' | 'premium' | 'growth_media_ads';
+  expected_amount: number;
+  currency: string;
+  selected_addons: string[];
+  status: 'initiated' | 'simulated' | 'preference_created' | 'processed' | 'failed' | 'expired';
+  provider_preference_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentWebhookEvent {
+  id: string;
+  provider: 'mercadopago';
+  event_key: string;
+  resource_id: string;
+  client_id: string;
+  request_id: string;
+  status: 'processing' | 'completed' | 'failed' | 'manual_review';
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryReviewQueueItem {
+  id: string;
+  client_id: string;
+  candidate_type: 'faq' | 'tone_rule' | 'brand_identity';
+  source: string;
+  content: Json;
+  candidate_hash: string;
+  status: 'pending' | 'blocked' | 'approved' | 'rejected' | 'rolled_back';
+  provenance: Json;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface AgentActionEffect {
+  id: string;
+  client_id: string;
+  action_key: string;
+  action_type: 'create_booking' | 'reschedule_booking';
+  status: 'processing' | 'simulated' | 'completed' | 'failed' | 'manual_review';
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OutboundDeliveryEffect {
+  id: string;
+  client_id: string;
+  effect_key: string;
+  effect_type: string;
+  object_id: string;
+  channel: 'whatsapp' | 'instagram' | 'admin' | 'fiscal';
+  status: 'processing' | 'simulated' | 'delivered' | 'failed' | 'manual_review';
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InboundWebhookEvent {
+  id: string;
+  provider: 'evolution' | 'instagram';
+  client_id: string;
+  event_key: string;
+  status: 'processing' | 'completed' | 'ignored' | 'failed' | 'manual_review';
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrivacyRequest {
+  id: string;
+  client_id: string;
+  request_key: string;
+  request_type: 'anonymize_lead';
+  status: 'processing' | 'completed' | 'partial';
+  results: Json;
+  requested_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BroadcastCampaign {
   id: string;
   client_id: string;
@@ -334,44 +433,44 @@ export interface Database {
         Update: Partial<Omit<SystemIncident, 'id'>>;
       };
       financial_audits: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: FinancialAudit;
+        Insert: Omit<FinancialAudit, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<FinancialAudit, 'id'>>;
       };
       payment_checkout_intents: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: PaymentCheckoutIntent;
+        Insert: Omit<PaymentCheckoutIntent, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<PaymentCheckoutIntent, 'id'>>;
       };
       payment_webhook_events: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: PaymentWebhookEvent;
+        Insert: Omit<PaymentWebhookEvent, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<PaymentWebhookEvent, 'id'>>;
       };
       memory_review_queue: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: MemoryReviewQueueItem;
+        Insert: Omit<MemoryReviewQueueItem, 'id' | 'created_at'> & { id?: string; created_at?: string };
+        Update: Partial<Omit<MemoryReviewQueueItem, 'id'>>;
       };
       agent_action_effects: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: AgentActionEffect;
+        Insert: Omit<AgentActionEffect, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<AgentActionEffect, 'id'>>;
       };
       outbound_delivery_effects: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: OutboundDeliveryEffect;
+        Insert: Omit<OutboundDeliveryEffect, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<OutboundDeliveryEffect, 'id'>>;
       };
       inbound_webhook_events: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: InboundWebhookEvent;
+        Insert: Omit<InboundWebhookEvent, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<InboundWebhookEvent, 'id'>>;
       };
       privacy_requests: {
-        Row: Record<string, any>;
-        Insert: Record<string, any>;
-        Update: Record<string, any>;
+        Row: PrivacyRequest;
+        Insert: Omit<PrivacyRequest, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string };
+        Update: Partial<Omit<PrivacyRequest, 'id'>>;
       };
       ad_performance_learnings: {
         Row: AdPerformanceLearning;
